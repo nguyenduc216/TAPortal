@@ -81,3 +81,4 @@ CHECKPOINT_4A: PASS (existing artifact integrity, isolated localhost startup and
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261128T093704Z-69B7C1` | 2026-11-28 | SoftDreams production connect: code 111 (Mau khong kha dung) is a valid login; lookup sends the pattern | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261128T093724Z-9A7AC0` | 2026-11-28 | SoftDreams production connect: code 111 is a valid login; lookup sends the pattern | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261128T095103Z-2AB420` | 2026-11-28 | SoftDreams account card: environment tiles replace the summary, active tile can change its account | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `CUSTOMER-PORTAL-FOUNDATION-CHG-20261128T144417Z-7472ED` | 2026-11-28 | One-off data: copy T.A Portal customers into the TVGPTA invoice-app customer list | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
