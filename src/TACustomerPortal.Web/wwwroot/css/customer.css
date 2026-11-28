@@ -947,3 +947,4 @@ textarea.cp-input { height: auto; min-height: 72px; padding-top: 8px; padding-bo
 .cp-env__actions form { margin: 0; }
 .cp-env__label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .cp-env__label .cp-provider-head { font-weight: 600; color: var(--cp-ink); }
+.cp-card > .ta-pager { margin: 0; padding: 12px 16px 14px; border-top: 1px solid var(--cp-line); }
