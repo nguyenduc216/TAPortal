@@ -12,7 +12,7 @@ Operator (2026-11-28): danh sách Khách hàng không có phân trang (sau khi t
 - Sửa: ta-shell.js tự tạo thanh phân trang ngay sau khung bảng khi trang chưa có; bảng ghi đơn vị đếm (data-ta-unit). Thanh có viền trên trong thẻ.
 
 ## File thay đổi (relative path, thao tác ADD/MODIFY/DELETE)
-- MODIFY `src/TACustomerPortal.Web/wwwroot/js/ta-shell.js`, `src/TACustomerPortal.Web/wwwroot/css/customer.css`
+- MODIFY `src/TACustomerPortal.Web/wwwroot/js/ta-shell.js` và bản giống hệt `src/TAPortal.Web/wwwroot/js/ta-shell.js` (test yêu cầu hai app dùng chung một file), `src/TACustomerPortal.Web/wwwroot/css/customer.css`
 - MODIFY `src/TACustomerPortal.Web/Views/Contacts/Index.cshtml`, `Views/Orders/Index.cshtml`, `Views/Products/Index.cshtml`, `Views/Collections/Index.cshtml`
 
 ## Migration SQL (KHÔNG tự chạy)
