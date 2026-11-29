@@ -154,7 +154,8 @@ public sealed class WebsiteController(IWebsiteAdminStore store, IConfiguration c
 [Authorize(Policy = AdminPermissions.Policy.WebsiteView)]
 public sealed class WebsiteMediaController(IWebsiteAdminStore store, ILogger<WebsiteMediaController> logger) : Controller
 {
-    private const long UploadLimit = TAWebsite.Core.MediaKinds.MaxVideoBytes + 1024 * 1024;
+    // One request: a whole image/PDF or one part of a video (IIS refuses requests above 30 MB).
+    private const long UploadLimit = TAWebsite.Core.MediaKinds.ChunkBytes + 1024 * 1024;
 
     public static TAWebsite.Core.MediaKind ParseKind(string? kind) => kind switch
     {
@@ -237,7 +238,7 @@ public sealed class WebsiteMediaController(IWebsiteAdminStore store, ILogger<Web
         if (data.Length > TAWebsite.Core.MediaKinds.MaxBytes(type))
             return (null, null, null, expected switch
             {
-                TAWebsite.Core.MediaKind.Video => "Video MP4 tối đa 25 MB. Video dài hơn hãy đưa lên YouTube rồi dán link.",
+                TAWebsite.Core.MediaKind.Video => "Video MP4 tối đa 200 MB. Video lớn hơn hãy đưa lên YouTube rồi dán link.",
                 TAWebsite.Core.MediaKind.File => "Tệp PDF tối đa 10 MB.",
                 _ => "Ảnh tối đa 5 MB. Hãy nén ảnh (vd. squoosh.app) rồi tải lại."
             });
@@ -283,6 +284,53 @@ public sealed class WebsiteMediaController(IWebsiteAdminStore store, ILogger<Web
         if (result.Outcome == WebsiteOutcome.Saved) TempData["Success"] = k switch { TAWebsite.Core.MediaKind.Video => "Đã tải video lên.", TAWebsite.Core.MediaKind.File => "Đã tải tệp PDF lên.", _ => "Đã tải ảnh lên thư viện." };
         else TempData["Error"] = WebsiteUi.Message(result.Outcome);
         return RedirectToAction(nameof(Index), new { kind = KindKey(k) });
+    }
+
+    // Video MP4 larger than one request: the browser sends 16 MB parts in order (index 0, 1, ...) to a temporary file of this
+    // user; the last part completes the file, which is then checked and stored like a normal upload. JSON only.
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Policy = AdminPermissions.Policy.WebsiteMediaEdit)]
+    [RequestSizeLimit(UploadLimit)]
+    [RequestFormLimits(MultipartBodyLengthLimit = UploadLimit)]
+    public async Task<IActionResult> UploadChunk(IFormFile? chunk, string? upload, int index, long total, string? name, string? alt)
+    {
+        const int part = TAWebsite.Core.MediaKinds.ChunkBytes;
+        if (UsersController.ActorId(User) is not Guid actor) return Forbid();
+        if (!Guid.TryParse(upload, out var uploadId) || chunk is null || chunk.Length == 0 || total <= 0 || index < 0)
+            return BadRequest(new { error = "Yêu cầu tải lên không hợp lệ." });
+        if (total > TAWebsite.Core.MediaKinds.MaxVideoBytes)
+            return BadRequest(new { error = "Video MP4 tối đa 200 MB. Video lớn hơn hãy đưa lên YouTube rồi dán link." });
+        var parts = (int)((total + part - 1) / part);
+        var expected = index < parts - 1 ? part : total - (long)part * (parts - 1);
+        if (index >= parts || chunk.Length != expected) return BadRequest(new { error = "Phần tải lên không khớp kích thước." });
+        var dir = Path.Combine(Path.GetTempPath(), "ta-media-upload");
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, actor.ToString("N") + "-" + uploadId.ToString("N") + ".part");
+        if (index == 0)
+        {
+            // Parts left over from uploads abandoned more than a day ago.
+            foreach (var old in Directory.EnumerateFiles(dir, "*.part"))
+                try { if (System.IO.File.GetLastWriteTimeUtc(old) < DateTime.UtcNow.AddDays(-1)) System.IO.File.Delete(old); } catch (IOException) { }
+            System.IO.File.Delete(path);
+        }
+        else if (!System.IO.File.Exists(path) || new FileInfo(path).Length != (long)part * index)
+            return BadRequest(new { error = "Thiếu phần trước của video. Hãy tải lại từ đầu." });
+        await using (var target = new FileStream(path, index == 0 ? FileMode.CreateNew : FileMode.Append, FileAccess.Write, FileShare.None))
+            await chunk.CopyToAsync(target);
+        if (index < parts - 1) return Json(new { received = (long)part * (index + 1) });
+        byte[] data;
+        try { data = await System.IO.File.ReadAllBytesAsync(path); }
+        finally { System.IO.File.Delete(path); }
+        if (data.Length != total) return BadRequest(new { error = "Video tải lên không đủ dữ liệu. Hãy tải lại." });
+        var probe = Inspect(data, TAWebsite.Core.MediaKind.Video);
+        if (probe.Error is not null) return BadRequest(new { error = probe.Error });
+        var fileName = Path.GetFileName(string.IsNullOrWhiteSpace(name) ? "video.mp4" : name);
+        var label = string.IsNullOrWhiteSpace(alt) ? Path.GetFileNameWithoutExtension(fileName).Replace('-', ' ').Replace('_', ' ') : alt;
+        var result = await store.UploadMediaAsync(actor, HttpContext.Connection.RemoteIpAddress?.ToString(), fileName, probe.ContentType!, data, null, null, label);
+        return result.Outcome == WebsiteOutcome.Saved && result.Id is Guid id
+            ? Json(PickerItem(id, fileName, probe.ContentType!, label, null, null, data.Length, null))
+            : BadRequest(new { error = WebsiteUi.Message(result.Outcome) });
     }
 
     // A YouTube video: only the link is stored; the article embeds it with youtube-nocookie.com.
