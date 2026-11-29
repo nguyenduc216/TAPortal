@@ -66,14 +66,7 @@
 @RenderBody()
 
 <footer class="v9-footer" id="contact"><div class="wrap v9-footer-grid">
-    <div class="v9-footer-brand"><h2>@f["brand"] T.A</h2><p>@f["tagline"]</p><p>@f["slogan"]</p>
-        <div class="v9-footer-company">
-            <p><strong>@s["company.name"]</strong> · MST @s["company.taxCode"]</p>
-            @if (!string.IsNullOrWhiteSpace(s["company.registration"])) {<p>@s["company.registration"]</p>}
-            @if (!string.IsNullOrWhiteSpace(s["company.representative"])) {<p>Người đại diện theo pháp luật: @s["company.representative"]</p>}
-            <p>Địa chỉ: @s["office.address"]</p>
-        </div>
-    </div>
+    <div class="v9-footer-brand"><h3>@s["company.name"].ToUpperInvariant()</h3><p>@f["tagline"]</p><p>@f["slogan"]</p></div>
     <div><h3>@f["col1Title"]</h3>@foreach (var l in f.List("col1")) {<a href="@SiteContext.Link(l["url"])">› @l["label"]</a>}</div>
     <div><h3>@f["col2Title"]</h3>@foreach (var l in f.List("col2")) {<a href="@SiteContext.Link(l["url"])">› @l["label"]</a>}</div>
     <nav aria-label="Chính sách" class="v9-footer-policies"><h3>CHÍNH SÁCH</h3>
