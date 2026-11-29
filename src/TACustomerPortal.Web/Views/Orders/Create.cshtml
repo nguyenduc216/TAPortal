@@ -1,10 +1,15 @@
 @model OrderCreateVm
 @using TAPortal.Integrations.Tingee
 @{
-    ViewData["Title"] = "Tạo đơn hàng";
+    var editing = Model.Editing;
+    ViewData["Title"] = editing is null ? "Tạo đơn hàng" : "Sửa đơn " + editing.OrderNo;
     ViewData["Eyebrow"] = "Đơn hàng & QR";
-    ViewData["Subtitle"] = "Lưu đơn và tạo mã QR thanh toán theo tài khoản nhận tiền đã chọn.";
+    ViewData["Subtitle"] = editing is null
+        ? "Lưu đơn hàng trước; mã QR thanh toán tạo ở bước sau, trên trang đơn hàng."
+        : "Đơn chưa có mã QR nên vẫn sửa được. Sau khi tạo QR, số tiền của đơn được giữ cố định.";
     var i = Model.Input;
+    // Catalogue and kept prices include VAT; with prices before VAT the form offers the price before VAT.
+    decimal Shown(decimal withTax, string? rate) => i.PricesIncludeTax ? withTax : OrderMath.ShownBeforeTax(withTax, rate);
     var lineErrors = ViewData.ModelState.TryGetValue("Lines", out var le) ? le.Errors.Select(e => e.ErrorMessage).ToList() : [];
     var ready = Model.Linked && Model.ApiConfigured && Model.Banks.Count > 0;
     var catalog = (Model.Products ?? []).ToDictionary(p => p.Id);
@@ -23,9 +28,8 @@ else if (Model.Banks.Count == 0)
 {
     <aside class="cp-note" style="margin-bottom:14px">@UiIcon.Render("info-circle")<div>Chưa có tài khoản ngân hàng nào đang hoạt động. <a class="cp-link" asp-controller="Banks" asp-action="Index">Liên kết tài khoản ngân hàng</a> trước khi tạo đơn.</div></aside>
 }
-<form method="post" asp-action="Create" data-cp-order-form data-cp-prices-url="@Url.Action("BuyerPrices")">
+<form method="post" action="@(editing is null ? Url.Action("Create") : Url.Action("Edit", new { id = editing.Id }))" data-cp-order-form data-cp-prices-url="@Url.Action("BuyerPrices")">
     <div asp-validation-summary="ModelOnly" class="cp-alert" role="alert"></div>
-    <input type="hidden" name="PricesIncludeTax" value="true" />
     <script type="application/json" data-cp-products>@Html.Raw(productJson)</script>
     <script type="application/json" data-cp-buyer-prices>@Html.Raw(pricesJson)</script>
     <section class="cp-card" style="margin-bottom:14px">
@@ -59,17 +63,21 @@ else if (Model.Banks.Count == 0)
     </section>
     <section class="cp-card">
         <div class="cp-card__head"><span class="cp-blob cp-blob--gold">@UiIcon.Render("list-tree")</span><h2>Hàng hóa / dịch vụ</h2></div>
+        <div class="cp-card__body cp-vat-mode" style="padding-bottom:0">
+            <label class="cp-check"><input type="checkbox" name="PricesIncludeTax" value="true" checked="@i.PricesIncludeTax" data-cp-prices-include-tax /><span><strong>Đơn giá đã gồm VAT</strong><span class="cp-muted" style="display:block" data-cp-vat-hint>@(i.PricesIncludeTax ? "Khách trả đúng số lượng × đơn giá; VAT được tách ra từ đơn giá." : "Đơn giá chưa gồm VAT; VAT được cộng thêm vào thành tiền.") Mặc định theo <a class="cp-link" asp-controller="PaymentSettings" asp-action="Index">Cài đặt thanh toán</a>.</span></span></label>
+            <input type="hidden" name="PricesIncludeTax" value="false" />
+        </div>
         @foreach (var e in lineErrors) {<div class="cp-error" style="padding:8px 18px 0">@e</div>}
         <div class="cp-table-wrap">
             <table class="cp-table cp-lines" id="orderLines">
-                <thead><tr><th>Tên hàng hóa/dịch vụ</th><th>ĐVT</th><th class="cp-num">Số lượng</th><th class="cp-num">Đơn giá gồm VAT (₫)</th><th>Thuế suất</th><th class="cp-num">Thành tiền</th><th></th></tr></thead>
+                <thead><tr><th>Tên hàng hóa/dịch vụ</th><th>ĐVT</th><th class="cp-num">Số lượng</th><th class="cp-num" data-cp-price-head>@(i.PricesIncludeTax ? "Đơn giá gồm VAT (₫)" : "Đơn giá chưa VAT (₫)")</th><th>Thuế suất</th><th class="cp-num">Thành tiền</th><th></th></tr></thead>
                 <tbody>
                 @for (var n = 0; n < i.Lines.Count; n++)
                 {
                     var l = i.Lines[n];
                     var product = l.ProductId is Guid pid && catalog.TryGetValue(pid, out var found) ? found : null;
                     decimal? usual = product is null ? null : buyerPrices.TryGetValue(product.Id, out var own) ? own : product.Price;
-                    <tr data-cp-line data-cp-usual="@usual?.ToString("0", inv)" data-cp-catalog="@product?.Price.ToString("0", inv)">
+                    <tr data-cp-line data-cp-usual="@(usual is decimal u ? Shown(u, l.TaxRate).ToString("0", inv) : null)" data-cp-catalog="@(product is null ? null : Shown(product.Price, l.TaxRate).ToString("0", inv))">
                         <td><div class="cp-line-item">
                             <span class="cp-product-thumb cp-product-thumb--sm" data-cp-line-thumb hidden="@(product is null)">@if (product?.ImageAt is DateTime at) {<img src="@Url.Action("Image", "Products", new { id = product.Id })?v=@LogoImage.Version(at)" alt="" />} else {@UiIcon.Render("package")}</span>
                             <div class="cp-input-wrap">@UiIcon.Render("file-text")<input class="cp-input" name="Lines[@n].ItemName" value="@l.ItemName" maxlength="500" aria-label="Tên hàng hóa" /></div>
@@ -94,8 +102,10 @@ else if (Model.Banks.Count == 0)
         </div>
         <div class="cp-total"><span>Tổng thanh toán (gồm thuế)</span><span data-cp-order-total>—</span></div>
         <div class="cp-card__foot">
-            <a class="cp-btn cp-btn--ghost" asp-action="Index">@UiIcon.Render("arrow-left")<span>Quay lại</span></a>
-            <button class="cp-btn cp-btn--primary" type="submit" style="margin-left:auto" disabled="@(!ready)">@UiIcon.Render("qrcode")<span>Lưu và tạo QR</span></button>
+            @if (editing is null) {<a class="cp-btn cp-btn--ghost" asp-action="Index">@UiIcon.Render("arrow-left")<span>Quay lại</span></a>}
+            else {<a class="cp-btn cp-btn--ghost" asp-action="Details" asp-route-id="@editing.Id">@UiIcon.Render("arrow-left")<span>Quay lại đơn</span></a>}
+            <span class="cp-muted" style="margin-left:auto">Mã QR tạo ở bước sau, trên trang đơn hàng.</span>
+            <button class="cp-btn cp-btn--primary" type="submit" disabled="@(!ready)" data-cp-save-order>@UiIcon.Render("device-floppy")<span>@(editing is null ? "Lưu đơn hàng" : "Lưu thay đổi")</span></button>
         </div>
     </section>
     <dialog class="cp-dialog cp-dialog--wide" data-cp-products-dialog aria-labelledby="productsTitle">
@@ -111,7 +121,7 @@ else if (Model.Banks.Count == 0)
         <div data-cp-remember-list></div>
         <div class="cp-dialog__foot">
             <button type="button" class="cp-btn cp-btn--ghost" data-cp-dialog-close>Quay lại sửa</button>
-            <button type="button" class="cp-btn cp-btn--primary" data-cp-remember-confirm style="margin-left:auto">@UiIcon.Render("qrcode")<span>Lưu đơn</span></button>
+            <button type="button" class="cp-btn cp-btn--primary" data-cp-remember-confirm style="margin-left:auto">@UiIcon.Render("device-floppy")<span>Lưu đơn</span></button>
         </div>
     </dialog>
 </form>

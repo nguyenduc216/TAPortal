@@ -510,6 +510,12 @@ public sealed class SafeCustomerPaymentsTests
             ["Lines[1].ItemName"] = "", ["Lines[1].UnitPrice"] = ""   // blank row ignored
         });
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        // Saving and the QR are two steps (operator 2026-11-29): the order is a draft without QR until "Tạo QR".
+        var draft = store.Orders.Single().Order;
+        Assert.Equal((OrderStatus.Draft, (string?)null), (draft.Status, draft.QrPayload));
+        Assert.Empty(tingee.DynamicQrRequests);
+        Assert.Contains("data-cp-edit-order", await c.GetStringAsync(response.Headers.Location!.OriginalString));
+        await Post(c, $"/orders/issueqr/{draft.Id}", await Token(c, "/orders"), new());
         var order = store.Orders.Single().Order;
         Assert.Equal(220_000, order.Amount);
         Assert.Single(order.Lines);
@@ -523,6 +529,7 @@ public sealed class SafeCustomerPaymentsTests
         Assert.Matches(@"^DH\d{6}-0001$", order.OrderNo);
 
         var details = WebUtility.HtmlDecode(await c.GetStringAsync(response.Headers.Location!.OriginalString));
+        Assert.DoesNotContain("data-cp-edit-order", details);   // the QR fixes the amount: no more editing
         Assert.Contains("<svg", details);
         Assert.Contains("data-cp-poll=", details);
         Assert.Contains("220.000 ₫", details);
@@ -537,6 +544,7 @@ public sealed class SafeCustomerPaymentsTests
         store.Banks.Add((A, bank));
         var c = Client(f);
         await Post(c, "/orders/create", await Token(c, "/orders/create"), Lines(bank.Id, "50000"));
+        await Post(c, $"/orders/issueqr/{store.Orders.Single().Order.Id}", await Token(c, "/orders"), new());
         var order = store.Orders.Single().Order;
         var request = Assert.Single(tingee.StaticQrRequests);
         Assert.Equal(("970416", "12345678", 50_000m, order.OrderNo.Replace("-", "")), (request.BankBin, request.AccountNumber, request.Amount, request.Content));
@@ -556,6 +564,7 @@ public sealed class SafeCustomerPaymentsTests
         var token = await Token(c, "/orders/create");
         var created = await Post(c, "/orders/create", token, Lines(bank.Id, "75000"));
         Assert.Equal(HttpStatusCode.Redirect, created.StatusCode);
+        await Post(c, $"/orders/issueqr/{store.Orders.Single().Order.Id}", token, new());
         var order = store.Orders.Single().Order;
         Assert.Equal(OrderStatus.Draft, order.Status);
         Assert.Contains("1018", order.LastError);
@@ -704,6 +713,73 @@ public sealed class SafeCustomerPaymentsTests
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
     }
 
+    // Operator 2026-11-29: "tạo và lưu đơn hàng trước ... nút tạo QR là một nút riêng"; before the QR the order can be edited.
+    [Fact]
+    public async Task ADraftOrderIsEditedUntilItsQrIsCreated()
+    {
+        using var f = Factory("OWNER", out var store, out var tingee);
+        store.Merchants[A] = 9001;
+        var bank = Bank("970422", BankStatus.Active) with { VaAccountNumber = "VQR1" };
+        store.Banks.Add((A, bank));
+        var c = Client(f);
+        await Post(c, "/orders/create", await Token(c, "/orders/create"), Lines(bank.Id, "100000"));
+        var id = store.Orders.Single().Order.Id;
+        var form = WebUtility.HtmlDecode(await c.GetStringAsync($"/orders/edit/{id}"));
+        Assert.Contains("Lưu thay đổi", form);
+        Assert.Contains("value=\"100000\"", form);
+
+        var edit = Lines(bank.Id, "150000");
+        edit["Lines[0].TaxRate"] = "10";
+        Assert.Equal(HttpStatusCode.Redirect, (await Post(c, $"/orders/edit/{id}", await Token(c, $"/orders/edit/{id}"), edit)).StatusCode);
+        var order = store.Orders.Single().Order;
+        Assert.Equal((165_000m, OrderStatus.Draft), (order.Amount, order.Status));   // before VAT by default: 150.000 + 10%
+        Assert.Empty(tingee.DynamicQrRequests);
+
+        await Post(c, $"/orders/issueqr/{id}", await Token(c, "/orders"), new());
+        Assert.Equal(165_000m, tingee.DynamicQrRequests.Single().Amount);
+        // With a QR the amount is fixed: the edit page sends back to the order, and a posted edit changes nothing.
+        var again = await c.GetAsync($"/orders/edit/{id}");
+        Assert.Equal(HttpStatusCode.Redirect, again.StatusCode);
+        await Post(c, $"/orders/edit/{id}", await Token(c, "/orders"), Lines(bank.Id, "1"));
+        Assert.Equal(165_000m, store.Orders.Single().Order.Amount);
+    }
+
+    // Operator 2026-11-29: prices are before VAT by default; a company can make "including VAT" its default; each order can
+    // still switch with "Đơn giá đã gồm VAT".
+    [Fact]
+    public async Task PricesAreBeforeVatByDefaultAndTheCompanyDefaultCanIncludeVat()
+    {
+        using var f = Factory("OWNER", out var store, out _);
+        store.Merchants[A] = 9001;
+        var bank = Bank("970422", BankStatus.Active) with { VaAccountNumber = "VQR1" };
+        store.Banks.Add((A, bank));
+        var c = Client(f);
+        var create = WebUtility.HtmlDecode(await c.GetStringAsync("/orders/create"));
+        Assert.Contains("data-cp-prices-include-tax", create);
+        Assert.DoesNotMatch("value=\"true\" checked=\"checked\" data-cp-prices-include-tax", create);
+        Assert.Contains("Đơn giá chưa VAT", create);
+
+        var before = Lines(bank.Id, "2000000");
+        before["Lines[0].TaxRate"] = "10";
+        before.Remove("PricesIncludeTax");
+        await Post(c, "/orders/create", await Token(c, "/orders/create"), before);
+        Assert.Equal((2_200_000m, false), (store.Orders[^1].Order.Amount, store.Orders[^1].Order.PricesIncludeTax));
+
+        var token = await Token(c, "/paymentsettings");
+        Assert.Equal(HttpStatusCode.Redirect, (await Post(c, "/paymentsettings", token, new()
+            { ["AutoIssueInvoiceDefault"] = "true", ["PricesIncludeTaxDefault"] = "true", ["DefaultQrExpireDays"] = "1", ["DefaultQrExpireHours"] = "0", ["DefaultQrExpireMins"] = "0" })).StatusCode);
+        Assert.True((await store.SettingsAsync(A)).PricesIncludeTaxDefault);
+        Assert.Matches("value=\"true\" checked=\"checked\" data-cp-prices-include-tax", WebUtility.HtmlDecode(await c.GetStringAsync("/orders/create")));
+        var including = Lines(bank.Id, "2000000");
+        including["Lines[0].TaxRate"] = "10";
+        including["PricesIncludeTax"] = "true";
+        await Post(c, "/orders/create", await Token(c, "/orders/create"), including);
+        var o = store.Orders[^1].Order;
+        Assert.Equal((2_000_000m, true, 181_818m), (o.Amount, o.PricesIncludeTax, o.Lines.Single().TaxAmount));
+        // Edited again the same way: the price shown is the one typed, including VAT.
+        Assert.Contains("value=\"2000000\"", WebUtility.HtmlDecode(await c.GetStringAsync($"/orders/edit/{o.Id}")));
+    }
+
     [Fact]
     public async Task QrLifetimeIsEnteredInDaysHoursAndMinutes()
     {
@@ -735,6 +811,7 @@ public sealed class SafeCustomerPaymentsTests
         order["QrExpireDays"] = "0"; order["QrExpireHours"] = "1"; order["QrExpireMins"] = "30";
         Assert.Equal(HttpStatusCode.Redirect, (await Post(c, "/orders/create", await Token(c, "/orders/create"), order)).StatusCode);
         Assert.Equal(90, store.Orders.Single().Order.QrExpireMinutes);
+        await Post(c, $"/orders/issueqr/{store.Orders.Single().Order.Id}", await Token(c, "/orders"), new());
         Assert.Equal(90, tingee.DynamicQrRequests.Single().ExpireInMinute);
     }
 
@@ -755,6 +832,7 @@ public sealed class SafeCustomerPaymentsTests
         tingee.QrError = new TingeeApiException("400", "Purpose of transaction is wrong format");
         var token = await Token(c, "/orders/create");
         await Post(c, "/orders/create", token, Lines(mb.Id, "2000"));
+        await Post(c, $"/orders/issueqr/{store.Orders.Single().Order.Id}", token, new());
         var order = store.Orders.Single().Order;
         Assert.Equal((OrderStatus.Draft, mb.Id), (order.Status, order.BankAccountId));
         var details = WebUtility.HtmlDecode(await c.GetStringAsync($"/orders/details/{order.Id}"));
@@ -1098,9 +1176,17 @@ public sealed class SafeCustomerPaymentsTests
         {
             var no = $"DH{DateTime.UtcNow.AddHours(7):yyMMdd}-{Orders.Count(o => o.Customer == customerId) + 1:0000}";
             var saved = new Order(Guid.NewGuid(), no, order.ContactId, null, order.BankAccountId, order.Description, order.Amount, 0, OrderStatus.Draft, null, null, null, null,
-                order.QrExpireMinutes, null, order.AutoIssueInvoice, "NONE", null, DateTime.UtcNow, order.Lines);
+                order.QrExpireMinutes, null, order.AutoIssueInvoice, "NONE", null, DateTime.UtcNow, order.Lines, PricesIncludeTax: order.PricesIncludeTax);
             Orders.Add((customerId, saved));
             return Task.FromResult((saved.Id, no));
+        }
+        public Task<bool> UpdateDraftOrderAsync(Guid customerId, Guid id, NewOrder order, Guid actor)
+        {
+            var i = Orders.FindIndex(o => o.Customer == customerId && o.Order.Id == id);
+            if (i < 0 || !Orders[i].Order.IsEditable) return Task.FromResult(false);
+            Orders[i] = (customerId, Orders[i].Order with { ContactId = order.ContactId, BankAccountId = order.BankAccountId, Description = order.Description, Amount = order.Amount,
+                QrExpireMinutes = order.QrExpireMinutes, AutoIssueInvoice = order.AutoIssueInvoice, Lines = order.Lines, PricesIncludeTax = order.PricesIncludeTax, LastError = null });
+            return Task.FromResult(true);
         }
         public Task UpdateOrderAsync(Guid customerId, Order order, Guid actor)
         {

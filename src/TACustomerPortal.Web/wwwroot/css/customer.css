@@ -948,3 +948,6 @@ textarea.cp-input { height: auto; min-height: 72px; padding-top: 8px; padding-bo
 .cp-env__label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .cp-env__label .cp-provider-head { font-weight: 600; color: var(--cp-ink); }
 .cp-card > .ta-pager { margin: 0; padding: 12px 16px 14px; border-top: 1px solid var(--cp-line); }
+
+fieldset.cp-field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; display: grid; gap: 8px; }
+fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
