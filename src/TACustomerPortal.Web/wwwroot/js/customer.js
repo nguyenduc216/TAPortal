@@ -571,3 +571,159 @@ document.addEventListener("click", event => {
     if (event.target.closest?.("[data-cp-dialog-close]")) { event.target.closest("dialog")?.close(); return; }
     if (event.target instanceof HTMLDialogElement && event.target.matches("[data-cp-contact-dialog],[data-cp-invoice-email-dialog],[data-cp-notice-dialog],[data-cp-add-template-dialog]")) event.target.close();
 });
+
+// Searchable dropdowns (operator 2026-11-30): every single-choice <select> opens a list with a search box that filters
+// as you type, accents ignored. The native <select> stays where it is and keeps the value, so forms, change handlers
+// and cloned order lines work unchanged. Delegated, so selects added later need nothing. Touch screens keep the
+// phone's own picker; data-cp-native opts a select out.
+(() => {
+    const fold = text => text.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLocaleLowerCase("vi");
+    const eligible = el => el instanceof HTMLSelectElement && !el.multiple && el.size <= 1 && !el.disabled && !el.hasAttribute("data-cp-native");
+    const finePointer = () => window.matchMedia?.("(pointer: fine)").matches !== false;
+    let current = null;   // { select, popup, search, items, active }
+    let seq = 0;
+
+    const close = focusSelect => {
+        if (!current) return;
+        const { select, popup } = current;
+        popup.remove();
+        select.setAttribute("aria-expanded", "false");
+        current = null;
+        if (focusSelect) select.focus();
+    };
+    const visible = () => current.items.filter(i => !i.li.hidden && !i.option.disabled);
+    const setActive = index => {
+        const pool = visible();
+        current.items.forEach(i => i.li.classList.remove("is-active"));
+        current.active = pool.length ? Math.max(0, Math.min(index, pool.length - 1)) : -1;
+        if (current.active < 0) { current.search.removeAttribute("aria-activedescendant"); return; }
+        const li = pool[current.active].li;
+        li.classList.add("is-active");
+        current.search.setAttribute("aria-activedescendant", li.id);
+        li.scrollIntoView({ block: "nearest" });
+    };
+    const filter = () => {
+        const q = fold(current.search.value.trim());
+        current.items.forEach(i => { i.li.hidden = q !== "" && !i.key.includes(q); });
+        current.popup.querySelectorAll(".cp-select__group").forEach(g => {
+            let n = g.nextElementSibling, any = false;
+            while (n && !n.classList.contains("cp-select__group")) { if (!n.hidden) any = true; n = n.nextElementSibling; }
+            g.hidden = !any;
+        });
+        current.popup.querySelector(".cp-select__empty").hidden = current.items.some(i => !i.li.hidden);
+        setActive(0);
+    };
+    const place = () => {
+        if (!current) return;
+        const { select, popup } = current;
+        const r = select.getBoundingClientRect();
+        const width = Math.min(Math.max(r.width, 260), window.innerWidth - 16);
+        popup.style.minWidth = `${width}px`;
+        popup.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - width - 8))}px`;
+        const below = window.innerHeight - r.bottom, h = popup.offsetHeight;
+        popup.style.top = below < h + 8 && r.top > below ? `${Math.max(8, r.top - h - 4)}px` : `${r.bottom + 4}px`;
+    };
+    const choose = option => {
+        if (!current || option.disabled) return;
+        const select = current.select;
+        const changed = select.selectedOptions[0] !== option;
+        option.selected = true;
+        close(true);
+        if (changed) {
+            select.dispatchEvent(new Event("input", { bubbles: true }));
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+    };
+    const open = (select, typed) => {
+        close(false);
+        const uid = `cpSel${++seq}`;
+        const popup = document.createElement("div");
+        popup.className = "cp-select";
+        const search = document.createElement("input");
+        search.type = "text";
+        search.className = "cp-input cp-select__search";
+        search.autocomplete = "off";
+        search.placeholder = "Gõ để tìm…";
+        search.setAttribute("role", "combobox");
+        search.setAttribute("aria-autocomplete", "list");
+        search.setAttribute("aria-expanded", "true");
+        search.setAttribute("aria-label", "Tìm trong danh sách");
+        search.setAttribute("aria-controls", `${uid}List`);
+        const list = document.createElement("ul");
+        list.className = "cp-select__list";
+        list.id = `${uid}List`;
+        list.setAttribute("role", "listbox");
+        const empty = document.createElement("div");
+        empty.className = "cp-select__empty";
+        empty.hidden = true;
+        empty.textContent = "Không tìm thấy kết quả";
+        popup.append(search, list, empty);
+        const items = [];
+        Array.from(select.children).forEach(node => {
+            const isGroup = node.tagName === "OPTGROUP";
+            if (isGroup) {
+                const g = document.createElement("li");
+                g.className = "cp-select__group";
+                g.setAttribute("role", "presentation");
+                g.textContent = node.label;
+                list.appendChild(g);
+            }
+            (isGroup ? Array.from(node.children) : [node]).forEach(option => {
+                if (!(option instanceof HTMLOptionElement) || option.hidden) return;
+                const li = document.createElement("li");
+                li.id = `${uid}O${items.length}`;
+                li.className = "cp-select__option";
+                li.setAttribute("role", "option");
+                li.setAttribute("aria-selected", String(option.selected));
+                if (option.disabled) li.setAttribute("aria-disabled", "true");
+                li.textContent = option.text;
+                li.addEventListener("mousedown", e => e.preventDefault());
+                li.addEventListener("click", () => choose(option));
+                list.appendChild(li);
+                items.push({ li, option, key: fold(option.text) });
+            });
+        });
+        // A <dialog> opened with showModal() sits in the top layer: the list goes inside it to stay visible.
+        (select.closest("dialog[open]") || document.body).appendChild(popup);
+        current = { select, popup, search, items, active: -1 };
+        select.setAttribute("aria-expanded", "true");
+        search.value = typed || "";
+        filter();
+        if (!typed) setActive(Math.max(0, visible().findIndex(i => i.option.selected)));
+        place();
+        search.focus();
+        search.addEventListener("input", filter);
+        search.addEventListener("keydown", e => {
+            if (e.key === "ArrowDown") { e.preventDefault(); setActive(current.active + 1); }
+            else if (e.key === "ArrowUp") { e.preventDefault(); setActive(current.active - 1); }
+            else if (e.key === "PageDown") { e.preventDefault(); setActive(current.active + 8); }
+            else if (e.key === "PageUp") { e.preventDefault(); setActive(current.active - 8); }
+            else if (e.key === "Enter") { e.preventDefault(); const pool = visible(); if (current.active >= 0) choose(pool[current.active].option); }
+            else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); }
+            else if (e.key === "Tab") close(false);
+        });
+    };
+
+    document.addEventListener("mousedown", e => {
+        const select = e.target;
+        if (current && !current.popup.contains(select) && select !== current.select) close(false);
+        if (e.button !== 0 || !eligible(select) || !finePointer()) return;
+        e.preventDefault();   // no native list: ours opens instead
+        if (current?.select === select) { close(true); return; }
+        select.focus();
+        open(select);
+    });
+    document.addEventListener("keydown", e => {
+        const select = e.target;
+        if (!eligible(select) || current?.select === select || !finePointer() || e.ctrlKey || e.metaKey) return;
+        const opens = (e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) || e.key === "F4" || e.key === "Enter" || e.key === " ";
+        const letter = !e.altKey && e.key.length === 1 && e.key !== " ";
+        if (!opens && !letter) return;   // arrows still step through the choices like a normal select
+        e.preventDefault();
+        open(select, letter ? e.key : "");
+    });
+    window.addEventListener("resize", place);
+    document.addEventListener("scroll", e => { if (current && !current.popup.contains(e.target)) place(); }, true);
+    document.addEventListener("ta:before-swap", () => close(false));
+    document.addEventListener("close", e => { if (current && e.target instanceof HTMLDialogElement && e.target.contains(current.popup)) close(false); }, true);
+})();
