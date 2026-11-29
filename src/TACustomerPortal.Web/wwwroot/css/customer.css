@@ -951,3 +951,14 @@ textarea.cp-input { height: auto; min-height: 72px; padding-top: 8px; padding-bo
 
 fieldset.cp-field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; display: grid; gap: 8px; }
 fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
+
+/* Searchable dropdown opened from any <select> (customer.js). */
+.cp-select { position: fixed; z-index: 1200; max-width: min(520px, calc(100vw - 16px)); padding: 8px; background: var(--cp-surface); border: 1px solid var(--cp-line); border-radius: var(--cp-radius-sm); box-shadow: var(--cp-shadow-lg); }
+.cp-select__search { width: 100%; min-height: 36px; }
+.cp-select__list { max-height: min(320px, 50vh); overflow-y: auto; margin: 6px 0 0; padding: 0; list-style: none; }
+.cp-select__option { padding: 8px 10px; border-radius: 6px; color: var(--cp-ink); cursor: pointer; line-height: 1.35; }
+.cp-select__option.is-active { background: var(--cp-blue-50); }
+.cp-select__option[aria-selected="true"] { color: var(--cp-blue-700); font-weight: 600; }
+.cp-select__option[aria-disabled="true"] { color: var(--cp-ink-3); cursor: not-allowed; background: none; }
+.cp-select__group { padding: 10px 10px 4px; color: var(--cp-ink-3); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+.cp-select__empty { padding: 10px; color: var(--cp-ink-3); }
