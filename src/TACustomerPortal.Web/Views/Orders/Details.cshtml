@@ -28,11 +28,11 @@
                     @if (o.Overpaid > 0) {<div><dt>@UiIcon.Render("alert-triangle")Trả dư</dt><dd>@PaymentText.Money(o.Overpaid) <span class="cp-badge cp-badge--red">Trả dư</span></dd></div>}
                     @if (o.PartnerPaidAmount is decimal partner) {<div><dt>@UiIcon.Render("refresh")Đối chiếu dịch vụ thanh toán</dt><dd>@PaymentText.Money(partner) <span class="cp-muted">(@PaymentText.VietnamTime(o.PartnerCheckedAt))</span> @if (o.PartnerDiffers) {<span class="cp-badge cp-badge--red">Lệch đối soát</span>} else {<span class="cp-badge cp-badge--green">Khớp</span>}</dd></div>}
                     <div><dt>@UiIcon.Render("clock")QR hết hạn</dt><dd>@PaymentText.VietnamTime(o.ExpiresAt)</dd></div>
-                    <div><dt>@UiIcon.Render("user")Khách hàng</dt><dd>@(Model.Contact?.Name ?? "Khách lẻ")</dd></div>
+                    <div><dt>@UiIcon.Render("user")Khách hàng</dt><dd>@if (Model.Contact is { } who) {<button type="button" class="cp-linkbtn" data-cp-show-dialog="contactDialog" title="Xem thông tin khách hàng">@who.Name</button>} else {<span>Khách lẻ</span>}</dd></div>
                     <div><dt>@UiIcon.Render("building-bank")Nhận tiền vào</dt><dd>@(Model.Bank is { } b ? $"{b.BankName} — {b.ReceiveAccount}" : "—")</dd></div>
                     <div data-cp-invoice="@o.InvoiceStatus"><dt>@UiIcon.Render("file-text")Hóa đơn điện tử</dt><dd>@(o.AutoIssueInvoice ? "Tự động xuất khi thanh toán đủ" : "Không tự động") <span class="cp-badge @invoiceCss">@invoiceLabel</span>
                         @if (o.InvoiceNumber is string number) {<div>Số hóa đơn <span class="cp-code">@number</span> · @PaymentText.VietnamTime(o.InvoiceIssuedAt)</div>}
-                        @if (o.InvoiceEmailedAt is not null) {<div class="cp-muted">Đã gửi email cho người mua.</div>}</dd></div>
+                        @if (o.InvoiceEmailedAt is not null) {<div class="cp-muted">Đã yêu cầu @(Model.InvoiceProvider ?? "phần mềm hóa đơn") gửi email cho người mua. <button type="button" class="cp-linkbtn" data-cp-show-dialog="invoiceEmailDialog">Xem email đã gửi</button></div>}</dd></div>
                     @if (Model.InvoiceBuyer is { IsSet: true } payer)
                     {
                         <div data-cp-invoice-buyer><dt>@UiIcon.Render("receipt-tax")Thông tin xuất hóa đơn</dt><dd>@(payer.Name ?? "—")@if (payer.TaxCode is string tax) {<span> · MST <span class="cp-code">@tax</span></span>}
@@ -41,9 +41,10 @@
                     <div><dt>@UiIcon.Render("qrcode")Loại QR</dt><dd>@(o.QrType == TingeeQrTypes.Recurring ? "QR động (trả nhiều lần đến khi đủ)" : o.QrType == TingeeQrTypes.Static ? $"QR tĩnh (nội dung: {OrderMath.TransferContent(o.OrderNo)})" : "—")</dd></div>
                 </dl>
                 <div class="cp-progress" style="margin-top:14px" role="progressbar" aria-valuenow="@percent" aria-valuemin="0" aria-valuemax="100" aria-label="Tỷ lệ đã thanh toán"><span style="width:@(percent)%"></span></div>
+                @if (Model.InCollection is { } inside) {<aside class="cp-note" style="margin-top:12px" data-cp-in-collection>@UiIcon.Render("cash")<div>Đơn này đang nằm trong phiếu thu gộp <a class="cp-link" asp-controller="Collections" asp-action="Details" asp-route-id="@inside.Id">@inside.CollectionNo</a>: tiền khách trả qua mã QR của phiếu thu cũng được trừ vào đơn này.</div></aside>}
                 @if (o.LastError is string err) {<div class="cp-error" style="margin-top:10px">@err</div>}
                 @if (o.InvoiceError is string invoiceError) {<div class="@(issued || draft ? "cp-muted" : "cp-error")" style="margin-top:10px" data-cp-invoice-error>Hóa đơn: @PartnerText.Scrub(invoiceError)</div>}
-                @if (o.Status == OrderStatus.Paid && !Model.InvoiceReady && !issued) {<div class="cp-muted" style="margin-top:10px">Chưa cài đặt hóa đơn điện tử. <a class="cp-link" asp-controller="EInvoice" asp-action="Index">Kết nối MISA meInvoice</a></div>}
+                @if (o.Status == OrderStatus.Paid && !Model.InvoiceReady && !issued) {<div class="cp-muted" style="margin-top:10px">Chưa cài đặt hóa đơn điện tử. <a class="cp-link" asp-controller="EInvoice" asp-action="Index">Kết nối phần mềm hóa đơn</a></div>}
                 @if (Model.Status is OrderStatus.ExpiredPaid or OrderStatus.CancelledPaid || o.Overpaid > 0 || o.PartnerDiffers)
                 {
                     <div class="cp-error" style="margin-top:10px">@(Model.Status == OrderStatus.ExpiredPaid ? "Có tiền chuyển vào sau khi mã QR hết hạn." : Model.Status == OrderStatus.CancelledPaid ? "Có tiền chuyển vào đơn đã hủy." : o.Overpaid > 0 ? "Khách đã chuyển dư so với số tiền đơn." : "Số đã thu trên hệ thống khác số dịch vụ thanh toán báo về.")
@@ -73,7 +74,8 @@
             </div>
         </section>
     </div>
-    <section class="cp-card" style="align-self:start" aria-label="Mã QR thanh toán">
+    <div style="align-self:start">
+    <section class="cp-card" aria-label="Mã QR thanh toán">
         @if (Model.QrSvg is string svg)
         {
             <div class="cp-qr" data-cp-qr data-cp-poll="@Url.Action("Status", new { id = o.Id })" data-cp-poll-status="@Model.Status" data-cp-poll-paid="@o.PaidAmount.ToString(System.Globalization.CultureInfo.InvariantCulture)">
@@ -85,7 +87,19 @@
         }
         else
         {
+            if (Model.Status == OrderStatus.Paid)
+            {
+                var lastPaid = Model.Activity?.Payments.LastOrDefault();
+                <div class="cp-qr cp-qr--paid" data-cp-qr-paid>
+                    <span class="cp-qr__done">@UiIcon.Render("circle-check")</span>
+                    <strong>Đã chuyển khoản thành công</strong>
+                    <div class="cp-qr__amount">@PaymentText.Money(o.PaidAmount)</div>
+                    <div class="cp-muted">@(lastPaid is { } lp ? "Lần cuối " + PaymentText.VietnamTime(lp.At) : "Đơn đã được thanh toán đủ.")</div>
+                </div>
+            }
+            else {
             <div class="cp-qr cp-muted">@UiIcon.Render("qrcode")<p>@(Model.Status switch { OrderStatus.Paid => "Đơn đã được thanh toán đủ.", OrderStatus.Cancelled => "Đơn đã hủy.", OrderStatus.Expired => "Mã QR đã hết hạn.", OrderStatus.ExpiredPaid => "Mã QR đã hết hạn và có giao dịch cần đối soát.", OrderStatus.CancelledPaid => "Đơn đã hủy và có giao dịch cần đối soát.", _ => "Đơn chưa có mã QR." })</p></div>
+            }
         }
         @if (canIssue)
         {
@@ -117,4 +131,80 @@
             </div>
         }
     </section>
+        <section class="cp-card" style="margin-top:14px" aria-label="Tiến độ đơn hàng" data-cp-timeline>
+            <div class="cp-card__head"><span class="cp-blob">@UiIcon.Render("list-tree")</span><h2>Tiến độ đơn hàng</h2></div>
+            <ol class="cp-timeline">
+                @foreach (var step in Model.Timeline)
+                {
+                    var stateCss = step.State switch { TimelineState.Done => "is-done", TimelineState.Warn => "is-warn", TimelineState.Off => "is-off", _ => "is-todo" };
+                    <li class="cp-timeline__step @stateCss" data-cp-step="@step.Key" data-cp-step-state="@step.State">
+                        <span class="cp-timeline__dot">@UiIcon.Render(step.State == TimelineState.Done ? "check" : step.State == TimelineState.Warn ? "alert-triangle" : step.Icon)</span>
+                        <div class="cp-timeline__body">
+                            <strong>@step.Title</strong>
+                            <span class="cp-timeline__summary">@step.Summary</span>
+                            @foreach (var line in step.Lines) {<span class="cp-timeline__line">@line</span>}
+                            @if (step.Dialog is string dlg) {<button type="button" class="cp-linkbtn" data-cp-show-dialog="@dlg">@step.DialogLabel</button>}
+                        </div>
+                    </li>
+                }
+            </ol>
+        </section>
+    </div>
 </div>
+@if (Model.Activity is { BuyerNotices.Count: > 0 } act)
+{
+    <dialog class="cp-dialog cp-dialog--wide" id="noticeDialog" aria-labelledby="noticeDialogTitle" data-cp-notice-dialog>
+        <div class="cp-dialog__head"><strong id="noticeDialogTitle">Tin đã báo khách khi nhận tiền</strong><button type="button" class="cp-dialog__close" data-cp-dialog-close aria-label="Đóng">×</button></div>
+        @foreach (var n in act.BuyerNotices)
+        {
+            <article class="cp-notice">
+                <div class="cp-notice__meta"><span class="cp-badge @(n.Status == "SENT" ? "cp-badge--green" : n.Status == "FAILED" ? "cp-badge--red" : "cp-badge--soft")">@OrderTimeline.Channel(n.Channel)</span> tới <strong>@n.Recipient</strong> · @OrderTimeline.NoticeStatus(n)</div>
+                @if (n.Subject is string subject) {<div class="cp-notice__subject">@subject</div>}
+                <pre class="cp-notice__body">@n.Body</pre>
+                @if (n.Status == "FAILED" && n.Error is string error) {<div class="cp-error">@PartnerText.Scrub(error)</div>}
+            </article>
+        }
+        <p class="cp-muted" style="margin:10px 0 0">Nội dung đúng như hệ thống đã gửi. Tin Zalo hiển thị theo mẫu ZNS đã đăng ký; phần trên là bản tóm tắt.</p>
+        <div class="cp-dialog__foot"><button type="button" class="cp-btn cp-btn--primary" data-cp-dialog-close>Đóng</button></div>
+    </dialog>
+}
+@if (Model.Contact is { } person)
+{
+    <dialog class="cp-dialog" id="contactDialog" aria-labelledby="contactDialogTitle" data-cp-contact-dialog>
+        <div class="cp-dialog__head"><strong id="contactDialogTitle">@person.Name</strong><button type="button" class="cp-dialog__close" data-cp-dialog-close aria-label="Đóng">×</button></div>
+        <dl class="cp-dl cp-dl--stack">
+            <div><dt>Mã khách hàng</dt><dd><span class="cp-code">@person.Code</span>@if (!person.IsActive) {<span class="cp-badge cp-badge--soft" style="margin-left:6px">Ngừng dùng</span>}</dd></div>
+            @if (person.LegalName is { Length: > 0 } legal && legal != person.Name) {<div><dt>Tên đơn vị</dt><dd>@legal</dd></div>}
+            @if (person.TaxCode is { Length: > 0 } tax) {<div><dt>Mã số thuế</dt><dd><span class="cp-code">@tax</span></dd></div>}
+            @if (person.IdentityNumber is { Length: > 0 } idn) {<div><dt>CCCD/Định danh</dt><dd>@idn</dd></div>}
+            <div><dt>Điện thoại</dt><dd>@if (person.Phone is { Length: > 0 } phone) {<a class="cp-link" href="tel:@phone">@phone</a>} else {<span>—</span>}</dd></div>
+            @if (person.Zalo is { Length: > 0 } zalo && zalo != person.Phone) {<div><dt>Zalo</dt><dd>@zalo</dd></div>}
+            <div><dt>Email</dt><dd>@if (person.Email is { Length: > 0 } mail) {<a class="cp-link" href="mailto:@mail">@mail</a>} else {<span>—</span>}</dd></div>
+            <div><dt>Địa chỉ</dt><dd>@(person.Address is { Length: > 0 } addr ? addr : "—")</dd></div>
+            @if (person.BankAccountNumber is { Length: > 0 } acc) {<div><dt>Tài khoản ngân hàng</dt><dd>@acc@(person.BankName is { Length: > 0 } bn ? " — " + bn : "")@(person.BankAccountName is { Length: > 0 } an ? " (" + an + ")" : "")</dd></div>}
+            @if (person.Note is { Length: > 0 } note) {<div><dt>Ghi chú</dt><dd>@note</dd></div>}
+        </dl>
+        <div class="cp-dialog__foot">
+            @if (Model.CanManage) {<a class="cp-btn cp-btn--ghost" asp-controller="Contacts" asp-action="Edit" asp-route-id="@person.Id">@UiIcon.Render("pencil")<span>Sửa thông tin</span></a>}
+            <button type="button" class="cp-btn cp-btn--primary" data-cp-dialog-close>Đóng</button>
+        </div>
+    </dialog>
+}
+@if (o.InvoiceEmailedAt is not null)
+{
+    var provider = Model.InvoiceProvider ?? "nhà cung cấp hóa đơn điện tử";
+    <dialog class="cp-dialog" id="invoiceEmailDialog" aria-labelledby="invoiceEmailTitle" data-cp-invoice-email-dialog>
+        <div class="cp-dialog__head"><strong id="invoiceEmailTitle">Email hóa đơn đã gửi người mua</strong><button type="button" class="cp-dialog__close" data-cp-dialog-close aria-label="Đóng">×</button></div>
+        <dl class="cp-dl cp-dl--stack">
+            <div><dt>Thời điểm gửi</dt><dd>@PaymentText.VietnamTime(o.InvoiceEmailedAt)</dd></div>
+            <div><dt>Gửi tới</dt><dd>@if (Model.Contact?.Email is { Length: > 0 } to) {<span>@to</span><div class="cp-muted">Email của khách hàng tại thời điểm xuất hóa đơn. Nếu đã sửa email khách sau đó, thư đã đi tới địa chỉ cũ.</div>} else {<span>Email của khách hàng lúc xuất hóa đơn</span><div class="cp-muted">Khách hàng hiện không còn lưu email.</div>}</dd></div>
+            <div><dt>Người gửi</dt><dd>@provider<div class="cp-muted">Hệ thống hóa đơn điện tử gửi thay doanh nghiệp, theo mẫu thư của họ.</div></dd></div>
+            <div><dt>Nội dung</dt><dd>Thông báo phát hành hóa đơn điện tử@(o.InvoiceNumber is string n ? " số " + n : ""), kèm thông tin để người mua tra cứu và tải hóa đơn.</dd></div>
+        </dl>
+        <p class="cp-muted" style="margin:12px 0 0">Hệ thống không lưu bản sao thư. Hóa đơn người mua nhận được chính là bản PDF dưới đây. Muốn xem nguyên văn thư hoặc gửi lại, vào trang quản lý của @provider.</p>
+        <div class="cp-dialog__foot">
+            <a class="cp-btn cp-btn--ghost" asp-action="InvoicePdf" asp-route-id="@o.Id" target="_blank" rel="noopener">@UiIcon.Render("file-text")<span>Xem hóa đơn PDF</span></a>
+            <button type="button" class="cp-btn cp-btn--primary" data-cp-dialog-close>Đóng</button>
+        </div>
+    </dialog>
+}

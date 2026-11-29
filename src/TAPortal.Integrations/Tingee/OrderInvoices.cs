@@ -1,27 +1,130 @@
 using System.Globalization;
 using Microsoft.Extensions.Logging;
+using TAPortal.Integrations.SoftDreams;
 
 namespace TAPortal.Integrations.Tingee;
 
-// Automatic e-invoice for paid QR orders (operator request 2026-11-06, MISA meInvoice only): a company connects its own MISA
-// account and picks a template on the Customer Portal; when an order with "tự động xuất hóa đơn" is fully paid, the webhook
+// Automatic e-invoice for paid QR orders (operator request 2026-11-06, MISA meInvoice; Viettel SInvoice added 2026-11-23;
+// SoftDreams EasyInvoice 2026-11-26, called directly with the company's login kept encrypted, see SoftDreams/EasyInvoice.cs): a
+// company connects its own provider account and picks a template on the Customer Portal; when an order with "tự động xuất hóa đơn" is fully paid, the webhook
 // site's worker issues the invoice through Tingee's e-invoice API. The invoice code is fixed per order, so a retry after a
 // lost answer can never issue a second invoice (Tingee answers 2034 "already issued").
 
-/// <summary>dbo.CustomerInvoiceSettings (migration 022). The provider password goes to the partner only and is never stored.</summary>
+/// <summary>
+/// dbo.CustomerInvoiceSettings (migration 022). For providers reached through the e-invoice partner (MISA, Viettel) the
+/// password goes to the partner only and is never stored. SoftDreams EasyInvoice has no partner in between and needs the
+/// login on every call: <paramref name="ProviderSecret"/> (migration 068) holds it encrypted (IInvoiceSecretProtector, operator 2026-11-26).
+/// </summary>
 public sealed record CustomerInvoiceSettings(
     Guid CustomerId, string Provider, long? ProviderAccountId, string? ProviderTaxCode, string? ProviderUsername, string? InvoicePattern, string? InvoiceSeries,
     bool AutoIssueEnabled, bool SendEmail, DateTime? AutoIssueFrom = null, DateTime? ConnectedAt = null,
-    string? IssueMode = null, DateTime? HsmConfirmedAt = null, Guid? HsmConfirmedBy = null)
+    string? IssueMode = null, DateTime? HsmConfirmedAt = null, Guid? HsmConfirmedBy = null, byte[]? ProviderSecret = null)
 {
     public static CustomerInvoiceSettings Empty(Guid customerId) => new(customerId, TingeeInvoiceProviders.Misa, null, null, null, null, null, false, true);
 
-    public bool IsConnected => ProviderAccountId is > 0;
+    public bool IsConnected => Info.ViaPartner ? ProviderAccountId is > 0 : ProviderSecret is { Length: > 0 } && !string.IsNullOrWhiteSpace(ProviderUsername);
     public bool HasTemplate => !string.IsNullOrWhiteSpace(InvoicePattern) && !string.IsNullOrWhiteSpace(InvoiceSeries);
     /// <summary>Connected with a template: invoices can be issued (by hand, or automatically when <see cref="AutoIssueEnabled"/>).</summary>
     public bool IsReady => IsConnected && HasTemplate;
     /// <summary>How paid orders are invoiced (migration 027); settings saved before it follow <see cref="AutoIssueEnabled"/>.</summary>
     public string Mode => IssueMode ?? (AutoIssueEnabled ? InvoiceIssueModes.Signed : InvoiceIssueModes.None);
+    /// <summary>The company's invoice provider (MISA when the stored code is unknown).</summary>
+    public CustomerInvoiceProvider Info => CustomerInvoiceProviders.Get(Provider);
+}
+
+/// <summary>An e-invoice provider a company can connect on the Customer Portal (dbo.CustomerInvoiceSettings.Provider, CK_CIS_Provider).</summary>
+/// <param name="Short">Short name in messages ("sai thông tin đăng nhập MISA").</param>
+/// <param name="Signer">The provider's remote-signing (HSM) product needed for automatic signed invoices.</param>
+/// <param name="SendsEmail">The provider emails the invoice to the buyer through the API (Tingee: only XCyber and MISA; EasyInvoice: CusEmails).</param>
+/// <param name="ViaPartner">Reached through T.A's e-invoice partner (account id at the partner); false: called directly (SoftDreams).</param>
+/// <param name="HasTemplates">The template list can be read through the API; otherwise mẫu số and ký hiệu are typed in.</param>
+public sealed record CustomerInvoiceProvider(string Code, string Name, string Short, string Signer, bool SendsEmail, bool ViaPartner = true, bool HasTemplates = true);
+
+/// <summary>
+/// Providers offered to companies (operator 2026-11-23: MISA meInvoice and Viettel SInvoice; VNPT is not offered by the
+/// e-invoice partner and needs its own integration; operator 2026-11-26: SoftDreams EasyInvoice, integrated directly).
+/// Codes are the partner's provider codes; "softdreams" is T.A's own code.
+/// </summary>
+public static class CustomerInvoiceProviders
+{
+    public const string SoftDreamsCode = "softdreams";
+    public static readonly CustomerInvoiceProvider Misa = new(TingeeInvoiceProviders.Misa, "MISA meInvoice", "MISA", "chữ ký số HSM của MISA (MISA eSign)", true);
+    public static readonly CustomerInvoiceProvider Viettel = new(TingeeInvoiceProviders.SInvoice, "Viettel SInvoice", "Viettel", "chữ ký số từ xa của Viettel-CA", false);
+    public static readonly CustomerInvoiceProvider SoftDreams = new(SoftDreamsCode, "SoftDreams EasyInvoice", "EasyInvoice", "chữ ký số ký trên máy chủ EasyInvoice (ký server/HSM)", true,
+        ViaPartner: false, HasTemplates: false);
+    public static readonly IReadOnlyList<CustomerInvoiceProvider> All = [Misa, Viettel, SoftDreams];
+
+    public static bool IsSupported(string? code) => All.Any(p => p.Code == code);
+    public static CustomerInvoiceProvider Get(string? code) => All.FirstOrDefault(p => p.Code == code) ?? Misa;
+}
+
+/// <summary>When the company's invoices were last issued (signed) and last left as a draft because signing failed.</summary>
+public sealed record InvoiceSigningHealth(DateTime? LastIssuedAt, DateTime? LastSigningFailedAt)
+{
+    public static readonly InvoiceSigningHealth None = new(null, null);
+}
+
+/// <summary>One line of the "Sẵn sàng xuất tự động" checklist. State: ok, warn (works but needs attention) or todo (missing).</summary>
+public sealed record InvoiceReadinessItem(string Key, string State, string Title, string Detail)
+{
+    public const string Ok = "ok", Warn = "warn", Todo = "todo";
+}
+
+/// <summary>
+/// What still stands between the company and fully automatic signed invoices (operator 2026-11-23): an account, a
+/// template, a series of the current year (ký hiệu năm: C26TAA is 2026 only), a remote signature and its last result.
+/// Computed from the stored settings only: nothing is sent to the provider or the tax authority.
+/// </summary>
+public static class InvoiceReadiness
+{
+    private static readonly System.Text.RegularExpressions.Regex SeriesYear = new(@"[CK](\d{2})[A-Z][A-Z0-9]{2}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>The two-digit year of a series such as C26TAA or 1C26TAA; null when it does not follow Thông tư 78.</summary>
+    public static int? Year(string? series) =>
+        series is not null && SeriesYear.Match(series.Trim().ToUpperInvariant()) is { Success: true } m ? 2000 + int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : null;
+
+    public static bool FullyAutomatic(IReadOnlyList<InvoiceReadinessItem> items) => items.All(i => i.State == InvoiceReadinessItem.Ok);
+
+    public static IReadOnlyList<InvoiceReadinessItem> Check(CustomerInvoiceSettings s, DateOnly today, InvoiceSigningHealth health)
+    {
+        var p = s.Info;
+        var items = new List<InvoiceReadinessItem>
+        {
+            s.IsConnected
+                ? new("account", InvoiceReadinessItem.Ok, $"Đã kết nối {p.Name}", $"Mã số thuế {s.ProviderTaxCode}.")
+                : new("account", InvoiceReadinessItem.Todo, $"Kết nối tài khoản {p.Name}", "Doanh nghiệp cần có hợp đồng hóa đơn điện tử và đã được cơ quan thuế chấp nhận đăng ký sử dụng (Mẫu 01/ĐKTĐ-HĐĐT)."),
+            s.HasTemplate
+                ? new("template", InvoiceReadinessItem.Ok, $"Đã chọn mẫu hóa đơn, ký hiệu {s.InvoiceSeries}", "Dùng \"Xem thử hóa đơn nháp\" để kiểm tra mẫu trước khi bật tự động.")
+                : new("template", InvoiceReadinessItem.Todo, "Chọn mẫu hóa đơn", $"Bấm \"Lấy mẫu hóa đơn\" để chọn mẫu số và ký hiệu đã đăng ký trên {p.Name}.")
+        };
+        if (s.HasTemplate && Year(s.InvoiceSeries) is int year)
+        {
+            if (year < today.Year)
+                items.Add(new("series-year", InvoiceReadinessItem.Todo, $"Ký hiệu {s.InvoiceSeries} là của năm {year}",
+                    $"Hóa đơn lập năm {today.Year} phải dùng ký hiệu năm {today.Year} (2 số {today.Year % 100:00} sau chữ C/K). Tạo ký hiệu mới trên {p.Name} rồi chọn lại mẫu."));
+            else if (year == today.Year && today.Month == 12)
+                items.Add(new("series-year", InvoiceReadinessItem.Warn, $"Sắp sang năm {today.Year + 1}: chuẩn bị ký hiệu mới",
+                    $"Từ 01/01/{today.Year + 1}, ký hiệu {s.InvoiceSeries} không dùng được nữa. Tạo ký hiệu năm {today.Year + 1} trên {p.Name} và chọn lại mẫu ngay đầu năm."));
+            else
+                items.Add(new("series-year", InvoiceReadinessItem.Ok, $"Ký hiệu đúng năm {year}", "Hằng năm, đầu tháng 1 cần chuyển sang ký hiệu của năm mới."));
+        }
+        items.Add(s.Mode switch
+        {
+            InvoiceIssueModes.Signed when health.LastSigningFailedAt is DateTime failed && (health.LastIssuedAt is not DateTime ok || failed > ok) =>
+                new("signing", InvoiceReadinessItem.Todo, "Lần xuất gần nhất chưa ký số được",
+                    $"Lúc {failed.AddHours(7):HH:mm dd/MM/yyyy} {p.Name} không ký được hóa đơn nên chỉ tạo bản nháp. Kiểm tra: đã có {p.Signer} loại cho phép ký tự động, đã liên kết với tài khoản {p.Name}, và chứng thư số đã được đăng ký với cơ quan thuế."),
+            InvoiceIssueModes.Signed when health.LastIssuedAt is DateTime ok =>
+                new("signing", InvoiceReadinessItem.Ok, "Ký số và phát hành tự động đang hoạt động", $"Hóa đơn gần nhất được ký lúc {ok.AddHours(7):HH:mm dd/MM/yyyy}."),
+            InvoiceIssueModes.Signed =>
+                new("signing", InvoiceReadinessItem.Warn, "Đã xác nhận có chữ ký số từ xa, chưa có hóa đơn nào được ký tự động",
+                    $"Hóa đơn đầu tiên sẽ cho biết chữ ký đã dùng được chưa. Nếu không ký được, hệ thống tự tạo bản nháp và báo tại đây."),
+            InvoiceIssueModes.Draft =>
+                new("signing", InvoiceReadinessItem.Warn, "Đang xuất hóa đơn nháp, kế toán ký tay",
+                    $"Để ký và phát hành tự động hoàn toàn, doanh nghiệp cần {p.Signer}, rồi chọn \"Đã có chữ ký số từ xa\"."),
+            _ => new("signing", InvoiceReadinessItem.Todo, "Chưa bật xuất hóa đơn tự động", "Chọn cách xuất hóa đơn ở mục 2.")
+        });
+        return items;
+    }
 }
 
 /// <summary>
@@ -42,7 +145,9 @@ public static class OrderInvoiceStatus
     public const string None = "NONE", Pending = "PENDING", Issued = "ISSUED", Failed = "FAILED", Draft = "DRAFT";
 }
 
-public sealed record OrderInvoiceLine(int LineNumber, string ItemName, string? UnitName, decimal Quantity, decimal UnitPrice, string TaxRateCode);
+/// <param name="AmountBeforeTax">The line's stored amount before tax and <paramref name="TaxAmount"/> its tax (dbo.CustomerOrderLines): with prices that include VAT they are not quantity × price.</param>
+public sealed record OrderInvoiceLine(int LineNumber, string ItemName, string? UnitName, decimal Quantity, decimal UnitPrice, string TaxRateCode,
+    decimal? AmountBeforeTax = null, decimal? TaxAmount = null);
 
 /// <summary>Everything needed to issue one order's invoice, read when the order is claimed.</summary>
 public sealed record OrderInvoiceJob(
@@ -71,7 +176,31 @@ public interface IOrderInvoiceStore
     Task RetryLaterAsync(Guid customerId, Guid orderId, DateTime nextAttemptAt, string error, CancellationToken ct = default);
     Task FailAsync(Guid customerId, Guid orderId, string error, CancellationToken ct = default);
     Task MarkEmailedAsync(Guid customerId, Guid orderId, CancellationToken ct = default);
+    /// <summary>Last signed invoice and last draft left because signing failed (<see cref="OrderInvoiceRules.SigningFailedPrefix"/>).</summary>
+    Task<InvoiceSigningHealth> SigningHealthAsync(Guid customerId, CancellationToken ct = default);
+
+    /// <summary>Templates the company has saved for one provider and environment (LIVE / DEMO), oldest first (migration 070).</summary>
+    Task<IReadOnlyList<SavedInvoiceTemplate>> SavedTemplatesAsync(Guid customerId, string provider, string environment, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<SavedInvoiceTemplate>>([]);
+    /// <summary>Adds a template to the saved list (one already saved is kept); <paramref name="makeDefault"/>: it becomes the environment's default (migration 071).</summary>
+    Task SaveTemplateAsync(Guid customerId, string provider, string environment, string pattern, string series, Guid actor, bool makeDefault = false, CancellationToken ct = default) => Task.CompletedTask;
+    Task DeleteTemplateAsync(Guid customerId, Guid templateId, CancellationToken ct = default) => Task.CompletedTask;
+
+    /// <summary>Logins kept per environment for a provider called directly (SoftDreams), migration 071.</summary>
+    Task<IReadOnlyList<InvoiceConnection>> ConnectionsAsync(Guid customerId, string provider, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<InvoiceConnection>>([]);
+    Task SaveConnectionAsync(Guid customerId, InvoiceConnection connection, Guid actor, CancellationToken ct = default) => Task.CompletedTask;
+    Task DeleteConnectionAsync(Guid customerId, string provider, string environment, CancellationToken ct = default) => Task.CompletedTask;
 }
+
+/// <summary>A saved e-invoice template (mẫu số + ký hiệu). Environment: LIVE, or DEMO for a provider's test system.</summary>
+public sealed record SavedInvoiceTemplate(Guid Id, string Provider, string Environment, string Pattern, string Series, DateTime CreatedAt, bool IsDefault = false)
+{
+    public const string Live = "LIVE", Demo = "DEMO";
+}
+
+/// <summary>A provider login kept for one environment; <paramref name="ProviderSecret"/> is encrypted by the application.</summary>
+public sealed record InvoiceConnection(string Provider, string Environment, string? ProviderTaxCode, string? ProviderUsername, byte[]? ProviderSecret, DateTime? ConnectedAt);
 
 public sealed record OrderInvoiceOutcome(string Status, string Message, string? InvoiceNumber = null)
 {
@@ -99,10 +228,15 @@ public static class OrderInvoiceRules
     public static bool IsSigningFailure(TingeeApiException ex) => ex.TingeeMessage.Contains("SignService", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Stored on a DRAFT order created on purpose (no HSM: drafts are approved and signed by hand).</summary>
-    public const string ManualDraftNote = "Đã tạo hóa đơn nháp trên MISA meInvoice, chờ duyệt và ký số thủ công (chưa gửi cơ quan thuế). Duyệt, ký và phát hành bản nháp trên MISA.";
+    public static string ManualDraftNote(CustomerInvoiceProvider p) =>
+        $"Đã tạo hóa đơn nháp trên {p.Name}, chờ duyệt và ký số thủ công (chưa gửi cơ quan thuế). Duyệt, ký và phát hành bản nháp trên {p.Short}.";
+
+    /// <summary>Start of <see cref="DraftNote"/>: the readiness check finds signing failures by it (SqlOrderInvoiceStore.SigningHealthAsync).</summary>
+    public const string SigningFailedPrefix = "Chưa ký số được";
 
     /// <summary>Stored on a DRAFT order whose signing failed, and shown to the company.</summary>
-    public const string DraftNote = "Chưa ký số được nên đã tạo hóa đơn nháp trên MISA meInvoice (chưa gửi cơ quan thuế). Ký và phát hành bản nháp trên MISA, hoặc cài chữ ký số dùng được cho phát hành tự động rồi bấm Xuất lại hóa đơn.";
+    public static string DraftNote(CustomerInvoiceProvider p) =>
+        $"{SigningFailedPrefix} nên đã tạo hóa đơn nháp trên {p.Name} (chưa gửi cơ quan thuế). Ký và phát hành bản nháp trên {p.Short}, hoặc cài chữ ký số từ xa dùng được cho phát hành tự động rồi bấm Xuất lại hóa đơn.";
 
     /// <summary>Wait before the next automatic attempt: 1, 2, 4, 8 … minutes, at most an hour.</summary>
     public static TimeSpan Backoff(int attempts) => TimeSpan.FromMinutes(Math.Min(60, Math.Pow(2, Math.Max(0, attempts - 1))));
@@ -152,7 +286,8 @@ public static class OrderInvoiceRules
 /// FAILED with the reason, for the company to fix its settings and issue again. When only the signing fails, a draft is
 /// created instead and the order shows DRAFT, not an error (operator 2026-11-07).
 /// </summary>
-public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi invoices, TimeProvider clock, ILogger<OrderInvoicer> logger)
+public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi invoices, TimeProvider clock, ILogger<OrderInvoicer> logger,
+    IEasyInvoiceApi? easyInvoice = null, IInvoiceSecretProtector? secrets = null)
 {
     public const int MaxAutoAttempts = 6;
     public static readonly TimeSpan Lease = TimeSpan.FromMinutes(3);
@@ -172,10 +307,11 @@ public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi in
     public async Task<OrderInvoiceOutcome> IssueAsync(Guid customerId, Guid orderId, bool manual, CancellationToken ct = default)
     {
         var settings = await store.SettingsAsync(customerId, ct);
-        if (!settings.IsReady) return new(OrderInvoiceStatus.None, "Chưa cài đặt hóa đơn điện tử: kết nối tài khoản MISA meInvoice và chọn mẫu hóa đơn trước.");
+        if (!settings.IsReady) return new(OrderInvoiceStatus.None, $"Chưa cài đặt hóa đơn điện tử: kết nối tài khoản {settings.Info.Name} và chọn mẫu hóa đơn trước.");
         var now = clock.GetUtcNow();
         var job = await store.ClaimAsync(customerId, orderId, now.UtcDateTime, now.UtcDateTime + Lease, manual, ct);
         if (job is null) return new(OrderInvoiceStatus.None, "Đơn chưa thanh toán đủ, đã có hóa đơn hoặc đang được xuất.");
+        if (!settings.Info.ViaPartner) return await IssueDirect(customerId, orderId, settings, job, manual, now, ct);
         if (job.MerchantId is null)
         {
             const string notLinked = "Doanh nghiệp chưa được T.A kích hoạt dịch vụ thanh toán.";
@@ -192,15 +328,15 @@ public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi in
         var request = OrderInvoiceRules.Build(job, settings, DateOnly.FromDateTime(now.ToOffset(TingeeSignature.VietnamOffset).DateTime));
         if (settings.Mode == InvoiceIssueModes.Draft)
         {
-            // No HSM: only a draft, for the accountant to approve and sign on MISA.
+            // No remote signature: only a draft, for the accountant to approve and sign at the provider.
             try { await invoices.CreateDraftAsync(request, ct); }
             catch (TingeeApiException draft) when (draft.Code == "2034") { }   // the draft exists already (an earlier attempt)
             catch (Exception ex) when (ex is TingeeApiException or HttpRequestException or TaskCanceledException or TingeeNotConfiguredException && !ct.IsCancellationRequested)
             {
-                return await NotIssued(customerId, orderId, job, manual, ex, now.UtcDateTime, ct);
+                return await NotIssued(customerId, orderId, job, manual, ex, now.UtcDateTime, ct, settings.Info);
             }
-            return await Draft(customerId, orderId, job, manual, ct, OrderInvoiceRules.ManualDraftNote,
-                "Đã tạo hóa đơn nháp trên MISA meInvoice, chờ duyệt và ký số thủ công.");
+            return await Draft(customerId, orderId, job, manual, ct, OrderInvoiceRules.ManualDraftNote(settings.Info),
+                $"Đã tạo hóa đơn nháp trên {settings.Info.Name}, chờ duyệt và ký số thủ công.");
         }
         OrderInvoiceIssued result;
         try
@@ -212,7 +348,7 @@ public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi in
         {
             // The code is taken by this order's own draft: from here it can only be issued at the provider.
             logger.LogWarning(api, "ORDER_INVOICE_DRAFT_EXISTS order={OrderNo} code={Code}", job.OrderNo, job.InvoiceCode);
-            return await Draft(customerId, orderId, job, manual, ct);
+            return await Draft(customerId, orderId, job, manual, ct, settings.Info);
         }
         catch (TingeeApiException api) when (api.Code == "2034")
         {
@@ -226,20 +362,21 @@ public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi in
             catch (TingeeApiException draft) when (draft.Code == "2034") { }   // the draft exists already (an earlier attempt)
             catch (Exception ex) when (ex is TingeeApiException or HttpRequestException or TaskCanceledException or TingeeNotConfiguredException && !ct.IsCancellationRequested)
             {
-                return await NotIssued(customerId, orderId, job, manual, ex, now.UtcDateTime, ct);
+                return await NotIssued(customerId, orderId, job, manual, ex, now.UtcDateTime, ct, settings.Info);
             }
-            return await Draft(customerId, orderId, job, manual, ct);
+            return await Draft(customerId, orderId, job, manual, ct, settings.Info);
         }
         catch (Exception ex) when (ex is TingeeApiException or HttpRequestException or TaskCanceledException or TingeeNotConfiguredException && !ct.IsCancellationRequested)
         {
-            return await NotIssued(customerId, orderId, job, manual, ex, now.UtcDateTime, ct);
+            return await NotIssued(customerId, orderId, job, manual, ex, now.UtcDateTime, ct, settings.Info);
         }
 
         string? note = result.AlreadyIssued ? "Hóa đơn đã được phát hành ở lần xuất trước." : null;
         await store.CompleteAsync(customerId, orderId, result, note, ct);
         logger.LogInformation("ORDER_INVOICE_ISSUED order={OrderNo} code={Code} number={Number} again={Again} manual={Manual}", job.OrderNo, job.InvoiceCode, result.InvoiceNumber, result.AlreadyIssued, manual);
 
-        if (settings.SendEmail && job.BuyerEmail is { Length: > 0 } email && !result.AlreadyIssued)
+        // Only providers that email through the API (Viettel SInvoice does not: the buyer looks the invoice up instead).
+        if (settings.SendEmail && settings.Info.SendsEmail && job.BuyerEmail is { Length: > 0 } email && !result.AlreadyIssued)
         {
             try
             {
@@ -249,24 +386,91 @@ public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi in
             catch (Exception ex) when (ex is TingeeApiException or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
             {
                 logger.LogWarning(ex, "ORDER_INVOICE_EMAIL_FAILED order={OrderNo}", job.OrderNo);
-                await store.CompleteAsync(customerId, orderId, result, "Đã xuất hóa đơn nhưng chưa gửi được email cho người mua: " + Reason(ex), ct);
+                await store.CompleteAsync(customerId, orderId, result, "Đã xuất hóa đơn nhưng chưa gửi được email cho người mua: " + Reason(ex, settings.Info), ct);
             }
         }
         return new(OrderInvoiceStatus.Issued, result.InvoiceNumber is string n ? $"Đã xuất hóa đơn số {n}." : "Đã xuất hóa đơn.", result.InvoiceNumber);
     }
 
-    private async Task<OrderInvoiceOutcome> Draft(Guid customerId, Guid orderId, OrderInvoiceJob job, bool manual, CancellationToken ct,
-        string note = OrderInvoiceRules.DraftNote, string message = "Đã tạo hóa đơn nháp vì chưa ký số được hóa đơn. Ký và phát hành bản nháp trên MISA meInvoice.")
+    /// <summary>The company's EasyInvoice login from the encrypted settings; null when it is missing or unreadable on this server.</summary>
+    public static EasyInvoiceCredentials? EasyInvoiceLogin(CustomerInvoiceSettings s, IInvoiceSecretProtector? secrets) =>
+        secrets?.Unprotect(s.ProviderSecret) is { } secret && !string.IsNullOrWhiteSpace(s.ProviderUsername) && !string.IsNullOrWhiteSpace(s.ProviderTaxCode)
+            ? new(s.ProviderUsername!, secret.Password, s.ProviderTaxCode!, secret.Demo)
+            : null;
+
+    /// <summary>
+    /// SoftDreams EasyInvoice, called directly. The order's fixed invoice code is the Ikey: the invoice is looked up first, so
+    /// an attempt whose answer was lost is recognised as issued instead of failing or issuing again; importAndIssueInvoice
+    /// itself updates an unsigned invoice with the same Ikey (e.g. an earlier draft) and signs it. EasyInvoice emails the
+    /// buyer itself when the invoice carries CusEmails.
+    /// </summary>
+    private async Task<OrderInvoiceOutcome> IssueDirect(Guid customerId, Guid orderId, CustomerInvoiceSettings settings, OrderInvoiceJob job, bool manual,
+        DateTimeOffset now, CancellationToken ct)
+    {
+        var p = settings.Info;
+        if (job.Lines.Count == 0)
+        {
+            const string empty = "Đơn hàng không có dòng hàng hóa/dịch vụ.";
+            await store.FailAsync(customerId, orderId, empty, ct);
+            return new(OrderInvoiceStatus.Failed, empty);
+        }
+        if (easyInvoice is null || EasyInvoiceLogin(settings, secrets) is not { } login)
+            return await NotIssued(customerId, orderId, job, manual, new EasyInvoiceNotConnectedException(), now.UtcDateTime, ct, p);
+
+        var pattern = EasyInvoiceXml.Pattern(settings);
+        var email = settings.SendEmail ? job.BuyerEmail : null;
+        var xml = EasyInvoiceXml.Build(job, DateOnly.FromDateTime(now.ToOffset(TingeeSignature.VietnamOffset).DateTime), sendEmail: email is { Length: > 0 });
+        OrderInvoiceIssued result;
+        try
+        {
+            var existing = (await easyInvoice.GetByIkeysAsync(login, [job.InvoiceCode], pattern, ct)).FirstOrDefault(i => i.Ikey == job.InvoiceCode);
+            if (existing is { IsCancelled: true })
+            {
+                var cancelled = $"Hóa đơn của đơn này đã bị hủy trên {p.Name}. Kiểm tra trên {p.Short}.";
+                await store.FailAsync(customerId, orderId, cancelled, ct);
+                return new(OrderInvoiceStatus.Failed, cancelled);
+            }
+            if (existing is { IsIssued: true })
+                result = new(existing.No, existing.LookupCode, null, true);   // issued by an earlier attempt whose answer was lost
+            else if (settings.Mode == InvoiceIssueModes.Draft)
+            {
+                await easyInvoice.ImportDraftAsync(login, pattern, xml, job.InvoiceCode, ct);
+                return await Draft(customerId, orderId, job, manual, ct, OrderInvoiceRules.ManualDraftNote(p), $"Đã tạo hóa đơn nháp trên {p.Name}, chờ duyệt và ký số thủ công.");
+            }
+            else
+            {
+                var issued = await easyInvoice.ImportAndIssueAsync(login, pattern, xml, job.InvoiceCode, ct);
+                result = new(issued.No, issued.LookupCode, null, false);
+            }
+        }
+        catch (Exception ex) when (ex is EasyInvoiceApiException or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            return await NotIssued(customerId, orderId, job, manual, ex, now.UtcDateTime, ct, p);
+        }
+
+        await store.CompleteAsync(customerId, orderId, result, result.AlreadyIssued ? "Hóa đơn đã được phát hành ở lần xuất trước." : null, ct);
+        if (email is { Length: > 0 } && !result.AlreadyIssued) await store.MarkEmailedAsync(customerId, orderId, ct);
+        logger.LogInformation("ORDER_INVOICE_ISSUED provider={Provider} order={OrderNo} code={Code} number={Number} again={Again} manual={Manual}",
+            p.Code, job.OrderNo, job.InvoiceCode, result.InvoiceNumber, result.AlreadyIssued, manual);
+        return new(OrderInvoiceStatus.Issued, result.InvoiceNumber is string n ? $"Đã xuất hóa đơn số {n}." : "Đã xuất hóa đơn.", result.InvoiceNumber);
+    }
+
+    private Task<OrderInvoiceOutcome> Draft(Guid customerId, Guid orderId, OrderInvoiceJob job, bool manual, CancellationToken ct, CustomerInvoiceProvider p) =>
+        Draft(customerId, orderId, job, manual, ct, OrderInvoiceRules.DraftNote(p), $"Đã tạo hóa đơn nháp vì chưa ký số được hóa đơn. Ký và phát hành bản nháp trên {p.Name}.");
+
+    private async Task<OrderInvoiceOutcome> Draft(Guid customerId, Guid orderId, OrderInvoiceJob job, bool manual, CancellationToken ct, string note, string message)
     {
         await store.DraftAsync(customerId, orderId, note, ct);
         logger.LogInformation("ORDER_INVOICE_DRAFT order={OrderNo} code={Code} manual={Manual}", job.OrderNo, job.InvoiceCode, manual);
         return new(OrderInvoiceStatus.Draft, message);
     }
 
-    private async Task<OrderInvoiceOutcome> NotIssued(Guid customerId, Guid orderId, OrderInvoiceJob job, bool manual, Exception ex, DateTime utcNow, CancellationToken ct)
+    private async Task<OrderInvoiceOutcome> NotIssued(Guid customerId, Guid orderId, OrderInvoiceJob job, bool manual, Exception ex, DateTime utcNow, CancellationToken ct,
+        CustomerInvoiceProvider p)
     {
-        var reason = Reason(ex);
-        var permanent = ex is TingeeApiException a && OrderInvoiceRules.IsPermanent(a.Code) || ex is TingeeNotConfiguredException;
+        var reason = Reason(ex, p);
+        var permanent = ex is TingeeApiException a && OrderInvoiceRules.IsPermanent(a.Code) || ex is TingeeNotConfiguredException
+            || ex is EasyInvoiceApiException { Permanent: true } || ex is EasyInvoiceNotConnectedException;
         logger.LogWarning(ex, "ORDER_INVOICE_NOT_ISSUED order={OrderNo} code={Code} attempt={Attempt} manual={Manual}", job.OrderNo, job.InvoiceCode, job.Attempts, manual);
         if (!manual && !permanent && job.Attempts < MaxAutoAttempts)
         {
@@ -278,22 +482,25 @@ public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi in
     }
 
     /// <summary>Text stored on the order and shown to the company (the portal removes partner names before showing it).</summary>
-    public static string Reason(Exception ex)
+    public static string Reason(Exception ex, CustomerInvoiceProvider? provider = null)
     {
         var text = ex switch
         {
-            TingeeApiException api => $"Nhà cung cấp hóa đơn từ chối (mã {api.Code}): {api.TingeeMessage}{Hint(api.Code)}",
+            TingeeApiException api => $"Nhà cung cấp hóa đơn từ chối (mã {api.Code}): {api.TingeeMessage}{Hint(api.Code, (provider ?? CustomerInvoiceProviders.Misa).Short)}",
             TingeeNotConfiguredException => "Dịch vụ hóa đơn chưa sẵn sàng. Vui lòng liên hệ T.A.",
+            EasyInvoiceApiException e => $"Nhà cung cấp hóa đơn từ chối (mã {e.Code}): {e.ProviderMessage}{(e.Detail is null ? "" : " — " + e.Detail)}",
+            EasyInvoiceNotConnectedException => $"Chưa đọc được thông tin đăng nhập {(provider ?? CustomerInvoiceProviders.SoftDreams).Name}: kết nối lại tài khoản.",
             _ => "Không kết nối được dịch vụ hóa đơn, sẽ thử lại."
         };
         return text.Length <= 480 ? text : text[..480];
     }
 
-    private static string Hint(string code) => code switch
+    private static string Hint(string code, string provider) => code switch
     {
-        "2032" => " — chưa có tài khoản hóa đơn mặc định, kết nối lại tài khoản MISA",
-        "2037" => " — sai thông tin đăng nhập MISA hoặc tài khoản chưa đăng ký hóa đơn",
-        "1057" => " — tài khoản MISA đã bị gỡ, kết nối lại",
+        "2032" => $" — chưa có tài khoản hóa đơn mặc định, kết nối lại tài khoản {provider}",
+        "2037" => $" — sai thông tin đăng nhập {provider} hoặc tài khoản chưa đăng ký hóa đơn",
+        "1057" => $" — tài khoản {provider} đã bị gỡ, kết nối lại",
+        "2007" => $" — {provider} không hỗ trợ chức năng này",
         "2038" => " — loại dòng hàng không được hỗ trợ",
         _ => ""
     };

@@ -71,3 +71,15 @@ CHECKPOINT_4A: PASS (existing artifact integrity, isolated localhost startup and
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261113T082428Z-870E4D` | 2026-11-13 | Card groups always one sliding row on every screen (portal + invoice) | de35119 | NOT_APPLICABLE | DEPLOYED | MERGED |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261113T103709Z-09BFF1` | 2026-11-13 | Payment page bridge: moving dot and bank pulse, also under reduced motion | 7b4d3fa | NOT_APPLICABLE | DEPLOYED | MERGED |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261117T025701Z-8C4E0F` | 2026-11-17 | Payment page: maker line 'Sản phẩm của Tư vấn giải pháp T.A' at the bottom | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `CUSTOMER-PORTAL-FOUNDATION-CHG-20261125T011923Z-62D427` | 2026-11-25 | Hướng dẫn kết nối Zalo OA cạnh màn hình Cài đặt thông báo | c126e55 | NOT_APPLICABLE | DEPLOYED | MERGED |
+| `CUSTOMER-PORTAL-FOUNDATION-CHG-20261127T165527Z-02BE59` | 2026-11-27 | Order details: customer info and invoice email dialogs | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `CUSTOMER-PORTAL-FOUNDATION-CHG-20261128T042908Z-EF84B0` | 2026-11-28 | Order details: progress timeline and paid state | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `CUSTOMER-PORTAL-FOUNDATION-CHG-20261128T043400Z-BA4498` | 2026-11-28 | E-invoice: saved template list per provider, pick the default | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `CUSTOMER-PORTAL-FOUNDATION-CHG-20261128T045242Z-F11047` | 2026-11-28 | E-invoice: provider logos on the provider cards | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `CUSTOMER-PORTAL-FOUNDATION-CHG-20261128T050250Z-AC5601` | 2026-11-28 | E-invoice: demo and production connections side by side, template list picks the default, Add template button | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `CUSTOMER-PORTAL-FOUNDATION-CHG-20261128T064426Z-053FFF` | 2026-11-28 | E-invoice environment tiles: production green, demo amber | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `CUSTOMER-PORTAL-FOUNDATION-CHG-20261128T093704Z-69B7C1` | 2026-11-28 | SoftDreams production connect: code 111 (Mau khong kha dung) is a valid login; lookup sends the pattern | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `CUSTOMER-PORTAL-FOUNDATION-CHG-20261128T093724Z-9A7AC0` | 2026-11-28 | SoftDreams production connect: code 111 is a valid login; lookup sends the pattern | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `CUSTOMER-PORTAL-FOUNDATION-CHG-20261128T095103Z-2AB420` | 2026-11-28 | SoftDreams account card: environment tiles replace the summary, active tile can change its account | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `CUSTOMER-PORTAL-FOUNDATION-CHG-20261128T144417Z-7472ED` | 2026-11-28 | One-off data: copy T.A Portal customers into the TVGPTA invoice-app customer list | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `CUSTOMER-PORTAL-FOUNDATION-CHG-20261128T153944Z-583C84` | 2026-11-28 | Paged lists without a pager bar get one: customers, orders, products, collections | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |

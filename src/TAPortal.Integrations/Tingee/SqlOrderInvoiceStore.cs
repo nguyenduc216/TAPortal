@@ -31,13 +31,13 @@ public sealed class SqlOrderInvoiceStore(IConfiguration configuration) : IOrderI
         await using var cn = await Open(ct);
         await using var cmd = Command(cn, null, """
 SELECT Provider,ProviderAccountId,ProviderTaxCode,ProviderUsername,InvoicePattern,InvoiceSeries,AutoIssueEnabled,SendEmail,AutoIssueFrom,ConnectedAt,
- IssueMode,HsmConfirmedAt,HsmConfirmedBy
+ IssueMode,HsmConfirmedAt,HsmConfirmedBy,ProviderSecret
 FROM dbo.CustomerInvoiceSettings WHERE CustomerId=@c
 """, ("@c", customerId));
         await using var r = await cmd.ExecuteReaderAsync(ct);
         return await r.ReadAsync(ct)
             ? new(customerId, r.GetString(0), r.IsDBNull(1) ? null : r.GetInt64(1), S(r, 2), S(r, 3), S(r, 4), S(r, 5), r.GetBoolean(6), r.GetBoolean(7), D(r, 8), D(r, 9),
-                S(r, 10), D(r, 11), r.IsDBNull(12) ? null : r.GetGuid(12))
+                S(r, 10), D(r, 11), r.IsDBNull(12) ? null : r.GetGuid(12), r.IsDBNull(13) ? null : (byte[])r[13])
             : CustomerInvoiceSettings.Empty(customerId);
     }
 
@@ -47,13 +47,15 @@ FROM dbo.CustomerInvoiceSettings WHERE CustomerId=@c
         await using var cmd = Command(cn, null, """
 UPDATE dbo.CustomerInvoiceSettings SET Provider=@p,ProviderAccountId=@acc,ProviderTaxCode=@tax,ProviderUsername=@user,InvoicePattern=@pattern,InvoiceSeries=@series,
  AutoIssueEnabled=@auto,SendEmail=@email,AutoIssueFrom=@from,ConnectedAt=@connected,IssueMode=@mode,HsmConfirmedAt=@hsmAt,HsmConfirmedBy=@hsmBy,
- UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@actor WHERE CustomerId=@c;
+ ProviderSecret=@secret,UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@actor WHERE CustomerId=@c;
 IF @@ROWCOUNT=0 INSERT dbo.CustomerInvoiceSettings(CustomerId,Provider,ProviderAccountId,ProviderTaxCode,ProviderUsername,InvoicePattern,InvoiceSeries,AutoIssueEnabled,SendEmail,AutoIssueFrom,ConnectedAt,
- IssueMode,HsmConfirmedAt,HsmConfirmedBy,UpdatedBy)
- VALUES(@c,@p,@acc,@tax,@user,@pattern,@series,@auto,@email,@from,@connected,@mode,@hsmAt,@hsmBy,@actor);
+ IssueMode,HsmConfirmedAt,HsmConfirmedBy,ProviderSecret,UpdatedBy)
+ VALUES(@c,@p,@acc,@tax,@user,@pattern,@series,@auto,@email,@from,@connected,@mode,@hsmAt,@hsmBy,@secret,@actor);
 """, ("@c", s.CustomerId), ("@p", s.Provider), ("@acc", s.ProviderAccountId), ("@tax", s.ProviderTaxCode), ("@user", s.ProviderUsername), ("@pattern", s.InvoicePattern),
             ("@series", s.InvoiceSeries), ("@auto", s.AutoIssueEnabled), ("@email", s.SendEmail), ("@from", s.AutoIssueFrom), ("@connected", s.ConnectedAt),
             ("@mode", s.IssueMode), ("@hsmAt", s.HsmConfirmedAt), ("@hsmBy", s.HsmConfirmedBy), ("@actor", actor));
+        // VARBINARY(MAX): AddWithValue would infer the size from the value; NULL needs the type stated.
+        cmd.Parameters.Add(new SqlParameter("@secret", System.Data.SqlDbType.VarBinary, -1) { Value = (object?)s.ProviderSecret ?? DBNull.Value });
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
@@ -64,7 +66,7 @@ IF @@ROWCOUNT=0 INSERT dbo.CustomerInvoiceSettings(CustomerId,Provider,ProviderA
 SELECT TOP (@max) o.CustomerId,o.Id
 FROM dbo.CustomerOrders o JOIN dbo.CustomerInvoiceSettings s ON s.CustomerId=o.CustomerId
 WHERE o.Status='PAID' AND o.AutoIssueInvoice=1 AND o.InvoiceStatus IN ('NONE','PENDING')
-  AND s.AutoIssueEnabled=1 AND s.ProviderAccountId IS NOT NULL AND s.InvoicePattern IS NOT NULL AND s.InvoiceSeries IS NOT NULL
+  AND s.AutoIssueEnabled=1 AND (s.ProviderAccountId IS NOT NULL OR s.ProviderSecret IS NOT NULL) AND s.InvoicePattern IS NOT NULL AND s.InvoiceSeries IS NOT NULL
   AND s.AutoIssueFrom IS NOT NULL AND o.PaidAt>=s.AutoIssueFrom
   AND (o.InvoiceNextAttemptAt IS NULL OR o.InvoiceNextAttemptAt<=@now) AND (o.InvoiceLockedUntil IS NULL OR o.InvoiceLockedUntil<@now)
 ORDER BY o.PaidAt
@@ -122,9 +124,10 @@ WHERE o.Id=@id AND o.CustomerId=@c
                 S(r, 5), S(r, 6), S(r, 7), S(r, 8), S(r, 9), S(r, 10), S(r, 11), []);
         }
         var lines = new List<OrderInvoiceLine>();
-        await using (var linesCmd = Command(cn, tx, "SELECT LineNumber,ItemName,UnitName,Quantity,UnitPrice,TaxRateCode FROM dbo.CustomerOrderLines WHERE OrderId=@id ORDER BY LineNumber", ("@id", orderId)))
+        await using (var linesCmd = Command(cn, tx, "SELECT LineNumber,ItemName,UnitName,Quantity,UnitPrice,TaxRateCode,AmountBeforeTax,TaxAmount FROM dbo.CustomerOrderLines WHERE OrderId=@id ORDER BY LineNumber", ("@id", orderId)))
         await using (var r = await linesCmd.ExecuteReaderAsync(ct))
-            while (await r.ReadAsync(ct)) lines.Add(new(r.GetInt32(0), r.GetString(1), S(r, 2), r.GetDecimal(3), r.GetDecimal(4), r.GetString(5)));
+            while (await r.ReadAsync(ct)) lines.Add(new(r.GetInt32(0), r.GetString(1), S(r, 2), r.GetDecimal(3), r.GetDecimal(4), r.GetString(5),
+                r.IsDBNull(6) ? null : r.GetDecimal(6), r.IsDBNull(7) ? null : r.GetDecimal(7)));
         await tx.CommitAsync(ct);
         return job with { Lines = lines, FromDraft = fromDraft };
     }
@@ -153,6 +156,78 @@ WHERE Id=@id AND CustomerId=@c AND InvoiceStatus='PENDING'
 
     public Task MarkEmailedAsync(Guid customerId, Guid orderId, CancellationToken ct = default) =>
         Execute(ct, "UPDATE dbo.CustomerOrders SET InvoiceEmailedAt=SYSUTCDATETIME() WHERE Id=@id AND CustomerId=@c", ("@id", orderId), ("@c", customerId));
+
+    public async Task<IReadOnlyList<SavedInvoiceTemplate>> SavedTemplatesAsync(Guid customerId, string provider, string environment, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, null, """
+SELECT Id,Provider,Environment,InvoicePattern,InvoiceSeries,CreatedAt,IsDefault FROM dbo.CustomerInvoiceTemplates
+WHERE CustomerId=@c AND Provider=@p AND Environment=@e ORDER BY CreatedAt,InvoiceSeries
+""", ("@c", customerId), ("@p", provider), ("@e", environment));
+        var list = new List<SavedInvoiceTemplate>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct))
+            list.Add(new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), DateTime.SpecifyKind(r.GetDateTime(5), DateTimeKind.Utc), r.GetBoolean(6)));
+        return list;
+    }
+
+    public Task SaveTemplateAsync(Guid customerId, string provider, string environment, string pattern, string series, Guid actor, bool makeDefault = false, CancellationToken ct = default) => Execute(ct, """
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+IF NOT EXISTS (SELECT 1 FROM dbo.CustomerInvoiceTemplates WITH (UPDLOCK, HOLDLOCK) WHERE CustomerId=@c AND Provider=@p AND Environment=@e AND InvoicePattern=@pattern AND InvoiceSeries=@series)
+ INSERT dbo.CustomerInvoiceTemplates(CustomerId,Provider,Environment,InvoicePattern,InvoiceSeries,CreatedBy) VALUES(@c,@p,@e,@pattern,@series,@actor);
+IF @default=1
+ UPDATE dbo.CustomerInvoiceTemplates SET IsDefault=CASE WHEN InvoicePattern=@pattern AND InvoiceSeries=@series THEN 1 ELSE 0 END WHERE CustomerId=@c AND Provider=@p AND Environment=@e;
+COMMIT;
+""", ("@c", customerId), ("@p", provider), ("@e", environment), ("@pattern", pattern), ("@series", series), ("@actor", actor), ("@default", makeDefault));
+
+    public async Task<IReadOnlyList<InvoiceConnection>> ConnectionsAsync(Guid customerId, string provider, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, null, """
+SELECT Provider,Environment,ProviderTaxCode,ProviderUsername,ProviderSecret,ConnectedAt FROM dbo.CustomerInvoiceConnections WHERE CustomerId=@c AND Provider=@p
+""", ("@c", customerId), ("@p", provider));
+        var list = new List<InvoiceConnection>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct))
+            list.Add(new(r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3),
+                r.IsDBNull(4) ? null : (byte[])r[4], r.IsDBNull(5) ? null : DateTime.SpecifyKind(r.GetDateTime(5), DateTimeKind.Utc)));
+        return list;
+    }
+
+    public async Task SaveConnectionAsync(Guid customerId, InvoiceConnection x, Guid actor, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, null, """
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+UPDATE dbo.CustomerInvoiceConnections WITH (UPDLOCK, HOLDLOCK) SET ProviderTaxCode=@tax,ProviderUsername=@user,ProviderSecret=@secret,ConnectedAt=@at,UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@actor
+WHERE CustomerId=@c AND Provider=@p AND Environment=@e;
+IF @@ROWCOUNT=0
+ INSERT dbo.CustomerInvoiceConnections(CustomerId,Provider,Environment,ProviderTaxCode,ProviderUsername,ProviderSecret,ConnectedAt,UpdatedBy) VALUES(@c,@p,@e,@tax,@user,@secret,@at,@actor);
+COMMIT;
+""", ("@c", customerId), ("@p", x.Provider), ("@e", x.Environment), ("@tax", x.ProviderTaxCode), ("@user", x.ProviderUsername), ("@at", x.ConnectedAt), ("@actor", actor));
+        cmd.Parameters.Add(new SqlParameter("@secret", System.Data.SqlDbType.VarBinary, -1) { Value = (object?)x.ProviderSecret ?? DBNull.Value });
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public Task DeleteConnectionAsync(Guid customerId, string provider, string environment, CancellationToken ct = default) =>
+        Execute(ct, "DELETE dbo.CustomerInvoiceConnections WHERE CustomerId=@c AND Provider=@p AND Environment=@e", ("@c", customerId), ("@p", provider), ("@e", environment));
+
+    public Task DeleteTemplateAsync(Guid customerId, Guid templateId, CancellationToken ct = default) =>
+        Execute(ct, "DELETE dbo.CustomerInvoiceTemplates WHERE Id=@id AND CustomerId=@c", ("@id", templateId), ("@c", customerId));
+
+    public async Task<InvoiceSigningHealth> SigningHealthAsync(Guid customerId, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, null, """
+SELECT MAX(CASE WHEN InvoiceStatus='ISSUED' THEN InvoiceIssuedAt END),
+ MAX(CASE WHEN InvoiceStatus='DRAFT' AND InvoiceError LIKE @failed THEN UpdatedAt END)
+FROM dbo.CustomerOrders WHERE CustomerId=@c AND InvoiceStatus IN ('ISSUED','DRAFT')
+""", ("@c", customerId), ("@failed", OrderInvoiceRules.SigningFailedPrefix + "%"));
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        return await r.ReadAsync(ct) ? new(D(r, 0), D(r, 1)) : InvoiceSigningHealth.None;
+    }
 
     private async Task Execute(CancellationToken ct, string sql, params (string Name, object? Value)[] args)
     {

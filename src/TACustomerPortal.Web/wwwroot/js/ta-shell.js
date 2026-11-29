@@ -125,7 +125,14 @@
         matched.slice(first, first + size).forEach((row) => { row.hidden = false; });
         const scope = scopeOf(list);
         scope?.querySelector('[data-ta-no-results]')?.classList.toggle('d-none', matched.length !== 0 || rows.length === 0);
-        const bar = scope?.querySelector(`[data-ta-pager-for="${CSS.escape(list.id)}"]`);
+        let bar = scope?.querySelector(`[data-ta-pager-for="${CSS.escape(list.id)}"]`) || document.querySelector(`[data-ta-pager-for="${CSS.escape(list.id)}"]`);
+        // A paged list without its own bar gets one right after its table wrapper, so rows past the first page stay reachable.
+        if (!bar && state) {
+            bar = document.createElement('div');
+            bar.dataset.taPagerFor = list.id;
+            if (list.dataset.taUnit) bar.dataset.taUnit = list.dataset.taUnit;
+            (list.closest('.cp-table-wrap, .table-responsive') || list).insertAdjacentElement('afterend', bar);
+        }
         if (!bar) return;
         bar.classList.add('ta-pager');
         const from = matched.length === 0 ? 0 : first + 1;

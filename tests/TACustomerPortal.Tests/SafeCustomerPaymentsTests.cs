@@ -362,7 +362,7 @@ public sealed class SafeCustomerPaymentsTests
         tingee.IsConfigured = false;
         pages.Add(await c.GetStringAsync("/banks"));
         tingee.IsConfigured = true;
-        foreach (var path in new[] { "/banks", "/banks/add", "/banks/add?bin=970422&type=business-account", "/banks/add?bin=970436&type=business-account", "/orders", "/orders/create", "/contacts", "/paymentsettings", "/servicepackages", "/transactions", "/notifications" })
+        foreach (var path in new[] { "/banks", "/banks/add", "/banks/add?bin=970422&type=business-account", "/banks/add?bin=970436&type=business-account", "/orders", "/orders/create", "/contacts", "/paymentsettings", "/servicepackages", "/transactions", "/notifications", "/notifications/zaloguide" })
             pages.Add(await c.GetStringAsync(path));
         tingee.CreateVaError = new TingeeApiException("1133", "Tingee: merchant không có quyền, liên hệ support@tingee.vn");
         var failed = await Post(c, "/banks/add", await Token(c, "/banks/add?bin=970422&type=personal-account"), new()
@@ -810,8 +810,10 @@ public sealed class SafeCustomerPaymentsTests
         f.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost"), HandleCookies = true });
 
     internal static WebApplicationFactory<Program> Factory(string role, out MemoryPaymentStore store, out FakeTingee tingee, MemoryServicePackageStore? packages = null,
-        IOrderInvoiceStore? invoiceStore = null, ITingeeInvoiceApi? invoiceApi = null)
+        IOrderInvoiceStore? invoiceStore = null, ITingeeInvoiceApi? invoiceApi = null, TAPortal.Integrations.SoftDreams.IEasyInvoiceApi? easyInvoice = null)
     {
+        // Never SoftDreams' real EasyInvoice from a test, and a test-only protector instead of DPAPI.
+        var easy = easyInvoice ?? new SafeEasyInvoiceTests.FakeEasyInvoice();
         var invoiceSettings = invoiceStore ?? new SafeCustomerEInvoiceTests.MemoryInvoiceStore();
         var invoicePartner = invoiceApi ?? new SafeCustomerEInvoiceTests.FakeInvoiceApi();
         var s = store = new MemoryPaymentStore();
@@ -834,6 +836,10 @@ public sealed class SafeCustomerPaymentsTests
                 services.AddSingleton<TAPortal.Integrations.Branding.ILogoStore>(pages);
                 services.RemoveAll<IOrderPageStore>();
                 services.AddSingleton<IOrderPageStore>(pages);
+                var collections = new SafePaymentCollectionTests.MemoryCollectionStore(s);
+                services.AddSingleton(collections);
+                services.RemoveAll<IPaymentCollectionStore>();
+                services.AddSingleton<IPaymentCollectionStore>(collections);
                 services.RemoveAll<ITaxCodeLookup>();   // never the public register from a test
                 services.AddSingleton<ITaxCodeLookup>(new SafeCustomerSignupTests.FakeLookup());
                 services.RemoveAll<IBankAppCatalog>();  // never VietQR from a test: the built-in list
@@ -846,6 +852,10 @@ public sealed class SafeCustomerPaymentsTests
                 services.AddSingleton(invoiceSettings);
                 services.RemoveAll<ITingeeInvoiceApi>();
                 services.AddSingleton(invoicePartner);
+                services.RemoveAll<TAPortal.Integrations.SoftDreams.IEasyInvoiceApi>();
+                services.AddSingleton(easy);
+                services.RemoveAll<TAPortal.Integrations.SoftDreams.IInvoiceSecretProtector>();
+                services.AddSingleton<TAPortal.Integrations.SoftDreams.IInvoiceSecretProtector>(new SafeEasyInvoiceTests.PlainInvoiceProtector());
                 services.RemoveAll<IPaymentTransactionStore>();
                 services.AddSingleton<IPaymentTransactionStore>(Transactions);
                 services.RemoveAll<TAPortal.Integrations.Notifications.INotificationStore>();
@@ -979,6 +989,29 @@ public sealed class SafeCustomerPaymentsTests
     }
 
     [Fact]
+    public async Task TheZaloGuideIsLinkedFromTheZaloCardAndUsesOnlyRealPlaceholders()
+    {
+        using (var f = Factory("MEMBER", out _, out _))
+            Assert.NotEqual(HttpStatusCode.OK, (await Client(f).GetAsync("/notifications/zaloguide")).StatusCode);
+        using var owner = Factory("OWNER", out _, out _);
+        var c = Client(owner);
+        var settings = await c.GetStringAsync("/notifications");
+        Assert.Contains("data-cp-zalo-guide-link", settings);
+        Assert.Contains("href=\"/Notifications/ZaloGuide\"", settings);
+
+        var guide = WebUtility.HtmlDecode(await c.GetStringAsync("/notifications/zaloguide"));
+        Assert.Contains("data-cp-zalo-guide", guide);
+        Assert.Contains("Hướng dẫn kết nối Zalo OA", guide);
+        // The sample JSON must be valid for the channel and every {code} in the guide must be one the planner fills.
+        var json = Regex.Match(guide, "<pre class=\"cp-guide__code\" data-cp-zalo-json>(.*?)</pre>", RegexOptions.Singleline).Groups[1].Value;
+        Assert.NotNull(TAPortal.Integrations.Notifications.NotificationCatalog.TemplateData(json));
+        var known = TAPortal.Integrations.Notifications.NotificationPlanner.Values(new(0, PaymentTxStatus.Matched, null, null, 1, "X", "0", DateTime.UtcNow, A, "C",
+            Guid.Empty, "X", 1, 1, TingeeOrderStatus.Paid, "B", null, null)).Keys.ToHashSet();
+        foreach (Match m in Regex.Matches(guide, @"\{([a-z_]+)\}"))
+            Assert.Contains(m.Groups[1].Value, known);
+    }
+
+    [Fact]
     public async Task TheOrderListHasSummaryCardsPerStatus()
     {
         using var f = Factory("OWNER", out var store, out _);
@@ -1018,6 +1051,8 @@ public sealed class SafeCustomerPaymentsTests
         public List<(Guid Customer, Contact Contact)> Contacts { get; } = [];
         public List<(Guid Customer, Order Order)> Orders { get; } = [];
         private PaymentSettings settings = PaymentSettings.Default;
+        public Dictionary<Guid, OrderActivity> Activity { get; } = [];
+        public Task<OrderActivity> OrderActivityAsync(Guid customerId, Guid orderId) => Task.FromResult(Activity.GetValueOrDefault(orderId) ?? OrderActivity.Empty);
 
         private void Check() { if (Fail) throw new InvalidOperationException("Configure Database__ConnectionString"); }
 
