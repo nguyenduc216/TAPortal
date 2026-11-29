@@ -4,7 +4,7 @@
 - Change ID: `CUSTOMER-PORTAL-FOUNDATION-CHG-20261129T060915Z-A60944`
 - Created UTC: 2026-11-29T06:09:15.497108+00:00
 - Tiêu đề: Orders: save first then Create QR as its own step; prices before or including VAT per order with a company default
-- Trạng thái: PLANNED
+- Trạng thái: DEPLOYED
 
 ## Yêu cầu và phạm vi
 Operator (2026-11-29), app Hóa đơn tự động:
@@ -30,24 +30,27 @@ Quyết định:
 - Script / absolute path: `database/migrations/073-order-prices-include-tax.sql`
 - Thứ tự chạy: sau 071 (072 là script dữ liệu một lần, không có trong git)
 - Preflight / Verify / Rollback: `133-verify-order-prices-include-tax.sql` / `134-rollback-order-prices-include-tax.sql`. Thêm 2 cột, không đổi dòng nào.
-- Execution: NOT_EXECUTED
+- Execution: EXECUTED 2026-11-29 06:28:57Z qua `Invoke-TAMigrations.ps1 -Plan "073:133:134"` tại HEAD 4d79c0d. Pre-check NOT_APPLIED; dry-run afterMigration=PASS, afterRollback=NOT_APPLIED, trancount 0; backup: dùng bản full gần nhất (942 phút); gates PASS; real run VERIFY_STATUS=PASS. Log: `.codec/reports/CUSTOMER-PORTAL-FOUNDATION-CHG-20261129T060915Z-A60944-migrations-20261129T062601Z.log`.
 
 ## Test và kết quả
 - Safe tests 876 PASS. Test mới: ADraftOrderIsEditedUntilItsQrIsCreated, PricesAreBeforeVatByDefaultAndTheCompanyDefaultCanIncludeVat. 5 test cũ đổi sang luồng lưu đơn rồi bấm Tạo QR.
 - Thử JS trên trang mẫu: 2.000.000 ₫ VAT 10% chưa gồm VAT → 2.200.000 ₫, tích gồm VAT → 2.000.000 ₫; dòng sản phẩm giá danh mục 2.200.000 ₫ hiện 2.000.000 ₫ khi bỏ tích.
 
 ## Publish
-- Project:
-- Destination (chỉ từ config):
-- Trạng thái: NOT_PUBLISHED
-- Artifact SHA256:
-- Smoke test:
+- Project: TACustomerPortal.Web
+- Destination (chỉ từ config): invoice (TA.Invoice)
+- Trạng thái: DEPLOYED 2026-11-29 06:31Z, source commit 4d79c0d, `Deploy-TARemote.ps1 -Target invoice -MigrationsApplied`, backup `C:\TADeploy\backups\invoice-20261129-133146`
+- Artifact SHA256: 34364a8b15339c9fc8b48b18e5cb34bf296e6dd3ece9614a5651f691b59f6458
+- Smoke test: health HTTP 200
 
 ## Git
-- Branch:
-- Commit SHA:
+- Branch: feature/order-details-popups
+- Commit SHA: 4d79c0d
 - PR:
-- Merge: PENDING_APPROVAL
+- Merge: fast-forward vào main
 - Merge SHA:
 
 ## Rủi ro, quyết định và việc còn lại
+- Mặc định mới là chưa gồm VAT cho mọi doanh nghiệp; doanh nghiệp quen nhập giá gồm VAT cần đổi trong Cài đặt thanh toán.
+- Đơn cũ (trước 073) được coi là nhập gồm VAT khi sửa (chỉ đơn nháp sửa được).
+- Chưa bấm thử trên giao diện thật.
