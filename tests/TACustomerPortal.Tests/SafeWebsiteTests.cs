@@ -1003,6 +1003,28 @@ public sealed class SafeWebsiteTests
         Assert.Contains("<span class=\"ta-todo\">T.A bổ sung số hotline</span>", contact);
     }
 
+    [Fact]
+    public async Task PolicyPagesRequiredByTheMinistryAreLinkedFromEveryPageFooter()
+    {
+        var policies = new[] { "/chinh-sach-bao-mat", "/chinh-sach-su-dung-du-lieu", "/chinh-sach-thanh-toan", "/thoa-thuan-su-dung" };
+        await using var f = SiteFactory(new MemoryReader());
+        var client = f.CreateClient();
+        foreach (var path in policies)
+        {
+            var page = SiteMap.FindByPath(path);
+            Assert.NotNull(page);
+            var html = WebUtility.HtmlDecode(await client.GetStringAsync(path));
+            Assert.Contains("Công ty TNHH Tư vấn Giải pháp T.A", html);
+            Assert.Contains("4202032682", html);
+            Assert.Contains("class=\"pl-doc\"", html); // body survives the section sanitizer
+            Assert.DoesNotContain("<script", PostHtml.SanitizeSection(page!.Section("body")!.Defaults["html"]!.GetValue<string>()));
+        }
+        var home = await client.GetStringAsync("/");
+        Assert.All(policies, p => Assert.Contains($"href=\"{p}\"", home));
+        Assert.DoesNotContain("v9-footer-bct", home); // no Ministry badge until the confirmation link is set
+        Assert.Contains("chinh-sach-bao-mat", await client.GetStringAsync("/sitemap.xml"));
+    }
+
     // ---- helpers --------------------------------------------------------------------------------------------------
     private static string RepoRoot()
     {
