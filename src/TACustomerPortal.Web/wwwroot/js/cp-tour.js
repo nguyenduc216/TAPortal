@@ -1,0 +1,253 @@
+// Hóa đơn tự động — step-by-step product tour (operator 2026-11-28, modelled on the "Thả hóa đơn vào đây" guide of other
+// e-invoice apps): the page is dimmed, one part is highlighted, and a small card explains it with "Quay lại" / "Tiếp (Enter)",
+// the step number and "Đánh dấu đã đọc, không hiển thị lại".
+//
+// A page opts in with ViewData["Tour"] (rendered as data-cp-tour on <main>). The tour starts by itself the first time the
+// page is opened, and again on a later visit until it is finished or marked as read; within one browser session a closed
+// tour does not pop up again. The "?" button in the top bar replays it at any time. Steps whose element is missing or
+// hidden (no permission, empty list, menu folded away on a phone) are skipped. Read-state is kept per account in this
+// browser (localStorage); raising a tour's version shows it again to everyone.
+(() => {
+    'use strict';
+
+    // ---- Tour content -------------------------------------------------------------------------------------------------
+    // target: CSS selector (first visible match inside the page); up: take the closest ancestor matching it; none = centred.
+    const nav = (path) => `#cpNav a[href$="${path}" i]`;
+    const side = 'right';
+    const tours = {
+        dashboard: {
+            version: 1,
+            steps: [
+                { title: 'Chào mừng đến Hóa đơn tự động', text: 'Hướng dẫn nhanh này giúp bạn làm quen trong khoảng một phút. Bấm Tiếp hoặc phím Enter để xem từng bước.' },
+                { target: '.cp-hero', title: 'Doanh nghiệp đang làm việc', text: 'Tên, mã và mã số thuế của doanh nghiệp bạn đang thao tác. Đơn hàng, giao dịch và hóa đơn đều thuộc doanh nghiệp này.' },
+                { target: '#cpWorkspace .cp-workspace', side, title: 'Đổi doanh nghiệp', text: 'Bạn quản lý nhiều doanh nghiệp? Bấm vào đây để chuyển sang doanh nghiệp khác.' },
+                { target: nav('/Banks'), side, title: 'Bước 1: Tài khoản nhận tiền', text: 'Liên kết tài khoản ngân hàng của doanh nghiệp. Tiền khách trả qua mã QR chuyển thẳng vào tài khoản này.' },
+                { target: nav('/Orders'), side, title: 'Bước 2: Đơn hàng & QR', text: 'Tạo đơn hàng và mã QR thanh toán. Khách quét mã để trả, hệ thống tự ghi nhận số tiền đã thu.' },
+                { target: nav('/EInvoice'), side, title: 'Bước 3: Hóa đơn điện tử', text: 'Kết nối phần mềm hóa đơn của doanh nghiệp để hóa đơn tự xuất ngay khi đơn được thanh toán đủ.' },
+                { target: nav('/Transactions'), side, title: 'Đối soát giao dịch', text: 'Xem mọi khoản tiền đã về, đơn nào đã đủ, đơn nào còn thiếu hoặc trả dư.' },
+                { target: '[data-cp-tour-help]', title: 'Xem lại hướng dẫn', text: 'Mỗi trang chính đều có hướng dẫn riêng. Bấm nút này bất cứ lúc nào để xem lại.' },
+            ],
+        },
+        orders: {
+            version: 1,
+            steps: [
+                { target: '[data-cp-order-cards]', title: 'Tổng hợp theo trạng thái', text: 'Số đơn và số tiền theo từng trạng thái. Bấm một thẻ để lọc danh sách bên dưới.' },
+                { target: 'main .cp-search', title: 'Tìm đơn hàng', text: 'Gõ mã đơn, tên khách hàng hoặc mô tả để tìm nhanh.' },
+                { target: 'main a[href$="/Orders/Create" i]', title: 'Tạo đơn hàng', text: 'Tạo đơn mới kèm mã QR thanh toán. Khách có thể trả nhiều lần đến khi đủ số tiền.' },
+                { target: '#ordersTable, [data-cp-empty]', up: '.cp-table-wrap, .cp-empty', title: 'Danh sách đơn hàng', text: 'Chấm màu cho biết trạng thái thanh toán, cột Hóa đơn cho biết hóa đơn đã xuất chưa. Bấm mã đơn để xem mã QR, gửi cho khách hoặc xuất hóa đơn.' },
+            ],
+        },
+        'order-create': {
+            version: 1,
+            steps: [
+                { target: '#ContactId', up: '.cp-field', title: 'Khách hàng', text: 'Chọn khách đã lưu để hóa đơn ghi đúng tên và mã số thuế. Để "Khách lẻ" nếu người mua không cần hóa đơn đứng tên.' },
+                { target: '#BankAccountId', up: '.cp-field', title: 'Tài khoản nhận tiền', text: 'Tài khoản ngân hàng sẽ nhận tiền của đơn này. Mã QR được tạo theo tài khoản bạn chọn.' },
+                { target: '[data-cp-duration]', up: '.cp-field', title: 'Thời hạn mã QR', text: 'Sau thời hạn này mã QR hết hiệu lực. Mặc định lấy theo Cài đặt thanh toán, tối đa 30 ngày.' },
+                { target: '#orderLines', up: '.cp-card', title: 'Hàng hóa / dịch vụ', text: 'Bấm "Chọn sản phẩm" để lấy nhanh từ danh mục, hoặc "Thêm dòng nhập tay". Đơn giá đã gồm thuế GTGT.' },
+                { target: 'input[type="checkbox"][name="AutoIssueInvoice"]', up: '.cp-check', title: 'Tự động xuất hóa đơn', text: 'Khi bật, hóa đơn điện tử được xuất ngay lúc đơn nhận đủ tiền, không cần thao tác thêm.' },
+                { target: '[data-cp-order-total]', up: '.cp-total', title: 'Lưu và tạo QR', text: 'Kiểm tra tổng thanh toán rồi bấm "Lưu và tạo QR". Sau đó bạn có thể gửi mã QR hoặc đường dẫn thanh toán cho khách.' },
+            ],
+        },
+        'payment-settings': {
+            version: 1,
+            steps: [
+                { target: 'input[type="checkbox"][name="AutoIssueInvoiceDefault"]', up: '.cp-check', title: 'Xuất hóa đơn tự động', text: 'Bật để mọi đơn hàng mới mặc định tự xuất hóa đơn khi được thanh toán đủ. Vẫn có thể tắt riêng từng đơn.' },
+                { target: '[data-cp-duration]', up: '.cp-field', title: 'Thời hạn QR mặc định', text: 'Thời hạn mã QR áp dụng cho đơn hàng mới, tính theo ngày, giờ và phút.' },
+                { target: 'main .cp-note', title: 'Kết nối hóa đơn điện tử', text: 'Hóa đơn chỉ xuất được sau khi doanh nghiệp kết nối phần mềm hóa đơn tại trang Hóa đơn điện tử.' },
+            ],
+        },
+        einvoice: {
+            version: 1,
+            steps: [
+                { target: '[data-cp-einvoice-account]', title: '1. Kết nối phần mềm hóa đơn', text: 'Chọn phần mềm hóa đơn doanh nghiệp đang dùng và nhập tài khoản để Hóa đơn tự động xuất hóa đơn thay bạn.' },
+                { target: '[data-cp-einvoice-settings]', title: '2. Chọn mẫu và bật xuất tự động', text: 'Chọn mẫu số, ký hiệu hóa đơn và bật xuất tự động. Bấm "Xem thử hóa đơn nháp" để kiểm tra nội dung trước.' },
+                { target: '[data-cp-readiness]', title: 'Sẵn sàng xuất tự động', text: 'Danh sách kiểm tra cho biết còn thiếu gì. Khi tất cả chuyển xanh, hóa đơn được xuất hoàn toàn tự động.' },
+                { target: '[data-cp-einvoice-guide]', title: 'Các bước chuẩn bị', text: 'Những việc cần làm với nhà cung cấp hóa đơn và cơ quan thuế, như chữ ký số từ xa và ký hiệu hóa đơn mỗi năm.' },
+            ],
+        },
+    };
+
+    // ---- Read-state ---------------------------------------------------------------------------------------------------
+    const store = (area) => { try { return window[area]; } catch { return null; } };
+    const get = (area, key) => { try { return store(area)?.getItem(key); } catch { return null; } };
+    const set = (area, key, value) => { try { store(area)?.setItem(key, value); } catch { /* storage unavailable: the tour simply shows again */ } };
+    const keyOf = (id) => `cp.tour.${document.getElementById('cpMain')?.dataset.cpTourUser || ''}.${id}.v${tours[id].version}`;
+    const isRead = (id) => get('localStorage', keyOf(id)) === '1';
+    const markRead = (id) => set('localStorage', keyOf(id), '1');
+    const closedThisSession = (id) => get('sessionStorage', keyOf(id)) === '1';
+    const markClosedThisSession = (id) => set('sessionStorage', keyOf(id), '1');
+
+    // ---- Elements -----------------------------------------------------------------------------------------------------
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sheet = window.matchMedia('(max-width: 640px)');
+    const visible = (el) => !!el && el.getClientRects().length > 0 && window.getComputedStyle(el).visibility !== 'hidden'
+        && !el.closest('[hidden], details:not([open]) > :not(summary)');
+    const resolve = (step) => {
+        if (!step.target) return null;
+        const match = Array.from(document.querySelectorAll(step.target)).find(visible);
+        const el = match && step.up ? match.closest(step.up) || match : match;
+        if (!el) return undefined; // missing: the step is skipped
+        // A link inside the folded sidebar (phone drawer closed) is not on screen.
+        const r = el.getBoundingClientRect();
+        if (r.right <= 0 || r.left >= window.innerWidth) return undefined;
+        return el;
+    };
+
+    let state = null; // { id, steps: [{step, el}], index, root, spot, pop, check, lastFocus }
+
+    const build = () => {
+        const root = document.createElement('div');
+        root.className = 'cp-tour';
+        root.innerHTML = `<div class="cp-tour__spot" aria-hidden="true"></div>
+<div class="cp-tour__pop" role="dialog" aria-modal="true" aria-labelledby="cpTourTitle" aria-describedby="cpTourText" tabindex="-1">
+  <button type="button" class="cp-tour__close" data-cp-tour-close aria-label="Đóng hướng dẫn">×</button>
+  <h2 class="cp-tour__title" id="cpTourTitle"></h2>
+  <p class="cp-tour__text" id="cpTourText"></p>
+  <div class="cp-tour__foot">
+    <span class="cp-tour__count" aria-live="polite"></span>
+    <button type="button" class="cp-btn cp-btn--ghost cp-btn--sm" data-cp-tour-back>Quay lại</button>
+    <button type="button" class="cp-btn cp-btn--primary cp-btn--sm" data-cp-tour-next></button>
+  </div>
+  <label class="cp-check cp-tour__read"><input type="checkbox" data-cp-tour-read /><span>Đánh dấu đã đọc, không hiển thị lại</span></label>
+</div>`;
+        document.body.appendChild(root);
+        return root;
+    };
+
+    const place = () => {
+        if (!state) return;
+        const { root, spot, pop } = state;
+        const { step, el } = state.steps[state.index];
+        root.classList.toggle('is-sheet', sheet.matches);
+        if (!el) {
+            root.classList.add('is-centered');
+            spot.style.cssText = '';
+            pop.style.left = pop.style.top = '';
+            return;
+        }
+        root.classList.remove('is-centered');
+        const pad = 6;
+        const r = el.getBoundingClientRect();
+        const vw = window.innerWidth, vh = window.innerHeight;
+        const top = Math.max(r.top - pad, 4), left = Math.max(r.left - pad, 4);
+        const width = Math.min(r.right + pad, vw - 4) - left, height = Math.min(r.bottom + pad, vh - 4) - top;
+        spot.style.cssText = `top:${top}px;left:${left}px;width:${Math.max(width, 0)}px;height:${Math.max(height, 0)}px`;
+        if (sheet.matches) { pop.style.left = pop.style.top = ''; return; }
+        const pw = pop.offsetWidth, ph = pop.offsetHeight, gap = 14, edge = 12;
+        let x, y;
+        const roomRight = vw - (left + width) >= pw + gap + edge;
+        if (step.side === 'right' && roomRight) { x = left + width + gap; y = top; }                   // beside a menu item
+        else if (vh - (top + height) >= ph + gap + edge) { y = top + height + gap; x = left; }                 // below
+        else if (top >= ph + gap + edge) { y = top - ph - gap; x = left; }                                // above
+        else if (roomRight) { x = left + width + gap; y = top; }              // right
+        else if (left >= pw + gap + edge) { x = left - pw - gap; y = top; }                               // left
+        else { x = (vw - pw) / 2; y = vh - ph - edge; }                                                   // over it, at the bottom
+        pop.style.left = `${Math.round(Math.min(Math.max(x, edge), vw - pw - edge))}px`;
+        pop.style.top = `${Math.round(Math.min(Math.max(y, edge), vh - ph - edge))}px`;
+    };
+
+    let frame = 0;
+    const schedule = () => { if (!frame) frame = window.requestAnimationFrame(() => { frame = 0; place(); }); };
+
+    const show = (index) => {
+        if (!state) return;
+        state.index = index;
+        const { step, el } = state.steps[index];
+        const { pop } = state;
+        const last = index === state.steps.length - 1;
+        pop.querySelector('.cp-tour__title').textContent = step.title;
+        pop.querySelector('.cp-tour__text').textContent = step.text;
+        pop.querySelector('.cp-tour__count').textContent = `${index + 1} / ${state.steps.length}`;
+        pop.querySelector('[data-cp-tour-back]').disabled = index === 0;
+        pop.querySelector('[data-cp-tour-next]').textContent = last ? 'Hoàn tất' : 'Tiếp (Enter)';
+        if (el) {
+            const r = el.getBoundingClientRect();
+            if (r.top < 70 || r.bottom > window.innerHeight - 20) el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+        }
+        place();
+        window.setTimeout(place, reduceMotion.matches ? 0 : 350); // after the smooth scroll settles
+        pop.querySelector('[data-cp-tour-next]').focus({ preventScroll: true });
+    };
+
+    const close = (finished) => {
+        if (!state) return;
+        const { id, root, check, lastFocus } = state;
+        if (finished || check.checked) markRead(id);
+        markClosedThisSession(id);
+        state = null;
+        window.removeEventListener('resize', schedule);
+        window.removeEventListener('scroll', schedule, true);
+        root.remove();
+        document.documentElement.classList.remove('cp-tour-open');
+        if (lastFocus && document.contains(lastFocus)) lastFocus.focus({ preventScroll: true });
+    };
+
+    const start = (id) => {
+        const tour = tours[id];
+        if (!tour) return false;
+        if (state) close(false);
+        const steps = tour.steps.map((step) => ({ step, el: resolve(step) })).filter((s) => s.el !== undefined);
+        if (steps.length === 0 || steps.every((s) => s.el === null)) return false;
+        const root = build();
+        state = { id, steps, index: 0, root, spot: root.querySelector('.cp-tour__spot'), pop: root.querySelector('.cp-tour__pop'), check: root.querySelector('[data-cp-tour-read]'), lastFocus: document.activeElement };
+        state.check.checked = isRead(id);
+        document.documentElement.classList.add('cp-tour-open');
+        window.addEventListener('resize', schedule);
+        window.addEventListener('scroll', schedule, true);
+        root.addEventListener('click', (event) => {
+            if (event.target.closest('[data-cp-tour-close]')) close(false);
+            else if (event.target.closest('[data-cp-tour-back]')) show(Math.max(state.index - 1, 0));
+            else if (event.target.closest('[data-cp-tour-next]')) { if (state.index === state.steps.length - 1) close(true); else show(state.index + 1); }
+        });
+        show(0);
+        return true;
+    };
+
+    document.addEventListener('keydown', (event) => {
+        if (!state) return;
+        const onControl = event.target.closest?.('.cp-tour button, .cp-tour input');
+        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(false); }
+        else if (event.key === 'Enter' && !onControl) { event.preventDefault(); state.pop.querySelector('[data-cp-tour-next]').click(); }
+        else if (event.key === 'ArrowRight') { event.preventDefault(); state.pop.querySelector('[data-cp-tour-next]').click(); }
+        else if (event.key === 'ArrowLeft' && state.index > 0) { event.preventDefault(); show(state.index - 1); }
+        else if (event.key === 'Tab') {
+            // Keep focus inside the card while the tour is open.
+            const items = Array.from(state.pop.querySelectorAll('button:not(:disabled), input'));
+            const first = items[0], lastItem = items[items.length - 1];
+            if (!state.pop.contains(document.activeElement)) { event.preventDefault(); first.focus(); }
+            else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); lastItem.focus(); }
+            else if (!event.shiftKey && document.activeElement === lastItem) { event.preventDefault(); first.focus(); }
+        }
+    }, true);
+
+    // ---- Page wiring --------------------------------------------------------------------------------------------------
+    const currentTour = () => {
+        const id = document.getElementById('cpMain')?.dataset.cpTour;
+        return id && tours[id] ? id : null;
+    };
+    const syncHelp = () => {
+        const id = currentTour();
+        document.querySelectorAll('[data-cp-tour-help]').forEach((button) => { button.hidden = !id; });
+    };
+    let timer = 0;
+    const onPage = () => {
+        window.clearTimeout(timer);
+        syncHelp();
+        const id = currentTour();
+        if (!id || isRead(id) || closedThisSession(id)) return;
+        timer = window.setTimeout(() => { if (currentTour() === id && !state) start(id); }, 700);
+    };
+
+    document.addEventListener('click', (event) => {
+        const help = event.target.closest('[data-cp-tour-help]');
+        if (!help) return;
+        event.preventDefault();
+        const id = currentTour();
+        if (id) start(id);
+    });
+    document.addEventListener('ta:before-swap', () => { window.clearTimeout(timer); if (state) close(false); });
+    document.addEventListener('ta:load', onPage);
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onPage); else onPage();
+
+    window.cpTour = { start, tours };
+})();

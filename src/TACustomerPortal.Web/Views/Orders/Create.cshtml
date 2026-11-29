@@ -4,6 +4,7 @@
     ViewData["Title"] = "Tạo đơn hàng";
     ViewData["Eyebrow"] = "Đơn hàng & QR";
     ViewData["Subtitle"] = "Lưu đơn và tạo mã QR thanh toán theo tài khoản nhận tiền đã chọn.";
+    ViewData["Tour"] = "order-create";
     var i = Model.Input;
     var lineErrors = ViewData.ModelState.TryGetValue("Lines", out var le) ? le.Errors.Select(e => e.ErrorMessage).ToList() : [];
     var ready = Model.Linked && Model.ApiConfigured && Model.Banks.Count > 0;

@@ -83,3 +83,4 @@ CHECKPOINT_4A: PASS (existing artifact integrity, isolated localhost startup and
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261128T095103Z-2AB420` | 2026-11-28 | SoftDreams account card: environment tiles replace the summary, active tile can change its account | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261128T144417Z-7472ED` | 2026-11-28 | One-off data: copy T.A Portal customers into the TVGPTA invoice-app customer list | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261128T153944Z-583C84` | 2026-11-28 | Paged lists without a pager bar get one: customers, orders, products, collections | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `CUSTOMER-PORTAL-FOUNDATION-CHG-20261128T162525Z-DC1C92` | 2026-11-28 | Huong dan su dung tung buoc (product tour) trong Hoa don tu dong | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
