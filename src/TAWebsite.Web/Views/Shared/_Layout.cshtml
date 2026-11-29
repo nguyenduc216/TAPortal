@@ -23,6 +23,13 @@
     <meta property="og:url" content="@(origin + site.CanonicalPath)" />
     <meta property="og:image" content="@(origin + (site.OgImage ?? "/site-assets/hero-consultant.webp"))" />
     <link rel="icon" href="/ta-logo.png" />
+    @{ var gVerify = s["seo.googleVerification"]?.Trim(); var gaId = s["analytics.gaId"]?.Trim().ToUpperInvariant(); }
+    @if (!string.IsNullOrEmpty(gVerify) && System.Text.RegularExpressions.Regex.IsMatch(gVerify, "^[A-Za-z0-9_-]{10,100}$")) {<meta name="google-site-verification" content="@gVerify" />}
+    @if (!string.IsNullOrEmpty(gaId) && System.Text.RegularExpressions.Regex.IsMatch(gaId, "^G-[A-Z0-9]{4,20}$"))
+    {
+        <script async src="https://www.googletagmanager.com/gtag/js?id=@gaId"></script>
+        <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config','@gaId',{anonymize_ip:true});</script>
+    }
     <link rel="stylesheet" href="~/css/styles.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/dich-vu.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/trang-phu.css" asp-append-version="true" />

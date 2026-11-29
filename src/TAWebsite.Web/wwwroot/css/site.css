@@ -222,3 +222,15 @@
 .v9-footer-policies .v9-footer-bct{display:inline-flex;margin-top:10px;color:#0b5fa5}
 .v9-footer-policies .v9-footer-bct:hover{color:#0b5fa5;text-decoration:none}
 @media(max-width:1000px){.v9-footer-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.v9-footer-brand{grid-column:1/-1}}
+
+/* Phones: body text at least 12-13px (audit 29/11/2026: footer and card meta were 9-11.5px). */
+@media(max-width:760px){
+  .v9-footer-grid p,.v9-footer-grid a,.v9-footer-grid .v9-footer-company p{font-size:13px}
+  .v9-footer-grid h3,.v9-footer .v9-footer-brand h2{font-size:14px}
+  .v9-footer-bottom,.v9-footer-bottom a{font-size:12px}
+  main small,.nw-meta span,.dv-cat small,.dv-stage small,.dv-pack small,.dv-pack-price span,.dv-note,.dv-disclaimer,.dv-tl em,
+  .knowledge-feature-body span,.partner-copy p,.partner-copy a,.featured-services .all-services,.classic-ribbon,.ar-toc b,.who,main dt,
+  .vd-body time,.vd-strip-title{font-size:12px}
+  .nw-tag,.dv-pack-flag,.dv-cal-date small,.image-num,.visual-label{font-size:11px}
+  .brand-copy small{font-size:10px}
+}

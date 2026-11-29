@@ -84,7 +84,8 @@ public sealed partial class SiteController(IWebsiteReader reader, ILogger<SiteCo
         var (body, toc) = PostHtml.WithToc(PostHtml.WithMedia(PostHtml.Sanitize(post.BodyHtml)));
         var settings = await reader.SettingsAsync();
         var global = await reader.PageAsync(SiteMap.GlobalPage);
-        var title = (string.IsNullOrWhiteSpace(post.SeoTitle) ? post.Title : post.SeoTitle) + " | " + settings["seo.siteName"];
+        var baseTitle = string.IsNullOrWhiteSpace(post.SeoTitle) ? post.Title : post.SeoTitle;
+        var title = baseTitle.Length + 3 + settings["seo.siteName"].Length <= 65 ? baseTitle + " | " + settings["seo.siteName"] : baseTitle;
         var description = post.SeoDescription ?? post.Summary ?? PostHtml.PlainText(body, 160);
         var site = new SiteContext(settings, global.Section("footer") ?? EmptyContent, "news", title, description, "/tin-tuc/" + post.Slug,
             post.CoverMediaId is Guid c ? SiteContext.Img(c) : null, ArticleJsonLd(post, settings));

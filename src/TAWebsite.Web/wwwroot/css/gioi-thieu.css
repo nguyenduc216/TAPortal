@@ -109,3 +109,7 @@ main .last-word h2 .keep-together {
 @media (max-width: 650px) {
   main .last-word h2 .keep-together { white-space: normal; }
 }
+
+/* Grid items shrink to the column; images never wider than their box (stops sideways scrolling on phones). */
+main .story-grid>*,main .intro-grid>*{min-width:0}
+main .story-visual img,main .intro-visual img{max-width:100%}

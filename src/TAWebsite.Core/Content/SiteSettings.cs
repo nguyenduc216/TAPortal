@@ -31,7 +31,11 @@ public static class SiteSettingDefs
         new("video.fullscreen", "Tự mở video toàn màn hình (yes/no)", "Video", "yes",
             "Khi mở bài, video phủ kín màn hình (nút Bật tiếng, Toàn màn hình, Đóng). Đóng lại hoặc xem hết thì về bài viết."),
         new("seo.siteName", "Tên website (SEO)", "SEO", "T.A – Tư vấn giải pháp"),
-        new("seo.indexing", "Cho phép Google lập chỉ mục (yes/no)", "SEO", "no", "Đặt 'yes' khi website chính thức chạy.")
+        new("seo.indexing", "Cho phép Google lập chỉ mục (yes/no)", "SEO", "no", "Đặt 'yes' khi website chính thức chạy."),
+        new("seo.googleVerification", "Mã xác minh Google Search Console", "SEO", "",
+            "Search Console → Thêm tài sản → Thẻ HTML: dán phần content=\"...\" (chỉ mã, không dán cả thẻ)."),
+        new("analytics.gaId", "Mã Google Analytics 4 (G-XXXXXXX)", "SEO", "",
+            "Google Analytics → Quản trị → Luồng dữ liệu → Mã đo lường. Để trống thì không gắn Analytics.")
     ];
 
     public static SettingDef? Find(string key) => All.FirstOrDefault(s => s.Key == key);
