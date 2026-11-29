@@ -32,6 +32,10 @@ public static class OrderMath
         return new(number, item.Trim(), string.IsNullOrWhiteSpace(unit) ? null : unit.Trim(), quantity, PriceBeforeTax(priceWithTax, taxRate), taxRate, before, total - before);
     }
 
+    /// <summary>A price including VAT shown as a whole price before VAT (the order form with "Đơn giá đã gồm VAT" off).</summary>
+    public static decimal ShownBeforeTax(decimal priceWithTax, string? taxRate) =>
+        Math.Round(priceWithTax * 100m / (100 + Percent(taxRate)), 0, MidpointRounding.AwayFromZero);
+
     public static OrderLine Line(int number, string item, string? unit, decimal quantity, decimal unitPrice, string taxRate)
     {
         var before = Math.Round(quantity * unitPrice, 0, MidpointRounding.AwayFromZero);

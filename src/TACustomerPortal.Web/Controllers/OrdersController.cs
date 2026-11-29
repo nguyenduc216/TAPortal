@@ -8,7 +8,8 @@ using TAPortal.Integrations.Tingee;
 namespace TACustomerPortal.Web.Controllers;
 
 // Orders with a payment QR. Everyone in the company sees every order (operator decision); creating, re-issuing a QR and
-// cancelling need OWNER/ADMIN. The order is saved first, then the QR is requested, so a Tingee failure never loses it.
+// cancelling need OWNER/ADMIN. Saving and the QR are two steps (operator 2026-11-29): an order is saved as a draft that can
+// still be edited, and "Tạo QR" on its page fixes the amount, since the QR carries it.
 public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentStore store, ITingeeApi tingee, OrderPayments payments, IProductStore products, TimeProvider clock)
     : CustomerAreaController(customer)
 {
@@ -31,37 +32,105 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         if (!CanManage(m)) return Forbid();
         var settings = await store.SettingsAsync(m.CustomerId);
         var banks = (await store.BankAccountsAsync(m.CustomerId)).Where(b => b.IsActive && b.ReceiveAccount is not null).ToList();
-        var input = new OrderInput { PricesIncludeTax = true, ContactId = contactId, BankAccountId = banks.FirstOrDefault(b => b.IsDefault)?.Id ?? banks.FirstOrDefault()?.Id, QrExpireMinutes = settings.DefaultQrExpireMinutes, AutoIssueInvoice = settings.AutoIssueInvoiceDefault };
+        var input = new OrderInput { PricesIncludeTax = settings.PricesIncludeTaxDefault, ContactId = contactId, BankAccountId = banks.FirstOrDefault(b => b.IsDefault)?.Id ?? banks.FirstOrDefault()?.Id, QrExpireMinutes = settings.DefaultQrExpireMinutes, AutoIssueInvoice = settings.AutoIssueInvoiceDefault };
         return await CreateView(m, input);
     }
 
+    /// <summary>Saves the order as a draft, without a QR: the QR is its own step on the order's page ("Tạo QR").</summary>
     [HttpPost]
     public async Task<IActionResult> Create(OrderInput input)
     {
         if (await Current() is not { } m) return SelectCustomer();
         if (!CanManage(m)) return Forbid();
+        if (await ReadOrderAsync(m, input) is not { } order)
+        {
+            Response.StatusCode = StatusCodes.Status400BadRequest;
+            return await CreateView(m, input);
+        }
+        var created = await store.CreateOrderAsync(m.CustomerId, order.Order, Actor);
+        // Prices the user chose to keep for this customer (asked on save when a product's price differs from the usual one).
+        if (input.ContactId is Guid buyer && order.Remember.Count > 0) await products.SaveBuyerPricesAsync(m.CustomerId, buyer, order.Remember, Actor);
+        Flash($"Đã lưu đơn {created.OrderNo}. Kiểm tra lại rồi bấm \"Tạo QR\" để gửi khách thanh toán; trước khi tạo QR vẫn sửa được đơn.");
+        return RedirectToAction(nameof(Details), new { id = created.Id });
+    }
+
+    /// <summary>A draft (no QR, no money yet) can be edited; once the QR exists the amount is fixed.</summary>
+    [HttpGet]
+    public async Task<IActionResult> Edit(Guid id, [FromServices] IPaymentCollectionStore collections)
+    {
+        if (await Current() is not { } m) return SelectCustomer();
+        if (!CanManage(m)) return Forbid();
+        var order = await store.OrderAsync(m.CustomerId, id);
+        if (order is null) return NotFound();
+        if (await NotEditable(m, order, collections) is string reason)
+        {
+            Flash(reason, error: true);
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        var includes = order.TypedIncludingTax;
+        var input = new OrderInput
+        {
+            ContactId = order.ContactId, BankAccountId = order.BankAccountId, Description = order.Description, QrExpireMinutes = order.QrExpireMinutes,
+            AutoIssueInvoice = order.AutoIssueInvoice, PricesIncludeTax = includes,
+            Lines = order.Lines.Select(l => new OrderLineInput
+            {
+                ItemName = l.ItemName, UnitName = l.UnitName, Quantity = l.Quantity, TaxRate = l.TaxRateCode, ProductId = l.ProductId,
+                // Including VAT the customer pays qty × price exactly (OrderMath.LineWithTax), so the typed price is total / qty.
+                UnitPrice = includes && l.Quantity > 0 ? Math.Round(l.Total / l.Quantity, 0, MidpointRounding.AwayFromZero) : l.UnitPrice
+            }).ToList()
+        };
+        return await CreateView(m, input, order);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Edit(Guid id, OrderInput input, [FromServices] IPaymentCollectionStore collections)
+    {
+        if (await Current() is not { } m) return SelectCustomer();
+        if (!CanManage(m)) return Forbid();
+        var current = await store.OrderAsync(m.CustomerId, id);
+        if (current is null) return NotFound();
+        if (await NotEditable(m, current, collections) is string reason)
+        {
+            Flash(reason, error: true);
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        if (await ReadOrderAsync(m, input) is not { } order)
+        {
+            Response.StatusCode = StatusCodes.Status400BadRequest;
+            return await CreateView(m, input, current);
+        }
+        if (!await store.UpdateDraftOrderAsync(m.CustomerId, id, order.Order, Actor))
+        {
+            Flash($"Đơn {current.OrderNo} đã có mã QR hoặc đã nhận tiền nên không sửa được nữa.", error: true);
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        if (input.ContactId is Guid buyer && order.Remember.Count > 0) await products.SaveBuyerPricesAsync(m.CustomerId, buyer, order.Remember, Actor);
+        Flash($"Đã lưu thay đổi đơn {current.OrderNo}.");
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    private async Task<string?> NotEditable(CustomerMembership m, Order order, IPaymentCollectionStore collections)
+    {
+        if (!order.IsEditable) return $"Đơn {order.OrderNo} đã có mã QR hoặc đã nhận tiền nên không sửa được nữa. Có thể hủy đơn và tạo đơn mới.";
+        if ((await collections.OpenCollectionsByOrderAsync(m.CustomerId)).TryGetValue(order.Id, out var inside))
+            return $"Đơn {order.OrderNo} đang nằm trong phiếu thu {inside.CollectionNo}; hủy phiếu thu trước khi sửa đơn.";
+        return null;
+    }
+
+    /// <summary>Checks the posted order (customer, receiving account, lines) and builds it; null when the form has errors.</summary>
+    private async Task<(NewOrder Order, Dictionary<Guid, decimal> Remember)?> ReadOrderAsync(CustomerMembership m, OrderInput input)
+    {
         input.QrExpireMinutes = QrLifetime.Apply(ModelState, nameof(input.QrExpireMinutes), input.QrExpireMinutes, input.QrExpireDays, input.QrExpireHours, input.QrExpireMins);
-        var merchant = await store.MerchantIdAsync(m.CustomerId);
-        if (merchant is null) ModelState.AddModelError(string.Empty, "Doanh nghiệp chưa được kích hoạt dịch vụ thanh toán.");
+        if (await store.MerchantIdAsync(m.CustomerId) is null) ModelState.AddModelError(string.Empty, "Doanh nghiệp chưa được kích hoạt dịch vụ thanh toán.");
         var bank = input.BankAccountId is Guid bankId ? await store.BankAccountAsync(m.CustomerId, bankId) : null;
         if (bank is null || !bank.IsActive || bank.ReceiveAccount is null) ModelState.AddModelError(nameof(input.BankAccountId), "Vui lòng chọn tài khoản nhận tiền đang hoạt động.");
         if (input.ContactId is Guid contactId && await store.ContactAsync(m.CustomerId, contactId) is not { IsActive: true })
             ModelState.AddModelError(nameof(input.ContactId), "Khách hàng không tồn tại hoặc đã ngừng sử dụng.");
         var catalog = (await products.ProductsAsync(m.CustomerId)).ToDictionary(p => p.Id);
         var (lines, remember) = ReadLines(input, catalog);
-        if (!ModelState.IsValid || merchant is not long merchantId || bank is null)
-        {
-            Response.StatusCode = StatusCodes.Status400BadRequest;
-            return await CreateView(m, input);
-        }
-
-        var created = await store.CreateOrderAsync(m.CustomerId, new NewOrder(input.ContactId, bank.Id, string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim(), input.QrExpireMinutes, input.AutoIssueInvoice, lines), Actor);
-        // Prices the user chose to keep for this customer (asked on save when a product's price differs from the usual one).
-        if (input.ContactId is Guid buyer && remember.Count > 0) await products.SaveBuyerPricesAsync(m.CustomerId, buyer, remember, Actor);
-        var order = await store.OrderAsync(m.CustomerId, created.Id);
-        var result = await payments.IssueQrAsync(m.CustomerId, merchantId, order!, bank, Actor);
-        Flash(result.Error is null ? $"Đã tạo đơn {created.OrderNo} và mã QR thanh toán." + (result.Note is null ? "" : " " + result.Note) : $"Đã lưu đơn {created.OrderNo} nhưng chưa tạo được QR: {result.Error}", error: result.Error is not null);
-        return RedirectToAction(nameof(Details), new { id = created.Id });
+        if (!ModelState.IsValid || bank is null) return null;
+        return (new NewOrder(input.ContactId, bank.Id, string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim(), input.QrExpireMinutes,
+            input.AutoIssueInvoice, lines, input.PricesIncludeTax), remember);
     }
 
     public async Task<IActionResult> Details(Guid id, [FromServices] IOrderInvoiceStore invoices, [FromServices] IOrderPageStore pages, [FromServices] IPaymentCollectionStore collections)
@@ -269,13 +338,13 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         return (lines, remember);
     }
 
-    private async Task<IActionResult> CreateView(CustomerMembership m, OrderInput input)
+    private async Task<IActionResult> CreateView(CustomerMembership m, OrderInput input, Order? editing = null)
     {
         var contacts = (await store.ContactsAsync(m.CustomerId)).Where(c => c.IsActive).ToList();
         var banks = (await store.BankAccountsAsync(m.CustomerId)).Where(b => b.IsActive && b.ReceiveAccount is not null).ToList();
         if (input.Lines.Count == 0) input.Lines.Add(new());
         var catalog = await products.ProductsAsync(m.CustomerId);
         var prices = input.ContactId is Guid buyer && contacts.Any(c => c.Id == buyer) ? await products.BuyerPricesAsync(m.CustomerId, buyer) : new Dictionary<Guid, decimal>();
-        return View("Create", new OrderCreateVm(m, await store.MerchantIdAsync(m.CustomerId) is not null, tingee.IsConfigured, contacts, banks, input, catalog, prices));
+        return View("Create", new OrderCreateVm(m, await store.MerchantIdAsync(m.CustomerId) is not null, tingee.IsConfigured, contacts, banks, input, catalog, prices, editing));
     }
 }

@@ -103,7 +103,7 @@ public sealed class SafeCustomerProductsTests
         var c = Client(f);
         var html = WebUtility.HtmlDecode(await c.GetStringAsync("/orders/create?contactId=" + buyer));
         Assert.Contains("data-cp-open-products", html);
-        Assert.Contains("Đơn giá gồm VAT", html);
+        Assert.Contains("Đơn giá đã gồm VAT", html);   // the per-order switch; prices before VAT by default
         Assert.Contains("name=\"PricesIncludeTax\" value=\"true\"", html);
         var json = System.Text.RegularExpressions.Regex.Match(html, "data-cp-products>(.*?)</script>").Groups[1].Value;
         var list = JsonDocument.Parse(json).RootElement;
