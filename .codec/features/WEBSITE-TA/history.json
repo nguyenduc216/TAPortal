@@ -20,5 +20,15 @@
     "migration_status": "NOT_EXECUTED",
     "publish_status": "DEPLOYED portal d998c53 (post library); website b7cfb13",
     "merge_status": "PENDING_APPROVAL"
+  },
+  {
+    "change_id": "WEBSITE-TA-CHG-20261129T063517Z-E4072D",
+    "created_at": "2026-11-29T06:35:17.848361+00:00",
+    "title": "Policy pages for the Ministry of Industry and Trade website notification",
+    "status": "PLANNED",
+    "commit_sha": null,
+    "migration_status": "NOT_EXECUTED",
+    "publish_status": "NOT_PUBLISHED",
+    "merge_status": "PENDING_APPROVAL"
   }
 ]

@@ -10,6 +10,11 @@ public static class SiteSettingDefs
     [
         new("company.name", "Tên công ty đầy đủ", "Doanh nghiệp", "Công ty TNHH Tư vấn Giải pháp T.A"),
         new("company.taxCode", "Mã số thuế", "Doanh nghiệp", "4202032682"),
+        new("company.registration", "Giấy chứng nhận đăng ký doanh nghiệp (số, ngày cấp, nơi cấp)", "Doanh nghiệp", "",
+            "Hiện ở chân trang (Bộ Công Thương yêu cầu). Vd: Giấy CNĐKDN số 4202032682 do Phòng Đăng ký kinh doanh tỉnh Khánh Hòa cấp lần đầu ngày dd/mm/yyyy. Để trống: không hiện."),
+        new("company.representative", "Người đại diện theo pháp luật", "Doanh nghiệp", "", "Hiện ở chân trang. Để trống: không hiện."),
+        new("bct.noticeUrl", "Link xác nhận đã thông báo Bộ Công Thương", "Doanh nghiệp", "",
+            "Link trang xác nhận trên online.gov.vn sau khi hồ sơ được duyệt. Có link: chân trang hiện dấu 'Đã thông báo Bộ Công Thương'."),
         new("brand.name", "Tên thương hiệu (header)", "Doanh nghiệp", "Tư vấn giải pháp"),
         new("brand.slogan", "Khẩu hiệu (header)", "Doanh nghiệp", "Giải pháp tối ưu - Phát triển bền vững"),
         new("contact.hotline", "Hotline", "Liên hệ", "", "Để trống: website hiện nhãn đỏ 'T.A bổ sung'."),
