@@ -33,7 +33,7 @@
             steps: [
                 { target: '[data-cp-order-cards]', title: 'Tổng hợp theo trạng thái', text: 'Số đơn và số tiền theo từng trạng thái. Bấm một thẻ để lọc danh sách bên dưới.' },
                 { target: 'main .cp-search', title: 'Tìm đơn hàng', text: 'Gõ mã đơn, tên khách hàng hoặc mô tả để tìm nhanh.' },
-                { target: 'main a[href$="/Orders/Create" i]', title: 'Tạo đơn hàng', text: 'Tạo đơn mới kèm mã QR thanh toán. Khách có thể trả nhiều lần đến khi đủ số tiền.' },
+                { target: 'main a[href$="/Orders/Create" i]', title: 'Tạo đơn hàng', text: 'Tạo đơn mới, rồi tạo mã QR thanh toán trên trang chi tiết đơn. Khách có thể trả nhiều lần đến khi đủ số tiền.' },
                 { target: '#ordersTable, [data-cp-empty]', up: '.cp-table-wrap, .cp-empty', title: 'Danh sách đơn hàng', text: 'Chấm màu cho biết trạng thái thanh toán, cột Hóa đơn cho biết hóa đơn đã xuất chưa. Bấm mã đơn để xem mã QR, gửi cho khách hoặc xuất hóa đơn.' },
             ],
         },
@@ -42,16 +42,17 @@
             steps: [
                 { target: '#ContactId', up: '.cp-field', title: 'Khách hàng', text: 'Chọn khách đã lưu để hóa đơn ghi đúng tên và mã số thuế. Để "Khách lẻ" nếu người mua không cần hóa đơn đứng tên.' },
                 { target: '#BankAccountId', up: '.cp-field', title: 'Tài khoản nhận tiền', text: 'Tài khoản ngân hàng sẽ nhận tiền của đơn này. Mã QR được tạo theo tài khoản bạn chọn.' },
-                { target: '[data-cp-duration]', up: '.cp-field', title: 'Thời hạn mã QR', text: 'Sau thời hạn này mã QR hết hiệu lực. Mặc định lấy theo Cài đặt thanh toán, tối đa 30 ngày.' },
-                { target: '#orderLines', up: '.cp-card', title: 'Hàng hóa / dịch vụ', text: 'Bấm "Chọn sản phẩm" để lấy nhanh từ danh mục, hoặc "Thêm dòng nhập tay". Đơn giá đã gồm thuế GTGT.' },
+                { target: '[data-cp-duration]', up: '.cp-field', title: 'Thời hạn mã QR', text: 'Thời hạn của mã QR khi bạn tạo mã cho đơn này. Mặc định lấy theo Cài đặt thanh toán, tối đa 30 ngày.' },
+                { target: '#orderLines', up: '.cp-card', title: 'Hàng hóa / dịch vụ', text: 'Bấm "Chọn sản phẩm" để lấy nhanh từ danh mục, hoặc "Thêm dòng nhập tay". Ô ở đầu danh sách chọn đơn giá chưa gồm hay đã gồm VAT.' },
                 { target: 'input[type="checkbox"][name="AutoIssueInvoice"]', up: '.cp-check', title: 'Tự động xuất hóa đơn', text: 'Khi bật, hóa đơn điện tử được xuất ngay lúc đơn nhận đủ tiền, không cần thao tác thêm.' },
-                { target: '[data-cp-order-total]', up: '.cp-total', title: 'Lưu và tạo QR', text: 'Kiểm tra tổng thanh toán rồi bấm "Lưu và tạo QR". Sau đó bạn có thể gửi mã QR hoặc đường dẫn thanh toán cho khách.' },
+                { target: '[data-cp-order-total]', up: '.cp-total', title: 'Lưu đơn hàng', text: 'Kiểm tra tổng thanh toán rồi bấm "Lưu đơn hàng". Mã QR tạo ở bước sau, trên trang chi tiết đơn; khi chưa có QR, đơn vẫn sửa được.' },
             ],
         },
         'payment-settings': {
             version: 1,
             steps: [
                 { target: 'input[type="checkbox"][name="AutoIssueInvoiceDefault"]', up: '.cp-check', title: 'Xuất hóa đơn tự động', text: 'Bật để mọi đơn hàng mới mặc định tự xuất hóa đơn khi được thanh toán đủ. Vẫn có thể tắt riêng từng đơn.' },
+                { target: '[data-cp-vat-default]', title: 'Đơn giá chưa gồm / đã gồm VAT', text: 'Chọn cách nhập đơn giá mặc định cho đơn hàng mới. Mỗi đơn vẫn đổi được khi tạo.' },
                 { target: '[data-cp-duration]', up: '.cp-field', title: 'Thời hạn QR mặc định', text: 'Thời hạn mã QR áp dụng cho đơn hàng mới, tính theo ngày, giờ và phút.' },
                 { target: 'main .cp-note', title: 'Kết nối hóa đơn điện tử', text: 'Hóa đơn chỉ xuất được sau khi doanh nghiệp kết nối phần mềm hóa đơn tại trang Hóa đơn điện tử.' },
             ],

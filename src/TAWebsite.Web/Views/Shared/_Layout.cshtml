@@ -43,6 +43,7 @@
         <a class="@Cur("services")" aria-current="@Aria("services")" href="/dich-vu"><svg aria-hidden="true" class="nav-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24"><rect height="14" rx="2" width="18" x="3" y="7"></rect><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18M12 13v3"></path></svg><span>DỊCH VỤ</span></a>
         <a href="/dich-vu#quy-trinh"><svg aria-hidden="true" class="nav-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24"><rect height="18" rx="2" width="16" x="4" y="3"></rect><path d="M8 8h8M8 12h8M8 16h3"></path></svg><span>QUY TRÌNH</span></a>
         <a class="@Cur("news")" aria-current="@Aria("news")" href="/tin-tuc"><svg aria-hidden="true" class="nav-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24"><rect height="16" rx="2" width="18" x="3" y="4"></rect><path d="M7 8h10M7 12h5M7 16h10"></path></svg><span>TIN TỨC</span></a>
+        <a class="@Cur("video")" aria-current="@Aria("video")" href="/video-truyen-thong"><svg aria-hidden="true" class="nav-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24"><rect height="14" rx="2" width="20" x="2" y="5"></rect><path d="m10 9 5 3-5 3z"></path></svg><span>VIDEO</span></a>
         <a class="@Cur("contact")" aria-current="@Aria("contact")" href="/lien-he"><svg aria-hidden="true" class="nav-icon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24"><path d="M21 16.4v3a2 2 0 0 1-2.2 2A18 18 0 0 1 2.6 5.2 2 2 0 0 1 4.6 3h3a2 2 0 0 1 2 1.7l.5 3a2 2 0 0 1-.6 1.7L8 11a14 14 0 0 0 5 5l1.6-1.5a2 2 0 0 1 1.7-.6l3 .5a2 2 0 0 1 1.7 2z"></path></svg><span>LIÊN HỆ</span></a>
         <div class="nav-visit" aria-label="Văn phòng T.A" role="group">
             <span class="nav-visit-eyebrow">GHÉ VĂN PHÒNG T.A</span>
@@ -58,9 +59,26 @@
 @RenderBody()
 
 <footer class="v9-footer" id="contact"><div class="wrap v9-footer-grid">
-    <div class="v9-footer-brand"><h2>@f["brand"] T.A</h2><p>@f["tagline"]</p><p>@f["slogan"]</p></div>
+    <div class="v9-footer-brand"><h2>@f["brand"] T.A</h2><p>@f["tagline"]</p><p>@f["slogan"]</p>
+        <div class="v9-footer-company">
+            <p><strong>@s["company.name"]</strong> · MST @s["company.taxCode"]</p>
+            @if (!string.IsNullOrWhiteSpace(s["company.registration"])) {<p>@s["company.registration"]</p>}
+            @if (!string.IsNullOrWhiteSpace(s["company.representative"])) {<p>Người đại diện theo pháp luật: @s["company.representative"]</p>}
+            <p>Địa chỉ: @s["office.address"]</p>
+        </div>
+    </div>
     <div><h3>@f["col1Title"]</h3>@foreach (var l in f.List("col1")) {<a href="@SiteContext.Link(l["url"])">› @l["label"]</a>}</div>
     <div><h3>@f["col2Title"]</h3>@foreach (var l in f.List("col2")) {<a href="@SiteContext.Link(l["url"])">› @l["label"]</a>}</div>
+    <nav aria-label="Chính sách" class="v9-footer-policies"><h3>CHÍNH SÁCH</h3>
+        <a href="/chinh-sach-bao-mat">› Chính sách bảo mật thông tin</a>
+        <a href="/chinh-sach-su-dung-du-lieu">› Chính sách sử dụng dữ liệu</a>
+        <a href="/chinh-sach-thanh-toan">› Chính sách thanh toán</a>
+        <a href="/thoa-thuan-su-dung">› Thỏa thuận sử dụng</a>
+        @if (Uri.TryCreate(s["bct.noticeUrl"], UriKind.Absolute, out var bct) && (bct.Scheme == Uri.UriSchemeHttps || bct.Scheme == Uri.UriSchemeHttp))
+        {
+            <a class="v9-footer-bct" href="@bct" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">✔</span><span><b>ĐÃ THÔNG BÁO</b><small>BỘ CÔNG THƯƠNG</small></span></a>
+        }
+    </nav>
     <div><h3>LIÊN HỆ</h3>
         <p>✉ Email: @if (string.IsNullOrWhiteSpace(s["contact.email"])) {<span class="ta-todo">T.A bổ sung email</span>} else {<a href="mailto:@s["contact.email"]">@s["contact.email"]</a>}</p>
         <p>☎ Hotline: @if (s.HotlineHref is null) {<span class="ta-todo">T.A bổ sung hotline</span>} else {<a href="@s.HotlineHref">@s["contact.hotline"]</a>}</p>

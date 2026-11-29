@@ -10,7 +10,7 @@
 Operator 2026-11-28: tham khảo kiểu hướng dẫn từng bước (product tour / coach marks) của các phần mềm hóa đơn khác ("Thả hóa đơn vào đây", 3 of 8, Quay lại / Tiếp (Enter), "Đánh dấu đã đọc, không hiển thị lại") và áp dụng cho Hóa đơn tự động. Operator chọn "Chỉ làm app khách": tour cố định trong code, không có màn soạn tour bên T.A Portal.
 
 Phạm vi: chỉ `TACustomerPortal.Web`. Không đổi Shared, không SQL.
-- Trang có tour: Tổng quan (8 bước), Đơn hàng & QR (4), Tạo đơn hàng (6), Cài đặt thanh toán (3), Hóa đơn điện tử (4).
+- Trang có tour: Tổng quan (8 bước), Đơn hàng & QR (4), Tạo đơn hàng (6), Cài đặt thanh toán (4), Hóa đơn điện tử (4).
 - Trang bị làm tối, khoanh vùng phần được giới thiệu; thẻ hướng dẫn có tiêu đề, nội dung, "n / N", Quay lại, Tiếp (Enter) / Hoàn tất, nút đóng và ô "Đánh dấu đã đọc, không hiển thị lại".
 - Tự bật lần đầu mở trang; đóng mà không tick thì không bật lại trong phiên trình duyệt đó nhưng bật lại phiên sau; hoàn tất hoặc tick "đã đọc" thì không tự bật nữa. Nút "?" trên topbar (chỉ hiện ở trang có tour) xem lại bất cứ lúc nào.
 - Phím: Enter / → tiếp, ← quay lại, Esc đóng; focus giữ trong thẻ (aria-modal).
@@ -51,6 +51,9 @@ Phạm vi: chỉ `TACustomerPortal.Web`. Không đổi Shared, không SQL.
 - PR: —
 - Merge: PENDING_APPROVAL
 - Merge SHA: —
+
+## Gộp main
+- Đã gộp origin/main (e001107) vào nhánh: main đổi luồng tạo đơn (lưu đơn trước, tạo QR ở trang chi tiết; đơn giá chưa/đã gồm VAT). Nội dung tour Tạo đơn hàng / Đơn hàng & QR đã chỉnh theo, thêm bước "Đơn giá chưa gồm / đã gồm VAT" ở Cài đặt thanh toán.
 
 ## Rủi ro, quyết định và việc còn lại
 - Trạng thái "đã đọc" theo trình duyệt: đổi máy thì tour hiện lại một lần (chấp nhận được; muốn đồng bộ đa thiết bị cần thêm cột/bảng + migration).

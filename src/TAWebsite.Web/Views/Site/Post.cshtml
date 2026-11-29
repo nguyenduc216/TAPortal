@@ -27,8 +27,24 @@
                 @if (Model.Toc.Count > 0) {<b>MỤC LỤC</b><ol>@foreach (var (id, title) in Model.Toc) {<li><a href="#@id">@title</a></li>}</ol>}
                 <div class="ar-share"><button id="ar-copy" type="button">🔗 Sao chép link</button><button id="ar-print" type="button">🖨 In bài</button></div>
             </nav>
-            <div class="ar-body">
+            <div class="ar-body"@(Model.Post.CategorySlug == PostCategories.Video ? new Microsoft.AspNetCore.Html.HtmlString((Model.Site.Settings["video.autoplay"] == "yes" ? " data-video-autoplay" : "") + (Model.Site.Settings["video.fullscreen"] == "yes" ? " data-video-full" : "")) : null)>
                 @Html.Raw(Model.BodyHtml)
+                @if (Model.Videos is { Count: > 0 } videos)
+                {
+                    <nav aria-label="Video khác" class="vd-strip">
+                        <div class="vd-strip-head"><b>Video khác</b><a href="/video-truyen-thong">Xem tất cả →</a></div>
+                        <div class="vd-strip-row">
+                            <button aria-label="Video trước" class="vd-strip-nav" data-dir="-1" type="button">‹</button>
+                            <div class="vd-strip-track">
+                                @foreach (var v in videos)
+                                {
+                                    <a class="vd-strip-item" href="@SiteHtml.PostUrl(v)"><span class="vd-strip-thumb"><img alt="" loading="lazy" src="@SiteContext.Img(v.CoverMediaId)" /><i aria-hidden="true">▶</i></span><span class="vd-strip-title">@v.Title</span></a>
+                                }
+                            </div>
+                            <button aria-label="Video sau" class="vd-strip-nav" data-dir="1" type="button">›</button>
+                        </div>
+                    </nav>
+                }
                 @if (src is not null)
                 {
                     <aside class="ar-source" aria-label="Nguồn bài viết">

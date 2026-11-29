@@ -33,14 +33,18 @@ const clearLine = row => {
 };
 const reindexLines = table => table.querySelectorAll("tbody tr[data-cp-line]").forEach((row, index) =>
     row.querySelectorAll("[name^='Lines[']").forEach(input => { input.name = input.name.replace(/^Lines\[\d+\]/, `Lines[${index}]`); }));
-// Prices are typed including VAT (PricesIncludeTax), like the product catalogue.
-const includesTax = form => form.querySelector("input[name=PricesIncludeTax]")?.value === "true";
+// "Đơn giá đã gồm VAT" (PricesIncludeTax checkbox, default from Cài đặt thanh toán): including VAT the line total is
+// qty × price; before VAT, VAT is added per line.
+const includesTax = form => form.querySelector("[data-cp-prices-include-tax]")?.checked === true;
+const ratePercent = code => Math.max(0, parseInt(code, 10) || 0);
+// Catalogue and kept prices include VAT: before VAT the form offers the whole price before VAT (OrderMath.ShownBeforeTax).
+const shownPrice = (form, withTax, code) => includesTax(form) ? withTax : Math.round(withTax * 100 / (100 + ratePercent(code)));
 const updateTotals = form => {
     let total = 0;
     form.querySelectorAll("tr[data-cp-line]").forEach(row => {
         const qty = parseFloat(row.querySelector("[data-cp-qty]")?.value) || 0;
         const typed = parseFloat(row.querySelector("[data-cp-price]")?.value) || 0;
-        const rate = Math.max(0, parseInt(row.querySelector("[data-cp-tax]")?.value, 10) || 0);
+        const rate = ratePercent(row.querySelector("[data-cp-tax]")?.value);
         // Including VAT the customer pays exactly qty × price (OrderMath.LineWithTax); before tax, tax is added per line.
         const before = Math.round(qty * typed);
         const line = includesTax(form) ? before : before + Math.round(before * rate / 100);
@@ -113,7 +117,7 @@ const renderProducts = (form, filter = "") => {
 };
 const fillLine = (form, row, p) => {
     const set = (selector, value) => { const el = row.querySelector(selector); if (el) el.value = value; };
-    const usual = usualPrice(form, p);
+    const usual = shownPrice(form, usualPrice(form, p), p.tax);
     set("[name$='.ItemName']", p.name);
     set("[name$='.UnitName']", p.unit || "");
     set("[data-cp-qty]", "1");
@@ -122,7 +126,7 @@ const fillLine = (form, row, p) => {
     set("[data-cp-product-id]", p.id);
     set("[data-cp-remember]", "false");
     row.dataset.cpUsual = String(usual);
-    row.dataset.cpCatalog = String(p.price);
+    row.dataset.cpCatalog = String(shownPrice(form, p.price, p.tax));
     const thumb = row.querySelector("[data-cp-line-thumb]");
     if (thumb) {
         thumb.removeAttribute("hidden");
@@ -201,9 +205,33 @@ document.addEventListener("change", async event => {
         const p = productsOf(form).find(x => x.id === lineProduct(row));
         if (!p) return;
         const price = row.querySelector("[data-cp-price]");
-        const next = usualPrice(form, p);
+        const next = shownPrice(form, usualPrice(form, p), row.querySelector("[data-cp-tax]")?.value ?? p.tax);
         if (Number(price.value) === Number(row.dataset.cpUsual)) price.value = String(next);
         row.dataset.cpUsual = String(next);
+    });
+    delete form.dataset.cpPricesAsked;
+    updateTotals(form);
+});
+// "Đơn giá đã gồm VAT" switched: the totals are recomputed from the prices as typed; product lines still at their usual
+// price follow the new mode (the catalogue price with or without VAT).
+document.addEventListener("change", event => {
+    const form = event.target.closest?.("form[data-cp-order-form]");
+    if (!form || !event.target.matches("[data-cp-prices-include-tax]")) return;
+    const on = includesTax(form);
+    const head = form.querySelector("[data-cp-price-head]");
+    if (head) head.textContent = on ? "Đơn giá gồm VAT (₫)" : "Đơn giá chưa VAT (₫)";
+    const hint = form.querySelector("[data-cp-vat-hint]");
+    if (hint?.firstChild?.nodeType === Node.TEXT_NODE)
+        hint.firstChild.textContent = (on ? "Khách trả đúng số lượng × đơn giá; VAT được tách ra từ đơn giá." : "Đơn giá chưa gồm VAT; VAT được cộng thêm vào thành tiền.") + " Mặc định theo ";
+    form.querySelectorAll("tr[data-cp-line]").forEach(row => {
+        const p = productsOf(form).find(x => x.id === lineProduct(row));
+        if (!p) return;
+        const code = row.querySelector("[data-cp-tax]")?.value ?? p.tax;
+        const price = row.querySelector("[data-cp-price]");
+        const next = shownPrice(form, usualPrice(form, p), code);
+        if (Number(price.value) === Number(row.dataset.cpUsual)) price.value = String(next);
+        row.dataset.cpUsual = String(next);
+        row.dataset.cpCatalog = String(shownPrice(form, p.price, code));
     });
     delete form.dataset.cpPricesAsked;
     updateTotals(form);

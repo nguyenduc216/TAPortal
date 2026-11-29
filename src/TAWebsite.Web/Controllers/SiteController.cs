@@ -58,6 +58,23 @@ public sealed partial class SiteController(IWebsiteReader reader, ILogger<SiteCo
         return View("News", new NewsVm(page, site, result, await reader.CategoriesAsync(), cm, q, featured, await reader.PopularAsync(4)));
     }
 
+    // Video truyền thông: the posts of the video category (videos from the T.A Facebook page) as a video grid.
+    [HttpGet("/video-truyen-thong")]
+    public async Task<IActionResult> Videos(int trang = 1)
+    {
+        var news = await reader.PageAsync("news");
+        if (!news.IsPublished) return NotFound();
+        var result = await reader.PostsAsync(new PostQuery(PostCategories.Video, null, Math.Clamp(trang, 1, 500), 12));
+        var settings = await reader.SettingsAsync();
+        var site = await Site(news, "video", "/video-truyen-thong" + (result.Page > 1 ? "?trang=" + result.Page : ""));
+        site = site with
+        {
+            Title = "Video truyền thông | " + settings["seo.siteName"],
+            Description = "Video ngắn về thuế, hóa đơn, kế toán và pháp lý doanh nghiệp từ T.A – Tư vấn giải pháp."
+        };
+        return View("Videos", new VideosVm(site, result));
+    }
+
     [HttpGet("/tin-tuc/{slug}")]
     public async Task<IActionResult> Post(string slug)
     {
@@ -73,7 +90,11 @@ public sealed partial class SiteController(IWebsiteReader reader, ILogger<SiteCo
             post.CoverMediaId is Guid c ? SiteContext.Img(c) : null, ArticleJsonLd(post, settings));
         var (previous, next) = await reader.NeighboursAsync(post);
         _ = CountView(post.Id);
-        return View("Post", new PostVm(post, body, toc, site, await reader.RelatedAsync(post, 3), previous, next, news.Section("sidebar") ?? EmptyContent));
+        // Video posts: the other videos of the category, shown as a slider under the video.
+        IReadOnlyList<PostCard>? videos = null;
+        if (post.CategorySlug == PostCategories.Video)
+            videos = (await reader.PostsAsync(new PostQuery(PostCategories.Video, null, 1, 24))).Items.Where(v => v.Id != post.Id).ToList();
+        return View("Post", new PostVm(post, body, toc, site, await reader.RelatedAsync(post, 3), previous, next, news.Section("sidebar") ?? EmptyContent, videos));
     }
 
     // Pages declared in TAWebsite.Core/Content/pages/*.json (Giới thiệu, Dịch vụ, dịch vụ chi tiết...). Lowest priority:
@@ -128,6 +149,7 @@ public sealed partial class SiteController(IWebsiteReader reader, ILogger<SiteCo
         var sb = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
         foreach (var p in SiteMap.Pages.Where(p => p.Path is not null))
             sb.Append($"<url><loc>{root}{p.Path}</loc></url>\n");
+        sb.Append($"<url><loc>{root}/video-truyen-thong</loc></url>\n");
         var page = 1;
         PostPage result;
         do

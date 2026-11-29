@@ -123,9 +123,12 @@ public static class OrderSummary
         }).ToList();
 }
 
-/// <summary>Products: the active catalogue offered by "Chọn sản phẩm"; BuyerPrices: prices of the selected customer, by product.</summary>
+/// <summary>
+/// Products: the active catalogue offered by "Chọn sản phẩm"; BuyerPrices: prices of the selected customer, by product.
+/// Editing: the draft order being edited (same form), null for a new order.
+/// </summary>
 public sealed record OrderCreateVm(CustomerMembership Customer, bool Linked, bool ApiConfigured, IReadOnlyList<Contact> Contacts, IReadOnlyList<BankAccount> Banks, OrderInput Input,
-    IReadOnlyList<Product>? Products = null, IReadOnlyDictionary<Guid, decimal>? BuyerPrices = null);
+    IReadOnlyList<Product>? Products = null, IReadOnlyDictionary<Guid, decimal>? BuyerPrices = null, Order? Editing = null);
 
 public sealed class OrderInput
 {
@@ -146,8 +149,8 @@ public sealed class OrderInput
     public bool AutoIssueInvoice { get; set; } = true;
 
     /// <summary>
-    /// The order form sends unit prices including VAT (like the product catalogue); they are converted to the price before
-    /// tax used on the invoice. Without the field (older clients) prices are before tax.
+    /// "Đơn giá đã gồm VAT" on the order (default from Cài đặt thanh toán, itself off by default): prices including VAT are
+    /// converted to the price before tax used on the invoice; otherwise VAT is added per line. Without the field: before tax.
     /// </summary>
     public bool PricesIncludeTax { get; set; }
 
@@ -181,6 +184,9 @@ public sealed record OrderDetailsVm(CustomerMembership Customer, bool CanManage,
 public sealed class PaymentSettingsInput
 {
     public bool AutoIssueInvoiceDefault { get; set; } = true;
+
+    /// <summary>New orders: unit prices typed including VAT. Off by default (prices before VAT, VAT added).</summary>
+    public bool PricesIncludeTaxDefault { get; set; }
 
     [Range(1, 43200, ErrorMessage = QrLifetime.RangeMessage)]
     public int DefaultQrExpireMinutes { get; set; } = 1440;

@@ -58,7 +58,8 @@ WHERE p.Status=1 AND p.IsDeleted=0 AND p.PublishedAt<=SYSUTCDATETIME()
 
     public const string Latest = "SELECT TOP (@take) " + CardColumns + """
  FROM dbo.WebsitePosts p LEFT JOIN dbo.WebsitePostCategories c ON c.Id=p.CategoryId AND c.IsDeleted=0
-WHERE p.Status=1 AND p.IsDeleted=0 AND p.PublishedAt<=SYSUTCDATETIME() ORDER BY p.IsFeatured DESC, p.PublishedAt DESC;
+WHERE p.Status=1 AND p.IsDeleted=0 AND p.PublishedAt<=SYSUTCDATETIME() AND (c.Slug IS NULL OR c.Slug<>'video-truyen-thong')
+ORDER BY p.IsFeatured DESC, p.PublishedAt DESC;
 """;
 
     public const string Popular = "SELECT TOP (@take) " + CardColumns + """

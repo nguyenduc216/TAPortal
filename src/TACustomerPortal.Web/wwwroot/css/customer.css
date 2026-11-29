@@ -949,6 +949,8 @@ textarea.cp-input { height: auto; min-height: 72px; padding-top: 8px; padding-bo
 .cp-env__label .cp-provider-head { font-weight: 600; color: var(--cp-ink); }
 .cp-card > .ta-pager { margin: 0; padding: 12px 16px 14px; border-top: 1px solid var(--cp-line); }
 
+fieldset.cp-field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; display: grid; gap: 8px; }
+fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 /* ---- Product tour (cp-tour.js, operator 2026-11-28): dim the page, ring one part, explain it in a small card. ---- */
 .cp-tour { position: fixed; inset: 0; z-index: 1080; }
 .cp-tour__spot { position: fixed; border-radius: 10px; box-shadow: 0 0 0 9999px rgba(15, 23, 42, .55), 0 0 0 3px var(--cp-gold-500, #F59E0B); pointer-events: none; transition: top .25s var(--cp-ease), left .25s var(--cp-ease), width .25s var(--cp-ease), height .25s var(--cp-ease); }

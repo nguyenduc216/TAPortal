@@ -106,3 +106,11 @@ public static class LeadStatus
 
     public static string Name(byte code) => All.FirstOrDefault(s => s.Code == code).Name ?? "?";
 }
+
+/// <summary>Post categories the public site treats specially.</summary>
+public static class PostCategories
+{
+    /// <summary>"Video truyền thông": one post per video (T.A Facebook page). Listed on /video-truyen-thong, kept out of the
+    /// "latest posts" blocks so the videos do not push articles off the home page.</summary>
+    public const string Video = "video-truyen-thong";
+}

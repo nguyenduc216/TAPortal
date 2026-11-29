@@ -1,0 +1,31 @@
+{
+ "key": "policy-payment",
+ "path": "/chinh-sach-thanh-toan",
+ "name": "Chính sách: Chính sách thanh toán",
+ "title": "Chính sách thanh toán | T.A Tư vấn giải pháp",
+ "description": "Giá dịch vụ, phương thức và thời hạn thanh toán, hóa đơn, hủy dịch vụ và hoàn tiền tại T.A.",
+ "main": "dv-main",
+ "nav": "policy",
+ "styles": [],
+ "scripts": [],
+ "sections": [
+  {
+   "key": "hero",
+   "type": "page-hero",
+   "name": "Banner đầu trang",
+   "content": {
+    "eyebrow": "CHÍNH SÁCH & ĐIỀU KHOẢN",
+    "title": "Chính sách thanh toán",
+    "intro": ""
+   }
+  },
+  {
+   "key": "body",
+   "type": "rich-html",
+   "name": "Nội dung chính sách",
+   "content": {
+    "html": "<section class=\"pl-page\"><div class=\"wrap pl-grid\">\n<aside class=\"pl-side\" aria-label=\"Mục lục\">\n<div class=\"pl-card\"><b>Nội dung</b><ol class=\"pl-toc\"><li><a href=\"#muc-1\">Giá dịch vụ</a></li><li><a href=\"#muc-2\">Phương thức thanh toán</a></li><li><a href=\"#muc-3\">Thời hạn thanh toán</a></li><li><a href=\"#muc-4\">Hóa đơn và chứng từ</a></li><li><a href=\"#muc-5\">Hủy dịch vụ và hoàn tiền</a></li><li><a href=\"#muc-6\">An toàn thanh toán</a></li><li><a href=\"#muc-7\">Liên hệ</a></li></ol></div>\n<div class=\"pl-card\"><b>Chính sách khác</b><ul class=\"pl-links\"><li><a href=\"/chinh-sach-bao-mat\">Chính sách bảo mật thông tin</a></li><li><a href=\"/chinh-sach-su-dung-du-lieu\">Chính sách sử dụng dữ liệu cá nhân</a></li><li><a href=\"/chinh-sach-thanh-toan\" aria-current=\"page\">Chính sách thanh toán</a></li><li><a href=\"/thoa-thuan-su-dung\">Thỏa thuận sử dụng</a></li></ul></div>\n</aside>\n<article class=\"pl-doc\">\n<p class=\"pl-meta\">Áp dụng cho website tuvangiaiphapta.vn · Hiệu lực từ ngày 29/11/2026</p>\n<p class=\"pl-lead\">Thông tin về giá dịch vụ, cách thanh toán, hóa đơn, điều kiện hủy dịch vụ và hoàn tiền khi khách hàng sử dụng dịch vụ của T.A.</p>\n<section class=\"pl-part\" id=\"muc-1\"><h2><span>1.</span> Giá dịch vụ</h2>\n<p>Giá dịch vụ được T.A báo cho khách hàng bằng báo giá hoặc hợp đồng trước khi thực hiện, căn cứ loại hình doanh nghiệp, số lượng chứng từ, số lao động và phạm vi công việc. Mức giá trên website (nếu có) chỉ mang tính tham khảo; giá áp dụng là giá ghi trong báo giá đã được khách hàng xác nhận hoặc trong hợp đồng.</p>\n<p>Giá đã bao gồm hoặc chưa bao gồm thuế giá trị gia tăng được ghi rõ trong báo giá, hợp đồng. Lệ phí nhà nước (lệ phí đăng ký doanh nghiệp, công bố thông tin, chữ ký số, hóa đơn điện tử…) được ghi riêng và thanh toán theo thực tế.</p>\n</section>\n<section class=\"pl-part\" id=\"muc-2\"><h2><span>2.</span> Phương thức thanh toán</h2>\n<p>Khách hàng có thể thanh toán bằng một trong các hình thức:</p>\n<ul>\n<li><strong>Chuyển khoản ngân hàng</strong> vào tài khoản đứng tên Công ty TNHH Tư vấn Giải pháp T.A được ghi trên hợp đồng, báo giá hoặc hóa đơn; khuyến khích quét mã QR do T.A cung cấp để tránh nhập sai;</li>\n<li><strong>Tiền mặt</strong> tại văn phòng T.A, có phiếu thu đóng dấu của công ty.</li>\n</ul>\n<p>Nội dung chuyển khoản ghi: <em>tên doanh nghiệp hoặc mã số thuế + số hợp đồng/số hóa đơn</em>. Website tuvangiaiphapta.vn không thu tiền trực tuyến và không yêu cầu khách hàng nhập thông tin thẻ.</p>\n</section>\n<section class=\"pl-part\" id=\"muc-3\"><h2><span>3.</span> Thời hạn thanh toán</h2>\n<ul>\n<li><strong>Dịch vụ theo vụ việc</strong> (thành lập, thay đổi đăng ký kinh doanh, quyết toán, rà soát sổ sách…): tạm ứng theo tỷ lệ ghi trong hợp đồng khi ký, phần còn lại khi bàn giao kết quả;</li>\n<li><strong>Dịch vụ định kỳ</strong> (kế toán – thuế trọn gói, báo cáo quản trị…): thanh toán theo tháng, quý hoặc năm theo hợp đồng, trước ngày đến hạn ghi trên thông báo phí;</li>\n<li>Lệ phí nhà nước nộp thay khách hàng được thanh toán trước khi T.A nộp hồ sơ.</li>\n</ul>\n</section>\n<section class=\"pl-part\" id=\"muc-4\"><h2><span>4.</span> Hóa đơn và chứng từ</h2>\n<p>T.A xuất hóa đơn điện tử cho mọi khoản phí dịch vụ đã thu và gửi tới email khách hàng đăng ký. Với lệ phí nộp thay, T.A bàn giao biên lai, chứng từ của cơ quan nhà nước cho khách hàng.</p>\n</section>\n<section class=\"pl-part\" id=\"muc-5\"><h2><span>5.</span> Hủy dịch vụ và hoàn tiền</h2>\n<ul>\n<li>Khách hàng hủy yêu cầu trước khi T.A bắt đầu thực hiện: hoàn lại toàn bộ số tiền đã tạm ứng, trừ lệ phí nhà nước đã nộp;</li>\n<li>Khách hàng hủy khi công việc đang thực hiện: hai bên đối chiếu khối lượng đã hoàn thành; T.A hoàn lại phần chênh lệch (nếu có) theo hợp đồng;</li>\n<li>T.A không thực hiện được dịch vụ vì lỗi của T.A: hoàn lại phí dịch vụ của phần việc chưa thực hiện;</li>\n<li>Tiền hoàn được chuyển khoản vào tài khoản của khách hàng trong vòng 07 ngày làm việc kể từ ngày hai bên thống nhất biên bản đối chiếu.</li>\n</ul>\n</section>\n<section class=\"pl-part\" id=\"muc-6\"><h2><span>6.</span> An toàn thanh toán</h2>\n<p>T.A chỉ nhận tiền vào tài khoản đứng tên công ty. Nhân viên T.A <strong>không được nhận tiền vào tài khoản cá nhân</strong>. Nếu nhận được đề nghị chuyển tiền vào tài khoản khác, hoặc thông báo thay đổi số tài khoản, khách hàng vui lòng gọi hotline <a href=\"tel:0917771682\">0917 771 682</a> để xác minh trước khi thanh toán.</p>\n<p>Khi có sai sót trong thanh toán (chuyển nhầm, chuyển thừa), khách hàng liên hệ T.A để được đối chiếu và hoàn trả trong vòng 07 ngày làm việc.</p>\n</section>\n<section class=\"pl-part\" id=\"muc-7\"><h2><span>7.</span> Liên hệ</h2>\n<div class=\"pl-contact\">\n<p><strong>Công ty TNHH Tư vấn Giải pháp T.A</strong></p>\n<p>Mã số thuế: 4202032682</p>\n<p>Địa chỉ: Lô NV-14_11, Khu đô thị mới Phước Long, Phường Nam Nha Trang, Tỉnh Khánh Hòa</p>\n<p>Điện thoại / Zalo: <a href=\"tel:0917771682\">0917 771 682</a></p>\n<p>Email: <a href=\"mailto:info@tuvangiaiphapta.vn\">info@tuvangiaiphapta.vn</a></p>\n<p>Thời gian làm việc: Thứ 2 – Thứ 6: 8:00 – 17:00; Thứ 7: 8:00 – 11:30.</p>\n</div>\n</section>\n</article>\n</div></section>"
+   }
+  }
+ ]
+}
