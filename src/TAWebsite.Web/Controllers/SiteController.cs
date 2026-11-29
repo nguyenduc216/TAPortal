@@ -90,7 +90,11 @@ public sealed partial class SiteController(IWebsiteReader reader, ILogger<SiteCo
             post.CoverMediaId is Guid c ? SiteContext.Img(c) : null, ArticleJsonLd(post, settings));
         var (previous, next) = await reader.NeighboursAsync(post);
         _ = CountView(post.Id);
-        return View("Post", new PostVm(post, body, toc, site, await reader.RelatedAsync(post, 3), previous, next, news.Section("sidebar") ?? EmptyContent));
+        // Video posts: the other videos of the category, shown as a slider under the video.
+        IReadOnlyList<PostCard>? videos = null;
+        if (post.CategorySlug == PostCategories.Video)
+            videos = (await reader.PostsAsync(new PostQuery(PostCategories.Video, null, 1, 24))).Items.Where(v => v.Id != post.Id).ToList();
+        return View("Post", new PostVm(post, body, toc, site, await reader.RelatedAsync(post, 3), previous, next, news.Section("sidebar") ?? EmptyContent, videos));
     }
 
     // Pages declared in TAWebsite.Core/Content/pages/*.json (Giới thiệu, Dịch vụ, dịch vụ chi tiết...). Lowest priority:

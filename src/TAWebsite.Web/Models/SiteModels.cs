@@ -33,7 +33,7 @@ public sealed record NewsVm(RenderedPage Page, SiteContext Site, PostPage Result
 public sealed record VideosVm(SiteContext Site, PostPage Result);
 
 public sealed record PostVm(PostDetail Post, string BodyHtml, IReadOnlyList<(string Id, string Title)> Toc, SiteContext Site,
-    IReadOnlyList<PostCard> Related, PostCard? Previous, PostCard? Next, SectionContent Sidebar);
+    IReadOnlyList<PostCard> Related, PostCard? Previous, PostCard? Next, SectionContent Sidebar, IReadOnlyList<PostCard>? Videos = null);
 
 public static class SiteHtml
 {

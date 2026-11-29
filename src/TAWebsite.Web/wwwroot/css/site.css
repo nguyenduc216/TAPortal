@@ -189,3 +189,27 @@
 .vd-overlay-bar [data-vd="sound"]{background:var(--gold);border-color:var(--gold);color:var(--navy)}
 .vd-overlay-bar [hidden]{display:none}
 @media print{.vd-overlay{display:none!important}}
+
+/* Video posts: "Video khác" slider (in the article, and under the video in the overlay). */
+.vd-strip{margin:26px 0 8px}
+.vd-strip-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+.vd-strip-head b{font-size:16px;color:var(--navy)}
+.vd-strip-head a{font-size:13px;font-weight:700;color:var(--green)}
+.vd-strip-row{display:flex;align-items:center;gap:8px}
+.vd-strip-track{flex:1;min-width:0;display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.vd-strip-track::-webkit-scrollbar{display:none}
+.vd-strip-item{flex:0 0 156px;scroll-snap-align:start;color:inherit;text-decoration:none}
+.vd-strip-thumb{position:relative;display:block;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#0b1f33}
+.vd-strip-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.vd-strip-thumb i{position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;background:rgba(255,255,255,.92);color:var(--green);font:normal 12px/30px sans-serif;text-align:center;padding-left:2px}
+.vd-strip-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:6px;font-size:12.5px;font-weight:700;line-height:1.35;color:var(--navy)}
+.vd-strip-nav{flex:0 0 32px;height:32px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--navy);font-size:20px;line-height:1;cursor:pointer}
+.vd-overlay.has-strip{justify-content:flex-start;padding-top:max(16px,env(safe-area-inset-top));overflow-y:auto}
+.vd-overlay.has-strip video{max-height:calc(100vh - 250px);max-height:calc(100dvh - 250px)}
+.vd-overlay .vd-strip{width:100%;max-width:920px;margin:0}
+.vd-overlay .vd-strip-head b{color:#fff}
+.vd-overlay .vd-strip-head a{color:var(--gold)}
+.vd-overlay .vd-strip-title{color:#e6eef6}
+.vd-overlay .vd-strip-nav{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.3);color:#fff}
+.vd-overlay .vd-strip-item{flex-basis:132px}
+@media(max-width:600px){.vd-strip-nav{display:none}.vd-overlay .vd-strip-item{flex-basis:118px}}

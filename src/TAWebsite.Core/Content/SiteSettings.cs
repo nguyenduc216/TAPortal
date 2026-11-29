@@ -27,7 +27,7 @@ public static class SiteSettingDefs
         new("social.facebook", "Facebook", "Mạng xã hội", ""),
         new("social.youtube", "YouTube", "Mạng xã hội", ""),
         new("video.autoplay", "Tự phát video khi mở bài (yes/no)", "Video", "yes",
-            "Áp dụng cho bài trong chuyên mục Video truyền thông. Trình duyệt chỉ cho tự phát khi tắt tiếng: video bắt đầu không tiếng, người xem bấm 'Bật tiếng'."),
+            "Áp dụng cho bài trong chuyên mục Video truyền thông. Video phát kèm tiếng; nếu trình duyệt chặn tiếng (người xem chưa chạm trang), video chạy không tiếng và bật tiếng ở lần chạm đầu tiên hoặc nút 'Bật tiếng'."),
         new("video.fullscreen", "Tự mở video toàn màn hình (yes/no)", "Video", "yes",
             "Khi mở bài, video phủ kín màn hình (nút Bật tiếng, Toàn màn hình, Đóng). Đóng lại hoặc xem hết thì về bài viết."),
         new("seo.siteName", "Tên website (SEO)", "SEO", "T.A – Tư vấn giải pháp"),

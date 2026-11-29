@@ -231,14 +231,30 @@
   }
 })();
 
-// Video posts (Video truyền thông): settings video.autoplay / video.fullscreen. Browsers only autoplay muted video and only
-// allow the Fullscreen API after a tap, so "full screen" on load is a page overlay; the ⛶ button asks for real fullscreen.
+// Video posts (Video truyền thông): settings video.autoplay / video.fullscreen. The video first tries to play with sound; when the
+// browser refuses (no tap on the site yet) it plays muted and the first tap/key anywhere turns the sound on. The Fullscreen API
+// needs a tap, so "full screen" on load is a page overlay; ⛶ asks for real fullscreen. ".vd-strip" = the other videos (slider).
 (() => {
+  document.querySelectorAll('.vd-strip').forEach(strip => {
+    const track = strip.querySelector('.vd-strip-track');
+    strip.querySelectorAll('.vd-strip-nav').forEach(b => b.addEventListener('click', e => {
+      e.stopPropagation();
+      track.scrollBy({ left: Number(b.dataset.dir) * track.clientWidth * 0.8, behavior: 'smooth' });
+    }));
+  });
   const body = document.querySelector('.ar-body[data-video-autoplay], .ar-body[data-video-full]');
   const video = body?.querySelector('video');
   if (!video) return;
-  const auto = body.hasAttribute('data-video-autoplay');
-  if (auto) { video.muted = true; video.autoplay = true; video.play().catch(() => {}); }
+  const events = ['pointerdown', 'keydown', 'touchstart'];
+  const unmuteOnTouch = () => {
+    const on = () => { events.forEach(t => removeEventListener(t, on, true)); video.muted = false; video.play().catch(() => {}); };
+    events.forEach(t => addEventListener(t, on, true));
+  };
+  if (body.hasAttribute('data-video-autoplay')) {
+    video.autoplay = true;
+    video.muted = false;
+    video.play().catch(() => { video.muted = true; video.play().catch(() => {}); unmuteOnTouch(); });
+  }
   if (!body.hasAttribute('data-video-full')) return;
   const home = document.createComment('video');
   video.before(home);
@@ -249,6 +265,9 @@
   box.innerHTML = '<div class="vd-overlay-bar"><button type="button" data-vd="sound">🔊 Bật tiếng</button>' +
     '<button type="button" data-vd="fs">⛶ Toàn màn hình</button><button type="button" data-vd="close" aria-label="Đóng video">✕ Đóng</button></div>';
   box.prepend(video);
+  const strip = body.querySelector('.vd-strip');
+  const stripHome = document.createComment('strip');
+  if (strip) { strip.before(stripHome); box.classList.add('has-strip'); box.append(strip); }
   document.body.append(box);
   document.documentElement.classList.add('vd-locked');
   const sound = box.querySelector('[data-vd="sound"]');
@@ -265,6 +284,7 @@
   const close = () => {
     if (!box.isConnected) return;
     home.replaceWith(video);
+    if (strip) stripHome.replaceWith(strip);
     box.remove();
     document.documentElement.classList.remove('vd-locked');
     removeEventListener('keydown', onKey);
@@ -273,5 +293,6 @@
   addEventListener('keydown', onKey);
   box.querySelector('[data-vd="close"]').addEventListener('click', close);
   box.addEventListener('click', e => { if (e.target === box) close(); });
-  video.addEventListener('ended', close);
+  // With the slider the overlay stays open at the end so the next video can be picked.
+  if (!strip) video.addEventListener('ended', close);
 })();
