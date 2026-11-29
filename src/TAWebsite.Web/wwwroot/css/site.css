@@ -213,3 +213,12 @@
 .vd-overlay .vd-strip-nav{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.3);color:#fff}
 .vd-overlay .vd-strip-item{flex-basis:132px}
 @media(max-width:600px){.vd-strip-nav{display:none}.vd-overlay .vd-strip-item{flex-basis:118px}}
+
+/* Footer: company details under the brand, policies as their own column (between Hỗ trợ and Liên hệ). */
+.v9-footer-grid{grid-template-columns:1.45fr 1fr 1fr 1fr 1.2fr;gap:clamp(20px,3vw,56px)}
+.v9-footer-company{margin-top:16px;padding-top:12px;border-top:1px solid #ffffff30}
+.v9-footer-grid .v9-footer-company p{font-size:11px;line-height:1.6;margin:0 0 4px;color:#d5e7f3}
+.v9-footer-policies{gap:0}
+.v9-footer-policies .v9-footer-bct{display:inline-flex;margin-top:10px;color:#0b5fa5}
+.v9-footer-policies .v9-footer-bct:hover{color:#0b5fa5;text-decoration:none}
+@media(max-width:1000px){.v9-footer-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.v9-footer-brand{grid-column:1/-1}}

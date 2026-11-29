@@ -59,32 +59,32 @@
 @RenderBody()
 
 <footer class="v9-footer" id="contact"><div class="wrap v9-footer-grid">
-    <div class="v9-footer-brand"><h2>@f["brand"] T.A</h2><p>@f["tagline"]</p><p>@f["slogan"]</p></div>
+    <div class="v9-footer-brand"><h2>@f["brand"] T.A</h2><p>@f["tagline"]</p><p>@f["slogan"]</p>
+        <div class="v9-footer-company">
+            <p><strong>@s["company.name"]</strong> · MST @s["company.taxCode"]</p>
+            @if (!string.IsNullOrWhiteSpace(s["company.registration"])) {<p>@s["company.registration"]</p>}
+            @if (!string.IsNullOrWhiteSpace(s["company.representative"])) {<p>Người đại diện theo pháp luật: @s["company.representative"]</p>}
+            <p>Địa chỉ: @s["office.address"]</p>
+        </div>
+    </div>
     <div><h3>@f["col1Title"]</h3>@foreach (var l in f.List("col1")) {<a href="@SiteContext.Link(l["url"])">› @l["label"]</a>}</div>
     <div><h3>@f["col2Title"]</h3>@foreach (var l in f.List("col2")) {<a href="@SiteContext.Link(l["url"])">› @l["label"]</a>}</div>
+    <nav aria-label="Chính sách" class="v9-footer-policies"><h3>CHÍNH SÁCH</h3>
+        <a href="/chinh-sach-bao-mat">› Chính sách bảo mật thông tin</a>
+        <a href="/chinh-sach-su-dung-du-lieu">› Chính sách sử dụng dữ liệu</a>
+        <a href="/chinh-sach-thanh-toan">› Chính sách thanh toán</a>
+        <a href="/thoa-thuan-su-dung">› Thỏa thuận sử dụng</a>
+        @if (Uri.TryCreate(s["bct.noticeUrl"], UriKind.Absolute, out var bct) && (bct.Scheme == Uri.UriSchemeHttps || bct.Scheme == Uri.UriSchemeHttp))
+        {
+            <a class="v9-footer-bct" href="@bct" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">✔</span><span><b>ĐÃ THÔNG BÁO</b><small>BỘ CÔNG THƯƠNG</small></span></a>
+        }
+    </nav>
     <div><h3>LIÊN HỆ</h3>
         <p>✉ Email: @if (string.IsNullOrWhiteSpace(s["contact.email"])) {<span class="ta-todo">T.A bổ sung email</span>} else {<a href="mailto:@s["contact.email"]">@s["contact.email"]</a>}</p>
         <p>☎ Hotline: @if (s.HotlineHref is null) {<span class="ta-todo">T.A bổ sung hotline</span>} else {<a href="@s.HotlineHref">@s["contact.hotline"]</a>}</p>
         <p>⌖ @s["office.shortAddress"]</p>
         <a class="v9-footer-contact-link" href="/lien-he">Thông tin liên hệ →</a>
     </div>
-</div><div class="wrap v9-footer-legal">
-    <div class="v9-footer-company">
-        <p><strong>@s["company.name"]</strong> · MST @s["company.taxCode"]</p>
-        @if (!string.IsNullOrWhiteSpace(s["company.registration"])) {<p>@s["company.registration"]</p>}
-        @if (!string.IsNullOrWhiteSpace(s["company.representative"])) {<p>Người đại diện theo pháp luật: @s["company.representative"]</p>}
-        <p>Địa chỉ: @s["office.address"]</p>
-    </div>
-    <nav aria-label="Chính sách" class="v9-footer-policies">
-        <a href="/chinh-sach-bao-mat">Chính sách bảo mật thông tin</a>
-        <a href="/chinh-sach-su-dung-du-lieu">Chính sách sử dụng dữ liệu</a>
-        <a href="/chinh-sach-thanh-toan">Chính sách thanh toán</a>
-        <a href="/thoa-thuan-su-dung">Thỏa thuận sử dụng</a>
-    </nav>
-    @if (Uri.TryCreate(s["bct.noticeUrl"], UriKind.Absolute, out var bct) && (bct.Scheme == Uri.UriSchemeHttps || bct.Scheme == Uri.UriSchemeHttp))
-    {
-        <a class="v9-footer-bct" href="@bct" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">✔</span><span><b>ĐÃ THÔNG BÁO</b><small>BỘ CÔNG THƯƠNG</small></span></a>
-    }
 </div><div class="wrap v9-footer-bottom"><span>@f["copyright"].Replace("{year}", DateTime.UtcNow.AddHours(7).Year.ToString()) MST @s["company.taxCode"].</span><a href="#top">Về đầu trang ↑</a></div></footer>
 </body>
 </html>
