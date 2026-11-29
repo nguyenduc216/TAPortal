@@ -410,7 +410,7 @@ public sealed class WebsitePostsController(IWebsiteAdminStore store, IConfigurat
         {
             Title = post.Title, Slug = post.Slug, Summary = post.Summary, BodyHtml = post.BodyHtml, CoverMediaId = post.CoverMediaId, CategoryId = post.CategoryId,
             AuthorName = post.AuthorName, Tags = post.Tags, Publish = post.Status == 1, IsFeatured = post.IsFeatured, SeoTitle = post.SeoTitle,
-            SeoDescription = post.SeoDescription, Stamp = Convert.ToBase64String(post.Stamp),
+            SeoDescription = post.SeoDescription, Stamp = Convert.ToBase64String(post.Stamp), VideoFullscreen = post.VideoFullscreen, VideoSound = post.VideoSound,
             PublishedAtLocal = post.PublishedAt is DateTime p ? WebsiteUi.Local(p) : null
         };
         input.SetSource(post.Source);
@@ -570,7 +570,7 @@ public sealed class WebsitePostsController(IWebsiteAdminStore store, IConfigurat
                 {
                     Title = post.Title, Slug = post.Slug, Summary = post.Summary, BodyHtml = post.BodyHtml, CoverMediaId = post.CoverMediaId, CategoryId = post.CategoryId,
                     AuthorName = post.AuthorName, Tags = post.Tags, Publish = true, IsFeatured = post.IsFeatured, SeoTitle = post.SeoTitle,
-                    SeoDescription = post.SeoDescription, Stamp = Convert.ToBase64String(post.Stamp)
+                    SeoDescription = post.SeoDescription, Stamp = Convert.ToBase64String(post.Stamp), VideoFullscreen = post.VideoFullscreen, VideoSound = post.VideoSound
                 };
                 edit.SetSource(post.Source);
                 if (edit.Normalize().Count > 0) { failed++; continue; }
@@ -626,7 +626,7 @@ public sealed class WebsitePostsController(IWebsiteAdminStore store, IConfigurat
             {
                 Title = post.Title, Slug = post.Slug, Summary = post.Summary, BodyHtml = post.BodyHtml, CoverMediaId = post.CoverMediaId, CategoryId = post.CategoryId,
                 AuthorName = post.AuthorName, Tags = post.Tags, Publish = post.Status == 1, IsFeatured = post.IsFeatured, SeoTitle = post.SeoTitle,
-                SeoDescription = post.SeoDescription, Stamp = Convert.ToBase64String(post.Stamp),
+                SeoDescription = post.SeoDescription, Stamp = Convert.ToBase64String(post.Stamp), VideoFullscreen = post.VideoFullscreen, VideoSound = post.VideoSound,
                 PublishedAtLocal = post.PublishedAt is DateTime p ? WebsiteUi.Local(p) : null
             };
             input.SetSource(post.Source);
@@ -668,7 +668,7 @@ public sealed class WebsitePostsController(IWebsiteAdminStore store, IConfigurat
             {
                 Title = post.Title, Slug = post.Slug, Summary = post.Summary, BodyHtml = post.BodyHtml, CoverMediaId = cover, CategoryId = post.CategoryId,
                 AuthorName = post.AuthorName, Tags = post.Tags, Publish = post.Status == 1, IsFeatured = post.IsFeatured, SeoTitle = post.SeoTitle,
-                SeoDescription = post.SeoDescription, Stamp = Convert.ToBase64String(post.Stamp),
+                SeoDescription = post.SeoDescription, Stamp = Convert.ToBase64String(post.Stamp), VideoFullscreen = post.VideoFullscreen, VideoSound = post.VideoSound,
                 PublishedAtLocal = post.PublishedAt is DateTime p ? WebsiteUi.Local(p) : null
             };
             input.SetSource(post.Source);

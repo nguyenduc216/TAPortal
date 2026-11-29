@@ -261,8 +261,14 @@
   };
   if (body.hasAttribute('data-video-autoplay')) {
     video.autoplay = true;
-    video.muted = false;
-    video.play().catch(() => { video.muted = true; video.play().catch(() => {}); unmuteOnTouch(); });
+    if (body.hasAttribute('data-video-muted')) {
+      // The post asks for no sound on load: muted until the viewer presses Bật tiếng (or the player's own button).
+      video.muted = true;
+      video.play().catch(() => {});
+    } else {
+      video.muted = false;
+      video.play().catch(() => { video.muted = true; video.play().catch(() => {}); unmuteOnTouch(); });
+    }
   }
   if (!body.hasAttribute('data-video-full')) return;
   const home = document.createComment('video');
