@@ -10,6 +10,11 @@ public static class SiteSettingDefs
     [
         new("company.name", "Tên công ty đầy đủ", "Doanh nghiệp", "Công ty TNHH Tư vấn Giải pháp T.A"),
         new("company.taxCode", "Mã số thuế", "Doanh nghiệp", "4202032682"),
+        new("company.registration", "Giấy chứng nhận đăng ký doanh nghiệp (số, ngày cấp, nơi cấp)", "Doanh nghiệp", "",
+            "Hiện ở chân trang (Bộ Công Thương yêu cầu). Vd: Giấy CNĐKDN số 4202032682 do Phòng Đăng ký kinh doanh tỉnh Khánh Hòa cấp lần đầu ngày dd/mm/yyyy. Để trống: không hiện."),
+        new("company.representative", "Người đại diện theo pháp luật", "Doanh nghiệp", "", "Hiện ở chân trang. Để trống: không hiện."),
+        new("bct.noticeUrl", "Link xác nhận đã thông báo Bộ Công Thương", "Doanh nghiệp", "",
+            "Link trang xác nhận trên online.gov.vn sau khi hồ sơ được duyệt. Có link: chân trang hiện dấu 'Đã thông báo Bộ Công Thương'."),
         new("brand.name", "Tên thương hiệu (header)", "Doanh nghiệp", "Tư vấn giải pháp"),
         new("brand.slogan", "Khẩu hiệu (header)", "Doanh nghiệp", "Giải pháp tối ưu - Phát triển bền vững"),
         new("contact.hotline", "Hotline", "Liên hệ", "", "Để trống: website hiện nhãn đỏ 'T.A bổ sung'."),
@@ -21,8 +26,16 @@ public static class SiteSettingDefs
             "Tên địa điểm hoặc tọa độ (vd 12.2088,109.1922). Dùng cho bản đồ và nút chỉ đường."),
         new("social.facebook", "Facebook", "Mạng xã hội", ""),
         new("social.youtube", "YouTube", "Mạng xã hội", ""),
+        new("video.autoplay", "Tự phát video khi mở bài (yes/no)", "Video", "yes",
+            "Áp dụng cho bài trong chuyên mục Video truyền thông. Video phát kèm tiếng; nếu trình duyệt chặn tiếng (người xem chưa chạm trang), video chạy không tiếng và bật tiếng ở lần chạm đầu tiên hoặc nút 'Bật tiếng'."),
+        new("video.fullscreen", "Tự mở video toàn màn hình (yes/no)", "Video", "yes",
+            "Khi mở bài, video phủ kín màn hình (nút Bật tiếng, Toàn màn hình, Đóng). Đóng lại hoặc xem hết thì về bài viết."),
         new("seo.siteName", "Tên website (SEO)", "SEO", "T.A – Tư vấn giải pháp"),
-        new("seo.indexing", "Cho phép Google lập chỉ mục (yes/no)", "SEO", "no", "Đặt 'yes' khi website chính thức chạy.")
+        new("seo.indexing", "Cho phép Google lập chỉ mục (yes/no)", "SEO", "no", "Đặt 'yes' khi website chính thức chạy."),
+        new("seo.googleVerification", "Mã xác minh Google Search Console", "SEO", "",
+            "Search Console → Thêm tài sản → Thẻ HTML: dán phần content=\"...\" (chỉ mã, không dán cả thẻ)."),
+        new("analytics.gaId", "Mã Google Analytics 4 (G-XXXXXXX)", "SEO", "",
+            "Google Analytics → Quản trị → Luồng dữ liệu → Mã đo lường. Để trống thì không gắn Analytics.")
     ];
 
     public static SettingDef? Find(string key) => All.FirstOrDefault(s => s.Key == key);

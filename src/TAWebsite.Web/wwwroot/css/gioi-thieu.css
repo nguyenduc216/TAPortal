@@ -109,3 +109,9 @@ main .last-word h2 .keep-together {
 @media (max-width: 650px) {
   main .last-word h2 .keep-together { white-space: normal; }
 }
+
+/* Grid items shrink to the column; images never wider than their box (stops sideways scrolling on phones). */
+main .story-grid>*,main .intro-grid>*{min-width:0}
+main .story-visual img,main .intro-visual img{max-width:100%}
+/* aspect-ratio + min-height made the box wider than the phone (220px x 1.72 = 378px): the width follows the column instead. */
+main .story-grid .story-visual,main .intro-grid .intro-visual{width:100%;max-width:100%}

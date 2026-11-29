@@ -230,3 +230,78 @@
     }));
   }
 })();
+
+// Video posts (Video truyền thông): settings video.autoplay / video.fullscreen. The video first tries to play with sound; when the
+// browser refuses (no tap on the site yet) it plays muted and the first tap/key anywhere turns the sound on. The Fullscreen API
+// needs a tap, so "full screen" on load is a page overlay; ⛶ asks for real fullscreen. ".vd-strip" = the other videos (slider).
+(() => {
+  document.querySelectorAll('.vd-strip').forEach(strip => {
+    const track = strip.querySelector('.vd-strip-track');
+    strip.querySelectorAll('.vd-strip-nav').forEach(b => b.addEventListener('click', e => {
+      e.stopPropagation();
+      track.scrollBy({ left: Number(b.dataset.dir) * track.clientWidth * 0.8, behavior: 'smooth' });
+    }));
+  });
+  const body = document.querySelector('.ar-body[data-video-autoplay], .ar-body[data-video-full]');
+  const video = body?.querySelector('video');
+  if (!video) return;
+  // Only these events count as a tap for the browser's sound rule (on phones a touch counts when the finger lifts, not on
+  // touchstart/pointerdown). The listener stays until the sound is really on, so a swipe or a refused attempt does not use it up.
+  const events = ['pointerup', 'touchend', 'click', 'keydown'];
+  const unmuteOnTouch = () => {
+    const stop = () => events.forEach(t => removeEventListener(t, on, true));
+    const on = () => {
+      if (!video.muted) { stop(); return; }
+      if (navigator.userActivation && !navigator.userActivation.isActive) return;
+      video.muted = false;
+      video.play().then(() => { if (!video.muted) stop(); })
+        .catch(() => { video.muted = true; video.play().catch(() => {}); });
+    };
+    events.forEach(t => addEventListener(t, on, true));
+  };
+  if (body.hasAttribute('data-video-autoplay')) {
+    video.autoplay = true;
+    video.muted = false;
+    video.play().catch(() => { video.muted = true; video.play().catch(() => {}); unmuteOnTouch(); });
+  }
+  if (!body.hasAttribute('data-video-full')) return;
+  const home = document.createComment('video');
+  video.before(home);
+  const box = document.createElement('div');
+  box.className = 'vd-overlay';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-label', 'Xem video');
+  box.innerHTML = '<div class="vd-overlay-bar"><button type="button" data-vd="sound">🔇 Chạm để bật tiếng</button>' +
+    '<button type="button" data-vd="fs">⛶ Toàn màn hình</button><button type="button" data-vd="close" aria-label="Đóng video">✕ Đóng</button></div>';
+  box.prepend(video);
+  const strip = body.querySelector('.vd-strip');
+  const stripHome = document.createComment('strip');
+  if (strip) { strip.before(stripHome); box.classList.add('has-strip'); box.append(strip); }
+  document.body.append(box);
+  document.documentElement.classList.add('vd-locked');
+  const sound = box.querySelector('[data-vd="sound"]');
+  const syncSound = () => { sound.hidden = !video.muted; };
+  syncSound();
+  video.addEventListener('volumechange', syncSound);
+  sound.addEventListener('click', () => { video.muted = false; video.play().catch(() => {}); });
+  box.querySelector('[data-vd="fs"]').addEventListener('click', () => {
+    video.muted = false;
+    const req = video.requestFullscreen || video.webkitRequestFullscreen || video.webkitEnterFullscreen;
+    if (req) Promise.resolve(req.call(video)).catch(() => {});
+    video.play().catch(() => {});
+  });
+  const close = () => {
+    if (!box.isConnected) return;
+    home.replaceWith(video);
+    if (strip) stripHome.replaceWith(strip);
+    box.remove();
+    document.documentElement.classList.remove('vd-locked');
+    removeEventListener('keydown', onKey);
+  };
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  addEventListener('keydown', onKey);
+  box.querySelector('[data-vd="close"]').addEventListener('click', close);
+  box.addEventListener('click', e => { if (e.target === box) close(); });
+  // With the slider the overlay stays open at the end so the next video can be picked.
+  if (!strip) video.addEventListener('ended', close);
+})();

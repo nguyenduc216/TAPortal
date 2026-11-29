@@ -1,6 +1,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Unicode;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.Extensions.WebEncoders;
 using TAWebsite.Core;
 using TAWebsite.Core.Data;
@@ -11,6 +12,17 @@ builder.Services.AddControllersWithViews();
 // Vietnamese text is written as-is (not as &#x...; entities): smaller pages, readable source.
 builder.Services.Configure<WebEncoderOptions>(o => o.TextEncoderSettings = new TextEncoderSettings(UnicodeRanges.All));
 builder.Services.AddMemoryCache();
+// Brotli/gzip for HTML, CSS, JS, SVG and JSON (3-4x smaller on mobile networks). Antiforgery tokens change on every response,
+// so compressing pages that carry them over HTTPS does not leak them (BREACH).
+builder.Services.AddResponseCompression(o =>
+{
+    o.EnableForHttps = true;
+    o.Providers.Add<BrotliCompressionProvider>();
+    o.Providers.Add<GzipCompressionProvider>();
+    o.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(["image/svg+xml"]);
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
+builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
 builder.Services.AddSingleton<IWebsiteReader, SqlWebsiteReader>();
 builder.Services.AddAntiforgery(o => { o.Cookie.Name = "ta-web-af"; o.HeaderName = "X-CSRF-TOKEN"; });
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
@@ -29,7 +41,25 @@ if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/loi");
     app.UseHsts();
+    // http://tuvangiaiphapta.vn/... -> https:// (301). Local addresses (health checks on the server) stay on http.
+    app.Use((context, next) =>
+    {
+        var host = context.Request.Host.Host;
+        if (context.Request.IsHttps || host is "localhost" or "127.0.0.1" or "::1" || !context.Request.Host.HasValue) return next(context);
+        context.Response.StatusCode = StatusCodes.Status301MovedPermanently;
+        context.Response.Headers.Location = "https://" + host + context.Request.PathBase + context.Request.Path + context.Request.QueryString;
+        return Task.CompletedTask;
+    });
 }
+// HEAD (link checkers, some crawlers) is answered like GET without a body instead of 405.
+app.Use((context, next) =>
+{
+    if (!HttpMethods.IsHead(context.Request.Method)) return next(context);
+    context.Request.Method = HttpMethods.Get;
+    context.Response.Body = Stream.Null;
+    return next(context);
+});
+app.UseResponseCompression();
 app.Use((context, next) =>
 {
     context.Response.OnStarting(() =>
@@ -54,6 +84,7 @@ app.UseStaticFiles(new StaticFileOptions
 app.UseRouting();
 app.MapSiteAssets();
 app.MapGet("/health", () => Results.Text("OK"));
+app.MapGet("/favicon.ico", () => Results.Redirect("/ta-logo.png", permanent: true));
 app.MapControllers();
 
 app.Run();
