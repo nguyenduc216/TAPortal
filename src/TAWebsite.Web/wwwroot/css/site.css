@@ -120,3 +120,23 @@
 .knowledge-title-row p{font-size:13px;color:var(--muted);margin:12px 0 0;max-width:620px}
 .knowledge-more{display:inline-flex;align-items:center;gap:6px;color:var(--green);white-space:nowrap}
 .knowledge-more:hover{color:var(--navy)}
+
+/* Video truyền thông (/video-truyen-thong): video cards with a play button, date, title and short caption. */
+.vd-fanpage{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-weight:800;font-size:14px;color:var(--green)}
+.vd-fanpage:hover{color:var(--navy)}
+.vd-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px}
+.vd-card{display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;color:inherit;text-decoration:none;transition:transform .2s,box-shadow .2s}
+.vd-card:hover{transform:translateY(-3px);box-shadow:0 14px 30px rgba(5,43,80,.12)}
+.vd-thumb{position:relative;aspect-ratio:16/9;background:#0b1f33}
+.vd-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.vd-play{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:rgba(255,255,255,.93);display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.28);transition:transform .2s}
+.vd-play svg{width:24px;height:24px;fill:var(--green);margin-left:3px}
+.vd-card:hover .vd-play{transform:scale(1.08)}
+.vd-body{padding:16px 18px 20px}
+.vd-body time{font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--green)}
+.vd-body h3{font-size:16px;line-height:1.4;margin:6px 0 8px;color:var(--navy)}
+.vd-body p{margin:0;font-size:13px;line-height:1.55;color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+@media(max-width:980px){.vd-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.vd-grid{grid-template-columns:1fr;gap:18px}}
+/* Vertical (9:16) videos in an article keep their shape instead of a full-width black box. */
+.ar-body .ar-video video{width:auto;max-width:100%;margin:0 auto}

@@ -1,0 +1,44 @@
+@model VideosVm
+@{
+    ViewData["Site"] = Model.Site;
+    var r = Model.Result;
+    string PageUrl(int n) => n > 1 ? "/video-truyen-thong?trang=" + n : "/video-truyen-thong";
+    var fanpage = Model.Site.Settings["social.facebook"];
+    if (string.IsNullOrWhiteSpace(fanpage)) fanpage = "https://www.facebook.com/tuvangiaiphapT.A/";
+}
+<main class="dv-main" id="top">
+    <section aria-labelledby="dv-title" class="dv-hero compact"><div class="wrap dv-hero-grid" style="grid-template-columns:1fr"><div>
+        <nav aria-label="Breadcrumb" class="dv-crumb"><a href="/">Trang chủ</a><span aria-hidden="true">›</span><span>Video truyền thông</span></nav>
+        <span class="dv-kicker">MEDIA · T.A</span>
+        <h1 id="dv-title">Video truyền thông</h1>
+        <p class="dv-hero-lead">Video ngắn giải thích chính sách thuế, hóa đơn, kế toán và pháp lý doanh nghiệp, cập nhật từ fanpage T.A – Tư vấn giải pháp.</p>
+        <a class="vd-fanpage" href="@fanpage" rel="noopener" target="_blank">Theo dõi fanpage T.A <span aria-hidden="true">→</span></a>
+    </div></div></section>
+    <section class="dv-section" style="padding-top:40px"><div class="wrap">
+        <div class="nw-grid-head"><h2>Video mới</h2><span>@r.Total video</span></div>
+        @if (r.Items.Count > 0)
+        {
+            <div class="vd-grid">
+                @foreach (var p in r.Items)
+                {
+                    <a class="vd-card" href="@SiteHtml.PostUrl(p)"><div class="vd-thumb"><img alt="" loading="lazy" src="@SiteContext.Img(p.CoverMediaId)" /><span aria-hidden="true" class="vd-play"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"></path></svg></span></div><div class="vd-body"><time>@SiteHtml.Date(p.PublishedAt)</time><h3>@p.Title</h3>@if (p.Summary is not null) {<p>@p.Summary</p>}</div></a>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="nw-empty"><b>Video đang được cập nhật</b><p>Mời anh chị xem các video mới nhất trên fanpage T.A.</p><a class="btn btn-outline" href="@fanpage" rel="noopener" target="_blank">MỞ FANPAGE</a></div>
+        }
+        @if (r.Pages > 1)
+        {
+            <nav aria-label="Phân trang" class="nw-pager">
+                @if (r.Page > 1) {<a href="@PageUrl(r.Page - 1)">← Trước</a>}
+                @for (var n = Math.Max(1, r.Page - 2); n <= Math.Min(r.Pages, r.Page + 2); n++)
+                {
+                    if (n == r.Page) {<span aria-current="page">@n</span>} else {<a href="@PageUrl(n)">@n</a>}
+                }
+                @if (r.Page < r.Pages) {<a href="@PageUrl(r.Page + 1)">Sau →</a>}
+            </nav>
+        }
+    </div></section>
+</main>
