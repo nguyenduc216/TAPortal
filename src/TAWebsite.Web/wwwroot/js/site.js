@@ -230,3 +230,48 @@
     }));
   }
 })();
+
+// Video posts (Video truyền thông): settings video.autoplay / video.fullscreen. Browsers only autoplay muted video and only
+// allow the Fullscreen API after a tap, so "full screen" on load is a page overlay; the ⛶ button asks for real fullscreen.
+(() => {
+  const body = document.querySelector('.ar-body[data-video-autoplay], .ar-body[data-video-full]');
+  const video = body?.querySelector('video');
+  if (!video) return;
+  const auto = body.hasAttribute('data-video-autoplay');
+  if (auto) { video.muted = true; video.autoplay = true; video.play().catch(() => {}); }
+  if (!body.hasAttribute('data-video-full')) return;
+  const home = document.createComment('video');
+  video.before(home);
+  const box = document.createElement('div');
+  box.className = 'vd-overlay';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-label', 'Xem video');
+  box.innerHTML = '<div class="vd-overlay-bar"><button type="button" data-vd="sound">🔊 Bật tiếng</button>' +
+    '<button type="button" data-vd="fs">⛶ Toàn màn hình</button><button type="button" data-vd="close" aria-label="Đóng video">✕ Đóng</button></div>';
+  box.prepend(video);
+  document.body.append(box);
+  document.documentElement.classList.add('vd-locked');
+  const sound = box.querySelector('[data-vd="sound"]');
+  const syncSound = () => { sound.hidden = !video.muted; };
+  syncSound();
+  video.addEventListener('volumechange', syncSound);
+  sound.addEventListener('click', () => { video.muted = false; video.play().catch(() => {}); });
+  box.querySelector('[data-vd="fs"]').addEventListener('click', () => {
+    video.muted = false;
+    const req = video.requestFullscreen || video.webkitRequestFullscreen || video.webkitEnterFullscreen;
+    if (req) Promise.resolve(req.call(video)).catch(() => {});
+    video.play().catch(() => {});
+  });
+  const close = () => {
+    if (!box.isConnected) return;
+    home.replaceWith(video);
+    box.remove();
+    document.documentElement.classList.remove('vd-locked');
+    removeEventListener('keydown', onKey);
+  };
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  addEventListener('keydown', onKey);
+  box.querySelector('[data-vd="close"]').addEventListener('click', close);
+  box.addEventListener('click', e => { if (e.target === box) close(); });
+  video.addEventListener('ended', close);
+})();

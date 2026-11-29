@@ -27,7 +27,7 @@
                 @if (Model.Toc.Count > 0) {<b>MỤC LỤC</b><ol>@foreach (var (id, title) in Model.Toc) {<li><a href="#@id">@title</a></li>}</ol>}
                 <div class="ar-share"><button id="ar-copy" type="button">🔗 Sao chép link</button><button id="ar-print" type="button">🖨 In bài</button></div>
             </nav>
-            <div class="ar-body">
+            <div class="ar-body"@(Model.Post.CategorySlug == PostCategories.Video ? new Microsoft.AspNetCore.Html.HtmlString((Model.Site.Settings["video.autoplay"] == "yes" ? " data-video-autoplay" : "") + (Model.Site.Settings["video.fullscreen"] == "yes" ? " data-video-full" : "")) : null)>
                 @Html.Raw(Model.BodyHtml)
                 @if (src is not null)
                 {
