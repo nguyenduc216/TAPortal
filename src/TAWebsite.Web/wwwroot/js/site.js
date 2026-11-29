@@ -245,9 +245,18 @@
   const body = document.querySelector('.ar-body[data-video-autoplay], .ar-body[data-video-full]');
   const video = body?.querySelector('video');
   if (!video) return;
-  const events = ['pointerdown', 'keydown', 'touchstart'];
+  // Only these events count as a tap for the browser's sound rule (on phones a touch counts when the finger lifts, not on
+  // touchstart/pointerdown). The listener stays until the sound is really on, so a swipe or a refused attempt does not use it up.
+  const events = ['pointerup', 'touchend', 'click', 'keydown'];
   const unmuteOnTouch = () => {
-    const on = () => { events.forEach(t => removeEventListener(t, on, true)); video.muted = false; video.play().catch(() => {}); };
+    const stop = () => events.forEach(t => removeEventListener(t, on, true));
+    const on = () => {
+      if (!video.muted) { stop(); return; }
+      if (navigator.userActivation && !navigator.userActivation.isActive) return;
+      video.muted = false;
+      video.play().then(() => { if (!video.muted) stop(); })
+        .catch(() => { video.muted = true; video.play().catch(() => {}); });
+    };
     events.forEach(t => addEventListener(t, on, true));
   };
   if (body.hasAttribute('data-video-autoplay')) {
@@ -262,7 +271,7 @@
   box.className = 'vd-overlay';
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-label', 'Xem video');
-  box.innerHTML = '<div class="vd-overlay-bar"><button type="button" data-vd="sound">🔊 Bật tiếng</button>' +
+  box.innerHTML = '<div class="vd-overlay-bar"><button type="button" data-vd="sound">🔇 Chạm để bật tiếng</button>' +
     '<button type="button" data-vd="fs">⛶ Toàn màn hình</button><button type="button" data-vd="close" aria-label="Đóng video">✕ Đóng</button></div>';
   box.prepend(video);
   const strip = body.querySelector('.vd-strip');
