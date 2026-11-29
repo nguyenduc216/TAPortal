@@ -316,7 +316,8 @@
 // black, so the player keeps showing the final scene instead of a black box. Frames are read from a small canvas
 // (same-origin /media videos); a video that cannot be read is left as it is.
 (() => {
-  document.querySelectorAll('.ar-body video').forEach(video => {
+  // .vd-overlay: the full-screen overlay has already moved the video out of the article.
+  document.querySelectorAll('.ar-body video, .vd-overlay video').forEach(video => {
     video.addEventListener('ended', async () => {
       const end = video.duration;
       if (!Number.isFinite(end) || end < 1) return;
