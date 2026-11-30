@@ -81,4 +81,4 @@ public sealed class SignupVm
 }
 
 /// <summary>After a sign-up: where the login details went and whether the email could be sent.</summary>
-public sealed record SignupDoneVm(string Email, string Name, bool EmailSent);
+public sealed record SignupDoneVm(string Email, string Name, bool EmailSent, bool ZaloSent = false);

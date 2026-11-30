@@ -22,6 +22,10 @@
             {
                 <div class="cp-alert" role="alert">Tài khoản <strong>@Model.Name</strong> đã được tạo nhưng hệ thống chưa gửi được email đến <strong>@Model.Email</strong>. Hãy dùng "Quên mật khẩu" để nhận liên kết đặt mật khẩu, hoặc liên hệ bộ phận hỗ trợ Hóa đơn tự động.</div>
             }
+            @if (Model.ZaloSent)
+            {
+                <div class="cp-note" role="status" data-cp-signup-zalo style="margin-top:12px">@UiIcon.Render("device-mobile")<div>Mật khẩu tạm cũng đã được gửi qua Zalo đến số điện thoại bạn đăng ký.</div></div>
+            }
             <a class="cp-btn cp-btn--primary cp-btn--block" asp-action="Login" style="margin-top:16px">@UiIcon.Render("login-2")<span>Đến trang đăng nhập</span></a>
             @if (!Model.EmailSent) {<p class="cp-auth__foot"><a asp-action="ForgotPassword">Quên mật khẩu</a></p>}
         </div>

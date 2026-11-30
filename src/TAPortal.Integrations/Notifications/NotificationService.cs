@@ -138,6 +138,43 @@ public sealed class NotificationSettings(INotificationStore store, ISecretProtec
         return text;
     }
 
+    /// <summary>The temporary-password template set on T.A's SYSTEM Zalo OA channel in Admin (operator 2026-11-30); null when the channel is off or has none.</summary>
+    public async Task<string?> SystemPasswordTemplateIdAsync(CancellationToken ct = default) =>
+        (await store.ChannelsAsync(NotificationScope.System, null, ct)).FirstOrDefault(x => x.Channel == NotificationChannelKind.ZaloOa && x.IsEnabled) is { } c
+        && c.Settings.TryGetValue("passwordTemplateId", out var id) && !string.IsNullOrWhiteSpace(id) ? id.Trim() : null;
+
+    /// <summary>
+    /// Sends a temporary password by ZNS (template "Thông tin đăng nhập tài khoản": customer_name, password, issued_time) through
+    /// T.A's SYSTEM Zalo OA channel. Null when sent; otherwise the reason (no template, no valid phone, Zalo error). Never throws
+    /// for a store or network failure: the account change it follows has already been made.
+    /// </summary>
+    public async Task<string?> SendTemporaryPasswordAsync(string? phone, string? name, string password, CancellationToken ct = default)
+    {
+        try
+        {
+            if (NotificationCatalog.ZaloPhone(phone) is not string to) return "Không có số điện thoại di động hợp lệ.";
+            if (await SystemPasswordTemplateIdAsync(ct) is not string templateId) return "Chưa cấu hình mẫu ZNS mật khẩu tạm.";
+            return await SendSystemZnsAsync(to, templateId, TemporaryPasswordZns.Data(name, password, clock.GetUtcNow().UtcDateTime), ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return "Gửi Zalo thất bại: " + ex.GetType().Name;
+        }
+    }
+
+    /// <summary>Admin "Gửi thử mật khẩu": the temporary-password template with a sample (unusable) password, same limit as the other tests.</summary>
+    public async Task<string> TestPasswordAsync(string? recipient, CancellationToken ct = default)
+    {
+        if (await SystemPasswordTemplateIdAsync(ct) is not string templateId) return "Chưa có mã mẫu ZNS mật khẩu tạm (hoặc kênh Zalo OA hệ thống đang tắt).";
+        if (NotificationCatalog.ZaloPhone(recipient) is not string phone) return "Vui lòng nhập số điện thoại di động nhận thử (ví dụ 0912345678).";
+        if (!TryTest(NotificationScope.System, null)) return "Bạn đã gửi thử quá nhiều lần, vui lòng thử lại sau một phút.";
+        var sample = "Thu" + System.Security.Cryptography.RandomNumberGenerator.GetInt32(0, 100_000).ToString("D5") + "@";
+        var error = await SendSystemZnsAsync(phone, templateId, TemporaryPasswordZns.Data("Khách hàng thử", sample, clock.GetUtcNow().UtcDateTime), ct);
+        var text = error is null ? $"Gửi thử mật khẩu tạm thành công tới {recipient!.Trim()} (mật khẩu mẫu {sample}, không dùng được)." : $"Gửi thử mật khẩu tạm thất bại: {error}";
+        await store.RecordTestAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, text, ct);
+        return text;
+    }
+
     private bool TryTest(string scope, Guid? customerId)
     {
         var now = clock.GetUtcNow().UtcDateTime;
@@ -285,5 +322,24 @@ public static class NotificationServiceCollectionExtensions
             services.AddHostedService<NotificationWorker>();
         }
         return services;
+    }
+}
+
+/// <summary>
+/// Parameters of T.A's approved ZNS template "Thông tin đăng nhập tài khoản" (operator 2026-11-30): customer_name (max 30),
+/// password (max 30), issued_time ("HH:mm:ss dd/MM/yyyy", Vietnam time).
+/// </summary>
+public static class TemporaryPasswordZns
+{
+    public static Dictionary<string, string> Data(string? name, string password, DateTime nowUtc)
+    {
+        var who = string.IsNullOrWhiteSpace(name) ? "Quý khách" : name.Trim();
+        if (who.Length > 30) who = who[..30].TrimEnd();
+        return new()
+        {
+            ["customer_name"] = who,
+            ["password"] = password,
+            ["issued_time"] = nowUtc.AddHours(7).ToString("HH:mm:ss dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)
+        };
     }
 }

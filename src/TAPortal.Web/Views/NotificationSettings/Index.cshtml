@@ -86,6 +86,7 @@
                 @if (c.Channel == NotificationChannelKind.ZaloOa && sc.Scope == NotificationScope.System)
                 {
                     <button class="btn btn-sm" type="submit" name="kind" value="otp" data-ns-test-otp>@UiIcon.Render("key")<span>Gửi thử OTP</span></button>
+                    <button class="btn btn-sm" type="submit" name="kind" value="password" data-ns-test-password>@UiIcon.Render("lock")<span>Gửi thử mật khẩu tạm</span></button>
                 }
                 @if (c.LastTestResult is string t) {<span class="text-secondary small">@Local(c.LastTestAtUtc): @t</span>}
             </form>

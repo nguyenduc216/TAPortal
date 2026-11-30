@@ -20,6 +20,7 @@
         <div class="d-flex align-items-center gap-2 my-2"><code class="fs-3 px-2 py-1" id="tempPassword" style="user-select:all">@temporary</code>
             <button type="button" class="btn btn-sm" onclick="navigator.clipboard.writeText(document.getElementById('tempPassword').textContent).then(()=>{this.lastElementChild.textContent='Đã chép'})">@UiIcon.Render("checks")<span>Chép</span></button></div>
         Khách hàng đăng nhập Customer Portal bằng mật khẩu này và phải đổi mật khẩu mới ngay lần đăng nhập đầu. Các phiên đăng nhập cũ của tài khoản đã kết thúc.
+        @if (TempData["TempPasswordZalo"] is string zaloNote) {<div class="mt-1" data-ta-temp-password-zalo>@zaloNote</div>}
     </div></div>
 }
 <section class="card ta-table-card" aria-label="Tài khoản Customer Portal của @c.Code">
