@@ -170,6 +170,7 @@ else if (!Model.ServiceReady) { <aside class="cp-note" style="margin-bottom:14px
                 <div class="cp-card__foot">
                     @if (p.HasTemplates) {<button class="cp-btn cp-btn--ghost" type="submit" formaction="@Url.Action("Templates")" formnovalidate>@UiIcon.Render("refresh")<span>Lấy mẫu hóa đơn từ @p.Short</span></button>}
                     @if (s.IsReady && p.ViaPartner) {<button class="cp-btn cp-btn--ghost" type="submit" formaction="@Url.Action("Preview")" formtarget="_blank" formnovalidate>@UiIcon.Render("eye")<span>Xem thử hóa đơn nháp</span></button>}
+                    @if (s.IsReady && !p.ViaPartner) {<button class="cp-btn cp-btn--ghost" type="submit" formaction="@Url.Action("CheckTemplate")" formnovalidate title="Chỉ tra cứu: không tạo, không ký, không gửi hóa đơn" data-cp-check-template>@UiIcon.Render("shield-check")<span>Kiểm tra mẫu @(s.InvoicePattern)@(s.InvoiceSeries) trên @p.Short</span></button>}
                     <button class="cp-btn cp-btn--primary" type="submit" style="margin-left:auto">@UiIcon.Render("device-floppy")<span>Lưu cài đặt</span></button>
                 </div>
             }
