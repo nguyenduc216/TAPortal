@@ -38,7 +38,8 @@ public sealed class PayController(IOrderPageStore pages, ILogoStore logos, IPaym
     public async Task<IActionResult> QrPng(string token)
     {
         if (await Find(token) is not { } page || await store.OrderAsync(page.CustomerId, page.OrderId) is not { } order) return NotFound();
-        order = await payments.EnsureLiveQrAsync(page.CustomerId, order, QrLiveness.SystemActor);
+        // Every opening checks the QR at the bank (no 5-minute pause): a picture is a snapshot, so it must carry a live code.
+        order = await payments.EnsureLiveQrAsync(page.CustomerId, order, QrLiveness.SystemActor, always: true);
         var status = OrderMath.EffectiveStatus(order, clock.GetUtcNow().UtcDateTime);
         if (status is not (OrderStatus.Awaiting or OrderStatus.Partial) || order.QrPayload is null) return NotFound();
         // The full picture (seller, "Kính gửi", amount, transfer details), as the payment page's "Tải ảnh mã QR"; inline.

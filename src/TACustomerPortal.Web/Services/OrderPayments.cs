@@ -165,14 +165,16 @@ public sealed class OrderPayments(IPaymentStore store, ITingeeApi tingee, TimePr
     /// Operator 2026-11-13: before a dynamic QR is shown (payment page, order details), checks at most every
     /// <see cref="QrLiveness.CheckInterval"/> that it still exists at the bank; a QR that is gone is replaced by a new one for
     /// the amount still due, keeping the order's expiry, so a payer never scans a dead code. Failures keep the current QR.
+    /// <paramref name="always"/> (operator 2026-11-30, the QR picture link): check on every call. MB removed dynamic QRs about
+    /// an hour after creation (1076), so a picture link opened within the interval could still show a code already gone.
     /// </summary>
-    public async Task<Order> EnsureLiveQrAsync(Guid customerId, Order order, Guid actor)
+    public async Task<Order> EnsureLiveQrAsync(Guid customerId, Order order, Guid actor, bool always = false)
     {
         var now = clock.GetUtcNow().UtcDateTime;
         if (order.QrType != TingeeQrTypes.Recurring || order.QrAccount is null || order.BillId is null || order.Remaining <= 0
             || order.ExpiresAt is not DateTime expires || OrderMath.EffectiveStatus(order, now) is not (OrderStatus.Awaiting or OrderStatus.Partial))
             return order;
-        if (LastLiveCheck.TryGetValue(order.Id, out var last) && now - last < QrLiveness.CheckInterval) return order;
+        if (!always && LastLiveCheck.TryGetValue(order.Id, out var last) && now - last < QrLiveness.CheckInterval) return order;
         LastLiveCheck[order.Id] = now;
         if (await store.MerchantIdAsync(customerId) is not long merchantId) return order;
         string? code = null, billStatus = null;
