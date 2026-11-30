@@ -74,9 +74,10 @@ public sealed class SafeCustomerPayPageTests
         // Operator 2026-11-17: the name on its own line, then "qty unit × unit price" and the amount (nowrap, for billions).
         Assert.Contains("<span class=\"cp-pay__line-name\">Set tiệc</span><span class=\"cp-pay__line-row\"><small class=\"cp-muted\">1 suất × 150.000 ₫</small><strong>150.000 ₫</strong>", System.Net.WebUtility.HtmlDecode(page));
         Assert.Contains("DH2611060001", page);                               // transfer content
-        // Link previews: T.A image and "Thanh toán <title>".
+        // Link previews (operator 2026-11-30): seller first in the title, then the transfer content and the customer.
         Assert.Contains("<meta property=\"og:image\" content=\"https://localhost/images/og-share.png\"", page);
-        Assert.Contains("<meta property=\"og:description\" content=\"Thanh toán Tiệc cuối năm\"", page);
+        Assert.Contains("<meta property=\"og:title\" content=\"Công ty A · Tiệc cuối năm\"", page);
+        Assert.Contains("<meta property=\"og:description\" content=\"Nội dung chuyển khoản: DH2611060001 · Khách hàng: Nhà hàng Sen\"", page);
         // "Chuyển khoản" (twice) opens a banking app with the QR's own transfer, like tapping a QR in Zalo.
         Assert.Equal(2, Regex.Matches(page, "data-cp-open-dialog=\"bankApps\"").Count);
         Assert.Contains("href=\"https://dl.vietqr.io/pay?app=mb&amp;ba=", await c.GetStringAsync(link));

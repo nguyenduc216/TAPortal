@@ -12,7 +12,10 @@
     var paid = Model.Status == PaymentCollectionStatus.Paid || (PaymentCollectionStatus.IsOpen(c.Status) && c.Due <= 0);
     var downloadIcon = new Microsoft.AspNetCore.Html.HtmlString("<svg class=\"ta-icon\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" focusable=\"false\" aria-hidden=\"true\"><path d=\"M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2\"/><path d=\"M7 11l5 5l5 -5\"/><path d=\"M12 4l0 12\"/></svg>");
     var origin = $"{Context.Request.Scheme}://{Context.Request.Host}";
-    var shareText = "Thanh toán " + Model.Title;
+    // Operator 2026-11-30: Zalo shows the title in two lines, so the seller comes first; the description carries the
+    // transfer content (and the customer), the things the payer checks.
+    var shareTitle = Model.SellerName + " · " + Model.Title;
+    var shareText = "Nội dung chuyển khoản: " + transfer + (Model.BuyerName is string shareBuyer ? " · Khách hàng: " + shareBuyer : "");
     var message = paid ? "Công nợ đã được thanh toán đủ."
         : Model.Status switch
         {
@@ -31,11 +34,11 @@
     <link rel="icon" type="image/png" href="~/images/favicon-32x32.png" />
     <link rel="apple-touch-icon" href="~/images/apple-touch-icon.png" />
     <meta name="theme-color" content="#A16207" />
-    <title>@Model.Title · @Model.SellerName</title>
+    <title>@shareTitle</title>
     <meta name="description" content="@shareText" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Hóa đơn tự động" />
-    <meta property="og:title" content="@Model.Title · @Model.SellerName" />
+    <meta property="og:title" content="@shareTitle" />
     <meta property="og:description" content="@shareText" />
     <meta property="og:url" content="@(origin + pay)" />
     <meta property="og:image" content="@(origin + "/images/og-share.png")" />
