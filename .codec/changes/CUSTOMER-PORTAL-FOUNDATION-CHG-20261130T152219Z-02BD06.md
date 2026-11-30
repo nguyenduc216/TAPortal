@@ -4,7 +4,7 @@
 - Change ID: `CUSTOMER-PORTAL-FOUNDATION-CHG-20261130T152219Z-02BD06`
 - Created UTC: 2026-11-30T15:22:19.816757+00:00
 - Tiêu đề: In standee QR tĩnh cho từng tài khoản nhận tiền (migration 077)
-- Trạng thái: IMPLEMENTED
+- Trạng thái: DEPLOYED
 
 ## Yêu cầu và phạm vi
 Operator (2026-11-30): QR theo đơn là QR động (MB xóa sau ~1 giờ) nên không in đặt quầy được; mỗi tài khoản nhận tiền cần trang "In standee": ảnh bìa (header, có gợi ý kích thước), không có ảnh thì hiện tên doanh nghiệp; logo tròn đè lên ảnh bìa như Facebook; tên, địa chỉ, hotline; chọn màu chủ đạo / màu nền; QR, ngân hàng, số tài khoản, tên người nhận; dòng nhỏ cuối "Thiết kế bởi hệ thống hoadontudong.vn".
@@ -31,15 +31,15 @@ Operator (2026-11-30): QR theo đơn là QR động (MB xóa sau ~1 giờ) nên 
 ## Publish
 - Project: TACustomerPortal.Web
 - Destination (chỉ từ config): invoice (TA.Invoice)
-- Trạng thái: NOT_PUBLISHED
-- Artifact SHA256:
-- Smoke test:
+- Trạng thái: DEPLOYED 2026-11-30, source commit 6b57aea (gồm merge origin/main 2b7e31c đang chạy trên server), `Deploy-TARemote.ps1 -Target invoice -MigrationsApplied`
+- Artifact SHA256: fa0c69f90a9e45507d7d35dffc6b306c544b470f19859dad27ad745d6dc0589c; package DBE2EC3BC86BFA377D51737F78256A75CDDD89F7A33F8F229E0276F472D6FB5F
+- Smoke test: health HTTP 200.
 
 ## Git
 - Branch: feature/bank-standee (cắt từ origin/main 9d32087)
-- Commit SHA:
+- Commit SHA: 2f2568a (code), 0eeef28 (constraint names), 6b57aea (merge)
 - PR:
-- Merge: PENDING_APPROVAL
+- Merge: fast-forward vào main
 - Merge SHA:
 
 ## Rủi ro, quyết định và việc còn lại
