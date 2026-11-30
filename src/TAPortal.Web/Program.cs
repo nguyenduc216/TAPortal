@@ -65,6 +65,11 @@ builder.Services.AddSingleton<WebsiteAiUsageLog>();
 builder.Services.AddSingleton<WebsiteAiJobs>();
 builder.Services.AddSingleton<WebsiteAiWriter>();
 builder.Services.AddHostedService<WebsiteAiWorker>();
+// "Bài soạn sẵn → Soạn thêm bài từ tin tức": AI articles join the library as JSON files in App_Data (kept by the deploy).
+PostLibrary.UseGeneratedFolder(builder.Configuration["WebsiteAi:LibraryFolder"] is { Length: > 0 } libraryFolder
+    ? libraryFolder : Path.Combine(builder.Environment.ContentRootPath, "App_Data", "post-library"));
+builder.Services.AddSingleton<PostLibraryAiJobs>();
+builder.Services.AddHostedService<PostLibraryAiWorker>();
 builder.Services.AddHttpClient(nameof(GommoWebsiteAiProvider), c => c.Timeout = TimeSpan.FromMinutes(12));
 builder.Services.AddHttpClient(nameof(WebsiteAiWriter), c => { c.Timeout = TimeSpan.FromSeconds(30); c.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible; TAPortal/1.0)"); })
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { MaxAutomaticRedirections = 3 });

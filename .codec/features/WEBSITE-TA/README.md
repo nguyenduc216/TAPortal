@@ -64,3 +64,4 @@ Quyền mới (module `WEBSITE`): `WEBSITE.VIEW`, `WEBSITE.CONTENT.EDIT`, `WEBSI
 | `WEBSITE-TA-CHG-20261129T063517Z-E4072D` | 2026-11-29 | Trang chính sách cho thông báo website với Bộ Công Thương | 973079d | NOT_APPLICABLE | DEPLOYED website 973079d | MERGED |
 | `WEBSITE-TA-CHG-20261130T055247Z-9BCA25` | 2026-11-30 | Video TVC phu kin man hinh, nut bat tieng noi tren video | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `WEBSITE-TA-CHG-20261130T061601Z-110963` | 2026-11-30 | Video ket thuc hien anh bia hoac logo thay man hinh den | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `WEBSITE-TA-CHG-20261130T093159Z-5C14BF` | 2026-11-30 | Bai soan san: soan them bai tu tin tuc bang AI | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |

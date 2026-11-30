@@ -664,7 +664,8 @@ public sealed class SafeWebsiteTests
         public int Calls;
         public string Name => name;
         public bool IsConfigured => true;
-        public Task<(string Json, S.WebsiteAiUsage Usage)> WriteAsync(string system, string user, CancellationToken ct)
+        public bool CanBrowse => name == "claude";
+        public Task<(string Json, S.WebsiteAiUsage Usage)> WriteAsync(S.WebsiteAiCall call, CancellationToken ct)
         {
             Calls++;
             var usage = new S.WebsiteAiUsage(name, name + "-model", true, 1000, 500, 0, 2, 1, 0.02m, false, 10, null);

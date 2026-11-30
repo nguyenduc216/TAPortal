@@ -491,16 +491,62 @@ public sealed class WebsitePostsController(IWebsiteAdminStore store, IConfigurat
     // "Bài soạn sẵn": articles shipped with the Portal; staff add them as drafts, review, then publish.
     [HttpGet]
     [Authorize(Policy = AdminPermissions.Policy.WebsitePostsEdit)]
-    public async Task<IActionResult> Library()
+    public async Task<IActionResult> Library([FromServices] WebsiteAiOptions ai, [FromServices] PostLibraryAiJobs aiJobs)
     {
         try
         {
             var posts = await store.PostsAsync(null, null, null);
             var existing = posts.ToDictionary(p => p.Slug, p => p.Id, StringComparer.Ordinal);
             var drafts = posts.Where(p => p.Status == 0).Select(p => p.Slug).ToHashSet(StringComparer.Ordinal);
-            return View(new WebsitePostLibraryVm(PostLibrary.All, existing, null, drafts));
+            return View(new WebsitePostLibraryVm(PostLibrary.All, existing, null, drafts, ai.HasAnthropic, aiJobs.Running));
         }
-        catch (SqlException ex) { logger.LogError(ex, "WEBSITE_ADMIN_UNAVAILABLE"); return View(new WebsitePostLibraryVm(PostLibrary.All, new Dictionary<string, Guid>(), WebsiteController.StoreUnavailable)); }
+        catch (SqlException ex)
+        {
+            logger.LogError(ex, "WEBSITE_ADMIN_UNAVAILABLE");
+            return View(new WebsitePostLibraryVm(PostLibrary.All, new Dictionary<string, Guid>(), WebsiteController.StoreUnavailable, null, ai.HasAnthropic, aiJobs.Running));
+        }
+    }
+
+    // "Soạn thêm bài từ tin tức": the AI (Claude API with web search; 79AI cannot search) finds recent accounting/tax news, picks
+    // topics the library and the website do not cover, writes 3/5/10 articles and adds them to this library. They reach the
+    // website only when staff add them as drafts and publish, like the shipped ones. One batch at a time.
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Policy = AdminPermissions.Policy.WebsitePostsEdit)]
+    public IActionResult GenerateLibrary([FromServices] WebsiteAiOptions ai, [FromServices] PostLibraryAiJobs aiJobs, int count = 5)
+    {
+        if (UsersController.ActorId(User) is not Guid actor) return Forbid();
+        if (!ai.HasAnthropic) { TempData["Error"] = "Cần khóa Claude API trên máy chủ để tìm tin tức. Liên hệ quản trị hệ thống."; return RedirectToAction(nameof(Library)); }
+        var job = aiJobs.Enqueue(actor, count);
+        if (job.Actor != actor) { TempData["Error"] = "Đang có một lượt soạn bài khác chạy, chờ xong rồi thử lại."; return RedirectToAction(nameof(Library)); }
+        return RedirectToAction(nameof(LibraryAiStatus), new { id = job.Id });
+    }
+
+    [HttpGet]
+    [Authorize(Policy = AdminPermissions.Policy.WebsitePostsEdit)]
+    public IActionResult LibraryAiStatus([FromServices] PostLibraryAiJobs aiJobs, Guid id)
+    {
+        if (aiJobs.Find(id) is not { } job) return NotFound();
+        Response.Headers.CacheControl = "no-store";
+        return View(job);
+    }
+
+    // Removes an AI-written library article that was not added to the website (staff judged it not worth publishing).
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Policy = AdminPermissions.Policy.WebsitePostsEdit)]
+    public async Task<IActionResult> DiscardLibraryPost(string? discard)
+    {
+        if (UsersController.ActorId(User) is null) return Forbid();
+        if (PostLibrary.Find(discard) is not { IsGenerated: true } post) { TempData["Error"] = "Chỉ bỏ được bài AI soạn thêm."; return RedirectToAction(nameof(Library)); }
+        if ((await store.PostsAsync(null, null, null)).Any(p => p.Slug == post.Slug))
+        {
+            TempData["Error"] = "Bài này đã thêm vào danh sách bài viết; hãy xóa ở đó nếu không dùng.";
+            return RedirectToAction(nameof(Library));
+        }
+        if (PostLibrary.DeleteGenerated(post.Slug)) { logger.LogInformation("POST_LIBRARY_DISCARDED {Slug}", post.Slug); TempData["Success"] = "Đã bỏ bài khỏi danh sách bài soạn sẵn."; }
+        else TempData["Error"] = "Không bỏ được bài, thử lại sau.";
+        return RedirectToAction(nameof(Library));
     }
 
     // "Soạn bài bằng AI": staff give a topic or the link of an article to summarise; WebsiteAiWorker writes it in the background
