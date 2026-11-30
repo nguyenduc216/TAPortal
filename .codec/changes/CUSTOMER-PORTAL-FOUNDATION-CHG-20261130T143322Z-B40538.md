@@ -13,7 +13,8 @@ Operator 2026-11-30: thêm "Tải ứng dụng" ở app.hoadontudong.vn bên ngo
 - AppController: PushKey, Subscribe, Unsubscribe, TestPush (mọi thành viên, theo doanh nghiệp đang đăng nhập, có antiforgery).
 - TAPortal.Integrations/Notifications/CustomerPush.cs: mã hóa RFC 8291 + VAPID RFC 8292 tự viết bằng .NET, chỉ gọi máy chủ đẩy của trình duyệt (danh sách giống T.A Portal), dùng chung cặp khóa VAPID dbo.WebPushKeys (059).
 - NotificationDispatcher (site webhook) gửi push khi lập kế hoạch giao dịch (cùng sự kiện PAYMENT/ATTENTION), lỗi push không chặn outbox.
-- Migration 076: bảng dbo.CustomerPushSubscriptions (verify 139, rollback 140).
+- Operator bổ sung: dải gợi ý "Bật thông báo khi có tiền về?" trên Chrome khi đã đăng nhập (không cần cài app; "Để sau" ẩn 7 ngày); công tắc theo tài khoản "Nhận thông báo đẩy cho tài khoản này" (tắt = không gửi tới mọi thiết bị của tài khoản), AppController.AccountPush.
+- Migration 076: bảng dbo.CustomerPushSubscriptions và dbo.CustomerPushPreferences (verify 139, rollback 140).
 
 ## File thay đổi (relative path, thao tác ADD/MODIFY/DELETE)
 - ADD database/migrations/076-web-push.sql
@@ -42,7 +43,7 @@ Operator 2026-11-30: thêm "Tải ứng dụng" ở app.hoadontudong.vn bên ngo
 - Execution: NOT_EXECUTED
 
 ## Test và kết quả
-- TACustomerPortal.Tests 919 pass; SafeCustomerPushTests: giải mã lại payload theo RFC 8291, kiểm chữ ký VAPID, từ chối endpoint lạ, site phục vụ manifest/sw.js/icon và khung Tải ứng dụng sau form đăng nhập.
+- TACustomerPortal.Tests 921 pass; SafeCustomerPushTests: giải mã lại payload theo RFC 8291, kiểm chữ ký VAPID, từ chối endpoint lạ, site phục vụ manifest/sw.js/icon và khung Tải ứng dụng sau form đăng nhập.
 
 ## Publish
 - Project:

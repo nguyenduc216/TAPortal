@@ -113,7 +113,17 @@ public sealed class SafeCustomerPushTests
         var partial = Read("Views", "Shared", "_AppInstall.cshtml");
         foreach (var hook in new[] { "data-cp-app-install", "data-cp-app-ios", "data-cp-push-on", "data-cp-push-off", "data-cp-push-test", "Html.AntiForgeryToken()" })
             Assert.Contains(hook, partial);
+        // Operator 2026-11-30: a banner offers push on Chrome once signed in; the account switch turns push off everywhere.
+        var layout = Read("Views", "Shared", "_Layout.cshtml");
+        Assert.Contains("data-cp-push-banner hidden", layout);
+        Assert.Contains("data-cp-push-later", layout);
+        Assert.Contains("data-cp-push-account", partial);
+        Assert.Contains("Url.Action(\"AccountPush\", \"App\")", partial);
+        var store = File.ReadAllText(Path.Combine(RepoRoot(), "src", "TAPortal.Integrations", "Notifications", "CustomerPush.cs"));
+        Assert.Contains("NOT EXISTS (SELECT 1 FROM dbo.CustomerPushPreferences p WHERE p.UserId=s.UserId AND p.PushEnabled=0)", store);
+        Assert.Contains("CREATE TABLE dbo.CustomerPushPreferences", File.ReadAllText(Path.Combine(RepoRoot(), "database", "migrations", "076-web-push.sql")));
         var js = Read("wwwroot", "js", "customer.js");
+        Assert.Contains("Notification.permission !== \"default\" || later()", js);
         Assert.Contains("navigator.serviceWorker.register(\"/sw.js\")", js);
         Assert.Contains("beforeinstallprompt", js);
         Assert.Contains("pushManager.subscribe({ userVisibleOnly: true", js);

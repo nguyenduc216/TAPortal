@@ -21,12 +21,13 @@
         <p class="cp-hint cp-app__guide" data-cp-app-manual hidden>Trình duyệt này chưa hỗ trợ nút cài: dùng Chrome hoặc Edge, mở menu trình duyệt và chọn <strong>Cài đặt ứng dụng</strong> / <strong>Thêm vào màn hình chính</strong>.</p>
         @if (settings)
         {
-            <div class="cp-app__push" data-cp-push data-key-url="@Url.Action("PushKey", "App")" data-subscribe-url="@Url.Action("Subscribe", "App")" data-unsubscribe-url="@Url.Action("Unsubscribe", "App")" data-test-url="@Url.Action("TestPush", "App")">
+            <div class="cp-app__push" data-cp-push data-key-url="@Url.Action("PushKey", "App")" data-subscribe-url="@Url.Action("Subscribe", "App")" data-unsubscribe-url="@Url.Action("Unsubscribe", "App")" data-test-url="@Url.Action("TestPush", "App")" data-account-url="@Url.Action("AccountPush", "App")">
                 @Html.AntiForgeryToken()
                 <div class="cp-app__row">
                     <span class="cp-blob">@UiIcon.Render("bell")</span>
                     <div class="cp-app__text"><strong>Thông báo đẩy</strong><span class="cp-muted">Hiện thông báo của hệ thống trên thiết bị này khi đơn hàng nhận tiền hoặc có giao dịch cần xử lý.</span></div>
                 </div>
+                <label class="cp-check cp-app__account"><input type="checkbox" data-cp-push-account checked /><span>Nhận thông báo đẩy cho tài khoản này <span class="cp-muted">(mọi thiết bị, mọi doanh nghiệp; bỏ chọn để tắt hết)</span></span></label>
                 <div class="cp-app__actions">
                     <button type="button" class="cp-btn cp-btn--primary cp-btn--sm" data-cp-push-on hidden>@UiIcon.Render("bell")<span>Bật thông báo</span></button>
                     <button type="button" class="cp-btn cp-btn--ghost cp-btn--sm" data-cp-push-test hidden>@UiIcon.Render("send")<span>Gửi thử</span></button>

@@ -120,6 +120,9 @@ public interface ICustomerPushStore
     Task<IReadOnlyList<CustomerPushTarget>> TargetsAsync(Guid customerId, Guid? userId = null, CancellationToken ct = default);
     /// <summary>Records a send: gone (404/410) removes the subscription.</summary>
     Task ResultAsync(long id, bool ok, bool gone, CancellationToken ct = default);
+    /// <summary>The account's push switch (operator 2026-11-30): off = no push on any of the user's devices. On by default.</summary>
+    Task<bool> AccountEnabledAsync(Guid userId, CancellationToken ct = default);
+    Task SetAccountEnabledAsync(Guid userId, bool enabled, CancellationToken ct = default);
 }
 
 public sealed class SqlCustomerPushStore(IConfiguration configuration, ISecretProtector protector) : ICustomerPushStore
@@ -188,11 +191,29 @@ SELECT s.Id,s.Endpoint,s.P256dh,s.Auth FROM dbo.CustomerPushSubscriptions s
 JOIN dbo.CustomerPortalMemberships m ON m.CustomerId=s.CustomerId AND m.UserId=s.UserId AND m.IsActive=1
 JOIN dbo.Users u ON u.Id=s.UserId AND u.IsActive=1 AND u.IsDeleted=0 AND u.Status='ACTIVE'
 WHERE s.CustomerId=@c AND (@u IS NULL OR s.UserId=@u)
+AND NOT EXISTS (SELECT 1 FROM dbo.CustomerPushPreferences p WHERE p.UserId=s.UserId AND p.PushEnabled=0)
 """, ("@c", customerId), ("@u", userId));
         var list = new List<CustomerPushTarget>();
         await using var r = await cmd.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct)) list.Add(new(r.GetInt64(0), new(r.GetString(1), r.GetString(2), r.GetString(3))));
         return list;
+    }
+
+    public async Task<bool> AccountEnabledAsync(Guid userId, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, "SELECT PushEnabled FROM dbo.CustomerPushPreferences WHERE UserId=@u", ("@u", userId));
+        return await cmd.ExecuteScalarAsync(ct) is not bool enabled || enabled;
+    }
+
+    public async Task SetAccountEnabledAsync(Guid userId, bool enabled, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, """
+UPDATE dbo.CustomerPushPreferences SET PushEnabled=@e,UpdatedAt=SYSUTCDATETIME() WHERE UserId=@u;
+IF @@ROWCOUNT=0 INSERT dbo.CustomerPushPreferences(UserId,PushEnabled) VALUES(@u,@e);
+""", ("@u", userId), ("@e", enabled));
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 
     public async Task ResultAsync(long id, bool ok, bool gone, CancellationToken ct = default)

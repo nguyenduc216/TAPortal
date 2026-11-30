@@ -11,12 +11,22 @@ namespace TACustomerPortal.Web.Controllers;
 /// </summary>
 public sealed class AppController(ICurrentCustomerContext customer, ICustomerPushStore pushes, CustomerPushSender sender) : CustomerAreaController(customer)
 {
-    /// <summary>The VAPID public key the browser subscribes with.</summary>
+    /// <summary>The VAPID public key the browser subscribes with, and whether the account allows push at all.</summary>
     [HttpGet]
     public async Task<IActionResult> PushKey()
     {
         if (await Current() is null) return Unauthorized();
-        return Json(new { key = (await pushes.KeysAsync(HttpContext.RequestAborted)).PublicKey });
+        var ct = HttpContext.RequestAborted;
+        return Json(new { key = (await pushes.KeysAsync(ct)).PublicKey, enabled = await pushes.AccountEnabledAsync(Actor, ct) });
+    }
+
+    /// <summary>"Nhận thông báo đẩy" for the signed-in account (every device, every company).</summary>
+    [HttpPost]
+    public async Task<IActionResult> AccountPush(bool enabled)
+    {
+        if (await Current() is null) return Unauthorized();
+        await pushes.SetAccountEnabledAsync(Actor, enabled, HttpContext.RequestAborted);
+        return NoContent();
     }
 
     [HttpPost]

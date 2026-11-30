@@ -893,7 +893,31 @@ window.cpQrCanvas = async (info, source) => {
     const send = (box, sub) => { const j = sub.toJSON(); return post(box, box.dataset.subscribeUrl, { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }); };
     const all = "[data-cp-push-on], [data-cp-push-off], [data-cp-push-test]";
 
+    // The account switch ("Nhận thông báo đẩy cho tài khoản này") and the key, read once per page.
+    let account = null;
+    const accountState = url => account ??= fetch(url, { credentials: "same-origin" }).then(r => r.ok ? r.json() : { enabled: true }).catch(() => ({ enabled: true }));
+    const laterKey = "cp-push-later";
+    const later = () => { try { return Number(localStorage.getItem(laterKey) || 0) > Date.now(); } catch { return false; } };
+
+    // The Chrome banner (operator 2026-11-30): only when push works here, nothing decided yet, no subscription, the account
+    // allows push and "Để sau" was not chosen this week.
+    const renderBanner = async box => {
+        box.hidden = true;
+        if (!pushable() || Notification.permission !== "default" || later()) return;
+        if (await subscription().catch(() => null)) return;
+        if (!(await accountState(box.dataset.keyUrl)).enabled) return;
+        box.hidden = false;
+    };
+
     const renderPush = async box => {
+        if (box.matches("[data-cp-push-banner]")) return renderBanner(box);
+        const switchBox = box.querySelector("[data-cp-push-account]");
+        if (switchBox) { const state = await accountState(box.dataset.keyUrl); switchBox.checked = state.enabled !== false; }
+        if (switchBox && !switchBox.checked) {
+            show(box, all, false);
+            say(box, "Thông báo đẩy đang tắt cho tài khoản này.");
+            return;
+        }
         if (!pushable()) {
             show(box, all, false);
             say(box, ios() && !standalone() ? "Trên iPhone / iPad: cài ứng dụng vào màn hình chính, mở ứng dụng rồi bật thông báo tại đây." : "Trình duyệt này không hỗ trợ thông báo đẩy.");
@@ -917,7 +941,29 @@ window.cpQrCanvas = async (info, source) => {
     document.addEventListener("ta:load", init);
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 
+    document.addEventListener("change", async event => {
+        const toggle = event.target.closest?.("[data-cp-push-account]");
+        const box = toggle?.closest("[data-cp-push]");
+        if (!box) return;
+        toggle.disabled = true;
+        try {
+            const r = await post(box, box.dataset.accountUrl, { enabled: toggle.checked ? "true" : "false" });
+            if (!r.ok) throw new Error("account");
+            account = Promise.resolve({ ...(await accountState(box.dataset.keyUrl)), enabled: toggle.checked });
+            await renderPush(box);
+            if (toggle.checked) say(box, "Đã bật thông báo đẩy cho tài khoản. Bật trên từng thiết bị bằng nút bên dưới.");
+            document.querySelectorAll("[data-cp-push-banner]").forEach(b => { b.hidden = true; });
+        } catch { toggle.checked = !toggle.checked; say(box, "Không lưu được, vui lòng thử lại."); }
+        finally { toggle.disabled = false; }
+    });
+
     document.addEventListener("click", async event => {
+        const laterButton = event.target.closest("[data-cp-push-later]");
+        if (laterButton) {
+            try { localStorage.setItem(laterKey, String(Date.now() + 7 * 24 * 3600 * 1000)); } catch { /* the banner just hides */ }
+            laterButton.closest("[data-cp-push-banner]").hidden = true;
+            return;
+        }
         if (event.target.closest("[data-cp-app-install]") && prompt) {
             const p = prompt; prompt = null;
             await p.prompt();
@@ -936,6 +982,13 @@ window.cpQrCanvas = async (info, source) => {
                 const reg = await navigator.serviceWorker.ready;
                 const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key(publicKey) });
                 if (!(await send(box, sub)).ok) throw new Error("subscribe");
+                if (box.matches("[data-cp-push-banner]")) {
+                    say(box, "Đã bật thông báo trên trình duyệt này.");
+                    show(box, "[data-cp-push-on], [data-cp-push-later]", false);
+                    setTimeout(() => { box.hidden = true; }, 4000);
+                    document.querySelectorAll("[data-cp-push]:not([data-cp-push-banner])").forEach(renderPush);
+                    return;
+                }
                 await renderPush(box);
                 say(box, "Đã bật thông báo. Bấm Gửi thử để kiểm tra.");
             } else if (button.matches("[data-cp-push-off]")) {

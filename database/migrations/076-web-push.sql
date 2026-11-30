@@ -2,8 +2,9 @@
 -- thông báo mới"). The e-invoice portal installed as an app shows a system notification on each signed-in device that turned it on.
 --   The VAPID key pair is T.A Portal's (dbo.WebPushKeys, migration 059): one key pair for both sites.
 --   dbo.CustomerPushSubscriptions: one row per (company, user, browser push endpoint). Endpoint is unique per device.
+--   dbo.CustomerPushPreferences: the account's switch ("cài đặt theo tài khoản để tắt thông báo đẩy"); no row = on.
 -- Run under AGENTS.md "## AGENT MIGRATION EXECUTION" on WIN-HSHL54Q184K\MSSQLSERVER2014 / TAPortalSys, after 075 (and 059).
--- New table only; no existing row is changed. Idempotent.
+-- New tables only; no existing row is changed. Idempotent.
 -- Verify: database/scripts/139-verify-web-push.sql. Rollback: database/scripts/140-rollback-web-push.sql.
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -36,5 +37,15 @@ BEGIN
     CREATE UNIQUE INDEX UX_CPS_Push_Device ON dbo.CustomerPushSubscriptions(CustomerId, UserId, EndpointHash);
     PRINT N'dbo.CustomerPushSubscriptions created';
 END ELSE PRINT N'dbo.CustomerPushSubscriptions exists';
+IF OBJECT_ID(N'dbo.CustomerPushPreferences', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.CustomerPushPreferences
+    (
+        UserId uniqueidentifier NOT NULL CONSTRAINT PK_CustomerPushPreferences PRIMARY KEY CONSTRAINT FK_CPP_User REFERENCES dbo.Users(Id),
+        PushEnabled bit NOT NULL CONSTRAINT DF_CPP_PushEnabled DEFAULT 1,
+        UpdatedAt datetime2(3) NOT NULL CONSTRAINT DF_CPP_UpdatedAt DEFAULT SYSUTCDATETIME()
+    );
+    PRINT N'dbo.CustomerPushPreferences created';
+END ELSE PRINT N'dbo.CustomerPushPreferences exists';
 COMMIT;
 PRINT N'076-web-push.sql: OK';

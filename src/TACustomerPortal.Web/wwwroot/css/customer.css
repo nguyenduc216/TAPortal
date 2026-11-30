@@ -1063,3 +1063,8 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-app__push { display: grid; gap: 10px; padding-top: 12px; border-top: 1px dashed var(--cp-line); }
 .cp-app--login { width: min(100%, 440px); margin: 16px auto 0; padding: 14px 16px; border: 1px solid var(--cp-line); border-radius: var(--cp-radius-sm); background: var(--cp-surface); position: relative; z-index: 1; }
 .cp-app--login:not(.is-ready) { display: none; }
+.cp-app__account { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
+.cp-push-banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 12px clamp(12px, 3vw, 28px) 0; padding: 12px 14px; border: 1px solid var(--cp-line); border-radius: var(--cp-radius-sm); background: var(--cp-surface); box-shadow: var(--cp-shadow-sm, none); }
+.cp-push-banner[hidden] { display: none; }
+.cp-push-banner__text { display: grid; gap: 2px; flex: 1 1 260px; min-width: 0; }
+.cp-push-banner__text .cp-muted { font-size: 13px; }
