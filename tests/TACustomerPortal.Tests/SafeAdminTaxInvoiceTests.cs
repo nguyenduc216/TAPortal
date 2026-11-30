@@ -107,7 +107,7 @@ public sealed class SafeAdminTaxInvoiceTests
     public async Task ClientListsWithTheDateSearchCursorAndBearerToken()
     {
         var handler = new FakeHandler(_ => Json("""{"datas":[{"nbmst":"1"}],"total":7,"state":"abc=="}"""));
-        var page = await Client(handler).ListAsync("tok-1", Tax.GdtInvoiceDirection.Purchase, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31), "prev+state");
+        var page = await Client(handler).ListAsync("tok-1", Tax.GdtInvoiceSource.Query, Tax.GdtInvoiceDirection.Purchase, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31), "prev+state");
         Assert.Equal((1, 7, "abc=="), (page.Items.Count, page.Total, page.State));
         var sent = handler.Requests.Single();
         Assert.StartsWith("https://gdt.test/api/query/invoices/purchase?", sent.Uri);
@@ -118,7 +118,81 @@ public sealed class SafeAdminTaxInvoiceTests
 
         var expired = Client(new FakeHandler(_ => Json("{}", HttpStatusCode.Unauthorized)));
         Assert.Equal(Tax.GdtFailure.SessionExpired, (await Assert.ThrowsAsync<Tax.GdtPortalException>(() =>
-            expired.ListAsync("t", Tax.GdtInvoiceDirection.Sold, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 2), null))).Kind);
+            expired.ListAsync("t", Tax.GdtInvoiceSource.Query, Tax.GdtInvoiceDirection.Sold, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 2), null))).Kind);
+    }
+
+    [Fact]
+    public async Task CashRegisterListSendsThePageCaptchaAndReadsTheDayLimit()
+    {
+        var handler = new FakeHandler(_ => Json("""{"datas":[],"total":0}"""));
+        await Client(handler).ListAsync("tok-1", Tax.GdtInvoiceSource.Sco, Tax.GdtInvoiceDirection.Sold, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 10), null, "k-9", " xy7 ");
+        var uri = handler.Requests.Single().Uri;
+        Assert.StartsWith("https://gdt.test/api/sco-query/invoices/sold?", uri);
+        Assert.EndsWith("&ckey=k-9&cvalue=xy7", uri);
+        await Assert.ThrowsAsync<Tax.GdtPortalException>(() => Client(handler).ListAsync("t", Tax.GdtInvoiceSource.Sco, Tax.GdtInvoiceDirection.Sold, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 2), null));
+
+        var limited = Client(new FakeHandler(_ => Json("""{"message":"Khoảng thời gian tìm kiếm không được lớn hơn 5 ngày."}""", HttpStatusCode.BadRequest)));
+        var ex = await Assert.ThrowsAsync<Tax.GdtPortalException>(() => limited.ListAsync("t", Tax.GdtInvoiceSource.Sco, Tax.GdtInvoiceDirection.Sold, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 10), null, "k", "v"));
+        Assert.Equal((Tax.GdtFailure.DateRange, (int?)5), (ex.Kind, ex.MaxDays));
+        var wrong = Client(new FakeHandler(_ => Json("""{"message":"Sai captcha"}""", HttpStatusCode.BadRequest)));
+        Assert.Equal(Tax.GdtFailure.Captcha, (await Assert.ThrowsAsync<Tax.GdtPortalException>(() =>
+            wrong.ListAsync("t", Tax.GdtInvoiceSource.Sco, Tax.GdtInvoiceDirection.Sold, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 2), null, "k", "v"))).Kind);
+
+        var xml = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Encoding.UTF8.GetBytes("<HDon/>")) });
+        await Client(xml).ExportXmlAsync("t", Tax.GdtInvoiceSource.Sco, new("0101234567", "1", "C26MAA", "5"));
+        Assert.StartsWith("https://gdt.test/api/sco-query/invoices/export-xml?nbmst=0101234567&khhdon=C26MAA&shdon=5&khmshdon=1", xml.Requests.Single().Uri);
+    }
+
+    [Fact]
+    public void CashRegisterPeriodsStayWithinTenDaysAndOneMonth()
+    {
+        Assert.Equal([(new DateOnly(2026, 10, 25), new DateOnly(2026, 10, 31)), (new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 10)), (new DateOnly(2026, 11, 11), new DateOnly(2026, 11, 12))],
+            Tax.TaxInvoicePeriods.Chunks(new DateOnly(2026, 10, 25), new DateOnly(2026, 11, 12), 10));
+        Assert.Equal(3, Tax.TaxInvoicePeriods.Chunks(new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 9), 3).Count);
+    }
+
+    // ---- Excel and XML ------------------------------------------------------------------------------------
+    private const string SampleXml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <HDon><DLHDon><NDHDon><DSHHDVu>
+          <HHDVu><STT>1</STT><THHDVu>Giấy A4 &amp; bút</THHDVu><DVTinh>Ram</DVTinh><SLuong>2</SLuong><DGia>50000</DGia><ThTien>100000</ThTien><TSuat>8%</TSuat></HHDVu>
+          <HHDVu><STT>2</STT><THHDVu>=SUM(A1)</THHDVu><SLuong>1.5</SLuong><ThTien>3000</ThTien></HHDVu>
+        </DSHHDVu></NDHDon></DLHDon></HDon>
+        """;
+
+    [Fact]
+    public void XmlLinesAreReadAndDtdsRefused()
+    {
+        var lines = Tax.TaxInvoiceXml.Lines(Encoding.UTF8.GetBytes(SampleXml.Trim()));
+        Assert.Equal(2, lines.Count);
+        Assert.Equal(("Giấy A4 & bút", "Ram", 2m, 50000m, 100000m, "8%"), (lines[0].Name, lines[0].Unit, lines[0].Quantity!.Value, lines[0].UnitPrice!.Value, lines[0].Amount!.Value, lines[0].VatRate));
+        Assert.Equal(1.5m, lines[1].Quantity);
+        var evil = """<?xml version="1.0"?><!DOCTYPE x [<!ENTITY e SYSTEM "file:///c:/windows/win.ini">]><HDon><HHDVu><THHDVu>&e;</THHDVu></HHDVu></HDon>""";
+        Assert.Empty(Tax.TaxInvoiceXml.Lines(Encoding.UTF8.GetBytes(evil)));
+    }
+
+    [Fact]
+    public void ExcelHasSummarySheetsWithNumbersAndGoodsLines()
+    {
+        var purchase = new Tax.TaxInvoiceRow(Guid.NewGuid(), "PURCHASE", "0101234567", "Nhà cung cấp", "0309999999", "Công ty Thuế", "1", "C26MAA", "12", new DateOnly(2026, 10, 3),
+            100000, 8000, 108000, "VND", 6, 5, true, null, DateTime.UtcNow, "SCO");
+        var sold = purchase with { Id = Guid.NewGuid(), Direction = "SOLD", SellerTaxCode = "0309999999", BuyerTaxCode = "0300000002", BuyerName = "Khách lẻ", Status = 1, Source = "QUERY" };
+        var bytes = Tax.TaxInvoiceExcel.Build([purchase, sold], [(purchase, Encoding.UTF8.GetBytes(SampleXml.Trim()))], "0309999999");
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        string Part(string name) { using var r = new StreamReader(zip.GetEntry(name)!.Open()); return r.ReadToEnd(); }
+        var workbook = Part("xl/workbook.xml");
+        Assert.Contains("name=\"Mua vào\"", workbook);
+        Assert.Contains("name=\"Bán ra\"", workbook);
+        Assert.Contains("name=\"Chi tiết hàng hóa\"", workbook);
+        var buys = Part("xl/worksheets/sheet1.xml");
+        Assert.Contains("<v>100000</v>", buys);                          // amount written as a number
+        Assert.Contains("Máy tính tiền", buys);
+        Assert.Contains("Đã bị hủy", buys);
+        Assert.Contains("Khách lẻ", Part("xl/worksheets/sheet2.xml"));
+        var details = Part("xl/worksheets/sheet3.xml");
+        Assert.Contains("Giấy A4 &amp; bút", details);
+        Assert.Contains("=SUM(A1)", details);
+        Assert.DoesNotContain("<f>", details);                            // text stays text, never a formula
     }
 
     // ---- Migration and permissions ------------------------------------------------------------------------
@@ -145,6 +219,16 @@ public sealed class SafeAdminTaxInvoiceTests
         Assert.Contains("VERIFY_STATUS=NOT_APPLIED", verify);
         Assert.DoesNotMatch(@"(?im)^\s*(UPDATE|DELETE)\b", migration);
         Assert.All(Regex.Matches(rollback, @"(?im)^DELETE [^\r\n]+").Select(m => m.Value), d => Assert.Contains("CreatedBy = @Marker", d));
+
+        // 079: the Source column (QUERY / SCO) for cash-register invoices.
+        var m079 = File.ReadAllText(Path.Combine(root, "database", "migrations", "079-tax-invoice-source.sql"));
+        var v145 = File.ReadAllText(Path.Combine(root, "database", "scripts", "145-verify-tax-invoice-source.sql"));
+        var r146 = File.ReadAllText(Path.Combine(root, "database", "scripts", "146-rollback-tax-invoice-source.sql"));
+        Assert.All(new[] { m079, v145, r146 }, sql => Assert.Contains("IF DB_NAME() <> N'TAPortalSys'", sql));
+        Assert.Contains("VERIFY_STATUS=NOT_APPLIED", v145);
+        Assert.Contains("CHECK (Source IN (''QUERY'', ''SCO''))", m079);
+        Assert.DoesNotMatch(@"(?im)^\s*(UPDATE|DELETE)\b", m079 + r146);
+        Assert.DoesNotContain("STRING_AGG", m079 + v145 + r146);
     }
 
     // ---- Customer workspace ---------------------------------------------------------------------------------
@@ -213,6 +297,63 @@ public sealed class SafeAdminTaxInvoiceTests
         Assert.Empty(portal.Logins);
         Assert.Empty(store.SecretReads);
         Assert.Empty(store.Syncs);
+    }
+
+    [Fact]
+    public async Task CashRegisterInvoicesAreDownloadedOnePagePerTypedCaptcha()
+    {
+        using var f = Factory(out var store, out var portal);
+        var client = Client(f);
+        var path = $"/customers/taxinvoices/{A}";
+        var token = WebUtility.HtmlDecode(Regex.Match(await client.GetStringAsync(path), "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value);
+        Task<HttpResponseMessage> Post(string url, Dictionary<string, string> data, bool json = false)
+        {
+            data["__RequestVerificationToken"] = token;
+            var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new FormUrlEncodedContent(data) };
+            if (json) request.Headers.Accept.ParseAdd("application/json");
+            return client.SendAsync(request);
+        }
+
+        // Log in and start: purchase only, 5 days = one period.
+        var start = await Post($"/customers/synctaxinvoices/{A}", new() { ["from"] = "2026-10-01", ["to"] = "2026-10-05", ["direction"] = "PURCHASE", ["mode"] = "sco", ["captchaKey"] = "key-1", ["captchaValue"] = "LOGIN" });
+        Assert.Equal(HttpStatusCode.Redirect, start.StatusCode);
+        Assert.Single(portal.Logins);
+        Assert.Empty(portal.ScoPages);                                   // nothing fetched before a page CAPTCHA is typed
+        var page = WebUtility.HtmlDecode(await client.GetStringAsync(path + "?from=2026-10-01&to=2026-10-05"));
+        Assert.Contains("data-ta-sco-form", page);
+        Assert.Contains("01/10–05/10/2026", page);
+
+        async Task<JsonElement> Step(string value)
+        {
+            var r = await Post($"/customers/taxinvoicescostep/{A}", new() { ["captchaKey"] = "key-1", ["captchaValue"] = value }, json: true);
+            Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+            return JsonDocument.Parse(await r.Content.ReadAsStringAsync()).RootElement.Clone();
+        }
+        var bad = await Step("bad");
+        Assert.True(bad.GetProperty("active").GetBoolean());
+        Assert.Contains("captcha", bad.GetProperty("message").GetString(), StringComparison.OrdinalIgnoreCase);
+        var first = await Step("P1");
+        Assert.True(first.GetProperty("active").GetBoolean());
+        Assert.False(first.GetProperty("done").GetBoolean());
+        var second = await Step("P2");
+        Assert.True(second.GetProperty("done").GetBoolean());
+        Assert.Equal(2, second.GetProperty("received").GetInt32());
+        Assert.Equal([(null, "key-1", "P1"), ("s1", "key-1", "P2")], portal.ScoPages);
+        Assert.All(store.Invoices, i => Assert.Equal("SCO", i.Record.Source));
+        Assert.Equal("SUCCEEDED", store.Syncs.Single().Status);
+        Assert.DoesNotContain("data-ta-sco-form", WebUtility.HtmlDecode(await client.GetStringAsync(path)));
+
+        // Their XML comes from the cash-register family; the ZIP keeps them apart and Excel lists them.
+        var xml = await Post($"/customers/taxinvoicemissingxml/{A}", new() { ["from"] = "2026-10-01", ["to"] = "2026-10-05" });
+        Assert.Equal(HttpStatusCode.Redirect, xml.StatusCode);
+        Assert.Equal([Tax.GdtInvoiceSource.Sco, Tax.GdtInvoiceSource.Sco], portal.XmlSources);
+        using (var zip = new ZipArchive(await client.GetStreamAsync($"/customers/taxinvoicexmlzip/{A}?from=2026-10-01&to=2026-10-05")))
+            Assert.All(zip.Entries, e => Assert.StartsWith("MuaVao/MayTinhTien/MUAVAO_0101234567_1C26MAA_", e.FullName));
+        var excel = await client.GetAsync($"/customers/taxinvoiceexcel/{A}?from=2026-10-01&to=2026-10-05");
+        Assert.Equal(Tax.TaxInvoiceExcel.ContentType, excel.Content.Headers.ContentType!.MediaType);
+        using (var book = new ZipArchive(await excel.Content.ReadAsStreamAsync()))
+        using (var reader = new StreamReader(book.GetEntry("xl/worksheets/sheet3.xml")!.Open()))
+            Assert.Contains("Giấy A4", await reader.ReadToEndAsync());
     }
 
     // ---- helpers ---------------------------------------------------------------------------------------------
@@ -313,7 +454,7 @@ public sealed class SafeAdminTaxInvoiceTests
         {
             var r = s.Record;
             return new(s.Id, r.Direction, r.SellerTaxCode, r.SellerName, r.BuyerTaxCode, r.BuyerName, r.TemplateCode, r.Series, r.Number, r.InvoiceDate,
-                r.AmountBeforeTax, r.TaxAmount, r.TotalAmount, r.Currency, r.Status, r.ProcessStatus, s.Xml is not null, null, DateTime.UtcNow);
+                r.AmountBeforeTax, r.TaxAmount, r.TotalAmount, r.Currency, r.Status, r.ProcessStatus, s.Xml is not null, null, DateTime.UtcNow, r.Source);
         }
 
         public Task<IReadOnlyList<Tax.TaxInvoiceRow>> ListAsync(Guid customerId, Tax.TaxInvoiceFilter filter, int max) =>
@@ -353,17 +494,37 @@ public sealed class SafeAdminTaxInvoiceTests
             return Task.FromResult("tok-1");
         }
 
-        public Task<Tax.GdtInvoicePage> ListAsync(string token, Tax.GdtInvoiceDirection direction, DateOnly from, DateOnly to, string? state, CancellationToken ct = default)
+        public List<(string? State, string? Key, string? Value)> ScoPages { get; } = [];
+        public List<Tax.GdtInvoiceSource> XmlSources { get; } = [];
+
+        // Ordinary invoices: one per direction. Cash-register invoices: two pages (number 1, then 2) per period;
+        // a CAPTCHA typed as "bad" is refused like GDT does.
+        public Task<Tax.GdtInvoicePage> ListAsync(string token, Tax.GdtInvoiceSource source, Tax.GdtInvoiceDirection direction, DateOnly from, DateOnly to, string? state,
+            string? captchaKey = null, string? captchaValue = null, CancellationToken ct = default)
         {
             Assert.Equal("tok-1", token);
             var buyer = direction == Tax.GdtInvoiceDirection.Purchase ? "0309999999" : "0300000002";
             var seller = direction == Tax.GdtInvoiceDirection.Purchase ? "0101234567" : "0309999999";
-            using var json = JsonDocument.Parse($$"""{"nbmst":"{{seller}}","nbten":"Bán","nmmst":"{{buyer}}","nmten":"Mua","khmshdon":1,"khhdon":"C26TAA","shdon":7,"tdlap":"2026-10-14T17:00:00.000+0000","tgtcthue":100,"tgtthue":8,"tgtttbso":108,"tthai":1,"ttxly":5}""");
-            return Task.FromResult(new Tax.GdtInvoicePage([json.RootElement.Clone()], 1, null));
+            var series = "C26TAA";
+            var number = "7";
+            string? next = null;
+            if (source == Tax.GdtInvoiceSource.Sco)
+            {
+                if (captchaValue == "bad") throw new Tax.GdtPortalException(Tax.GdtFailure.Captcha, "Mã captcha không đúng hoặc đã hết hạn. Nhập mã mới.");
+                ScoPages.Add((state, captchaKey, captchaValue));
+                series = "C26MAA";
+                number = state is null ? "1" : "2";
+                next = state is null ? "s1" : null;
+            }
+            using var json = JsonDocument.Parse($$"""{"nbmst":"{{seller}}","nbten":"Bán","nmmst":"{{buyer}}","nmten":"Mua","khmshdon":1,"khhdon":"{{series}}","shdon":{{number}},"tdlap":"2026-10-02T17:00:00.000+0000","tgtcthue":100,"tgtthue":8,"tgtttbso":108,"tthai":1,"ttxly":5}""");
+            return Task.FromResult(new Tax.GdtInvoicePage([json.RootElement.Clone()], 1, next));
         }
 
-        public Task<Tax.GdtXmlFile> ExportXmlAsync(string token, Tax.GdtInvoiceKey key, CancellationToken ct = default) =>
-            Task.FromResult(new Tax.GdtXmlFile("x.xml", Encoding.UTF8.GetBytes("<HDon/>")));
+        public Task<Tax.GdtXmlFile> ExportXmlAsync(string token, Tax.GdtInvoiceSource source, Tax.GdtInvoiceKey key, CancellationToken ct = default)
+        {
+            XmlSources.Add(source);
+            return Task.FromResult(new Tax.GdtXmlFile("x.xml", Encoding.UTF8.GetBytes(SampleXml)));
+        }
     }
 
     public sealed record SentRequest(string Uri, string? Body, string? Authorization);

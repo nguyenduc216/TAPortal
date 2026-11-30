@@ -1,5 +1,8 @@
-// Hóa đơn cổng thuế (customer workspace): loads the tax portal CAPTCHA image for the staff member to read and type
-// ("Đổi mã" fetches another), and shows a busy label on the submit button while a download runs (it can take minutes).
+// Hóa đơn cổng thuế (customer workspace):
+// - loads the tax portal CAPTCHA image for the staff member to read and type ("Đổi mã" fetches another);
+// - shows a busy label on the clicked submit button while a download runs (it can take minutes);
+// - cash-register invoices: each page needs its own CAPTCHA, so the step form posts by fetch, shows the progress and
+//   loads the next CAPTCHA at once; when the download ends the tab reloads with the result.
 (function () {
     'use strict';
 
@@ -12,7 +15,7 @@
         key.value = '';
         status.hidden = false;
         status.textContent = 'Đang lấy mã captcha…';
-        fetch(box.getAttribute('data-url'), { headers: { 'Accept': 'application/json' }, credentials: 'same-origin', cache: 'no-store' })
+        return fetch(box.getAttribute('data-url'), { headers: { 'Accept': 'application/json' }, credentials: 'same-origin', cache: 'no-store' })
             .then(function (r) { return r.json().then(function (body) { return { ok: r.ok, body: body }; }); })
             .then(function (res) {
                 if (!res.ok || !res.body.key || !res.body.image || res.body.image.indexOf('data:image/svg+xml;base64,') !== 0) {
@@ -34,23 +37,61 @@
         if (refresh) { refresh.addEventListener('click', function () { loadCaptcha(box); }); }
     });
 
+    function busy(button) {
+        if (!button || !button.hasAttribute('data-ta-busy')) return;
+        var label = button.querySelector('span');
+        if (label) { label.textContent = button.getAttribute('data-ta-busy'); }
+        button.classList.add('disabled');
+        button.setAttribute('aria-disabled', 'true');
+    }
+
+    function missingCaptcha(form) {
+        var key = form.querySelector('[data-ta-captcha-key]');
+        if (key && !key.value) {
+            window.alert('Chưa có mã captcha. Bấm "Đổi mã" để lấy mã rồi nhập lại.');
+            return true;
+        }
+        return false;
+    }
+
     document.querySelectorAll('[data-ta-taxinvoice-sync] form').forEach(function (form) {
         form.addEventListener('submit', function (event) {
             if (form.dataset.taSubmitted === '1') { event.preventDefault(); return; }
-            var key = form.querySelector('[data-ta-captcha-key]');
-            if (key && !key.value) {
-                event.preventDefault();
-                window.alert('Chưa có mã captcha. Bấm "Đổi mã" để lấy mã rồi nhập lại.');
-                return;
-            }
+            if (missingCaptcha(form)) { event.preventDefault(); return; }
             form.dataset.taSubmitted = '1';
-            var button = form.querySelector('button[type="submit"][data-ta-busy]');
-            if (button) {
-                var label = button.querySelector('span');
-                if (label) { label.textContent = button.getAttribute('data-ta-busy'); }
-                button.classList.add('disabled');
-                button.setAttribute('aria-disabled', 'true');
-            }
+            busy(event.submitter || form.querySelector('button[type="submit"][data-ta-busy]'));
         });
     });
+
+    var scoForm = document.querySelector('[data-ta-sco-form]');
+    if (scoForm) {
+        var box = scoForm.querySelector('[data-ta-captcha]');
+        var progress = scoForm.querySelector('[data-ta-sco-progress]');
+        var current = scoForm.querySelector('[data-ta-sco-current]');
+        var submit = scoForm.querySelector('[data-ta-sco-submit]');
+        var input = scoForm.querySelector('input[name="captchaValue"]');
+        var running = false;
+        scoForm.addEventListener('submit', function (event) {
+            event.preventDefault();
+            if (running || missingCaptcha(scoForm)) return;
+            running = true;
+            submit.classList.add('disabled');
+            progress.textContent = 'Đang tải lượt này từ cổng thuế…';
+            fetch(scoForm.action, { method: 'POST', body: new FormData(scoForm), headers: { 'Accept': 'application/json' }, credentials: 'same-origin', cache: 'no-store' })
+                .then(function (r) { return r.json(); })
+                .then(function (p) {
+                    progress.textContent = 'Đã nhận ' + p.received + ' hóa đơn (' + p.inserted + ' mới) qua ' + p.pages + ' lượt. ' + p.message;
+                    if (!p.active || p.done) {
+                        if (current) { current.textContent = p.done ? 'Đã tải xong.' : 'Đã dừng.'; }
+                        window.setTimeout(function () { window.location.href = scoForm.getAttribute('data-reload'); }, 1500);
+                        return;
+                    }
+                    if (current && p.current) { current.textContent = 'Đang tải: ' + p.current; }
+                    return loadCaptcha(box).then(function () { if (input) { input.focus(); } });
+                })
+                .catch(function () { progress.textContent = 'Không gửi được yêu cầu. Kiểm tra kết nối rồi bấm "Tải lượt này" lại.'; })
+                .then(function () { running = false; submit.classList.remove('disabled'); });
+        });
+        if (input) { input.focus(); }
+    }
 })();

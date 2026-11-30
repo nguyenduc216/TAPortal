@@ -13,3 +13,4 @@
 | Change ID | Ngày UTC | Nội dung | Commit SHA | Migration | Publish | Merge |
 |---|---|---|---|---|---|---|
 | `TAX-INVOICE-DOWNLOAD-CHG-20261130T165538Z-BB4857` | 2026-11-30 | Tab + menu Hóa đơn cổng thuế, migration 078 | 1d2eab6 | EXECUTED (078) | DEPLOYED portal | MERGED (fast-forward) |
+| `TAX-INVOICE-DOWNLOAD-CHG-20261130T175127Z-384DDC` | 2026-11-30 | Cash-register (SCO) invoices with per-page CAPTCHA, Excel and XML export | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
