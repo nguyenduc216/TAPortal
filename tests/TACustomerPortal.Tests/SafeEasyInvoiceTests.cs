@@ -375,6 +375,57 @@ public sealed class SafeEasyInvoiceTests
     }
 
     [Fact]
+    public async Task TheTemplateIsCheckedOnTheConnectedSystemWithoutIssuingAnything()
+    {
+        var invoices = new MemoryInvoiceStore();
+        var easy = new FakeEasyInvoice();
+        using var f = Factory("OWNER", out var payments, out _, invoiceStore: invoices, easyInvoice: easy);
+        payments.Merchants[A] = 9001;
+        var c = Client(f);
+        Assert.Equal(HttpStatusCode.Redirect, (await Post(c, "/einvoice/connect", await Token(c, "/einvoice"), new()
+        {
+            ["Account.Provider"] = CustomerInvoiceProviders.SoftDreamsCode, ["Account.TaxCode"] = "0108888888", ["Account.Username"] = "live-user",
+            ["Account.Password"] = "Secret#123", ["Account.Demo"] = "false"
+        })).StatusCode);
+
+        // No template yet: no button, and the check asks for one.
+        Assert.DoesNotContain("data-cp-check-template", await c.GetStringAsync("/einvoice"));
+        await Post(c, "/einvoice/checktemplate", await Token(c, "/einvoice"), []);
+        Assert.Single(easy.LoginChecks);   // only the connect check
+        Assert.Contains("lưu mẫu hóa đơn trước khi kiểm tra", WebUtility.HtmlDecode(await c.GetStringAsync("/einvoice")));
+
+        await Post(c, "/einvoice/addtemplate", await Token(c, "/einvoice"), new() { ["pattern"] = "1", ["series"] = "C26TAA" });
+        var page = WebUtility.HtmlDecode(await c.GetStringAsync("/einvoice"));
+        Assert.Contains("data-cp-check-template", page);
+        Assert.Contains("Kiểm tra mẫu 1C26TAA trên EasyInvoice", page);
+
+        // Accepted: one read-only lookup with the template on production, nothing issued.
+        var r = await Post(c, "/einvoice/checktemplate", await Token(c, "/einvoice"), []);
+        Assert.Equal(HttpStatusCode.Redirect, r.StatusCode);
+        Assert.Equal(2, easy.LoginChecks.Count);
+        Assert.Equal(("live-user", "Secret#123", false), (easy.LoginChecks[1].Username, easy.LoginChecks[1].Password, easy.LoginChecks[1].Demo));
+        Assert.Equal("1C26TAA", easy.LoginCheckPatterns[1]);
+        Assert.Empty(easy.Issued);
+        Assert.Empty(easy.Drafts);
+        page = WebUtility.HtmlDecode(await c.GetStringAsync("/einvoice"));
+        Assert.Contains("Mẫu 1C26TAA dùng được trên SoftDreams EasyInvoice (môi trường chính thức)", page);
+        Assert.DoesNotContain("Secret#123", page);
+
+        // 111: the template is not usable there.
+        easy.LoginErrors.Enqueue(new EasyInvoiceApiException("4", "111", "Mẫu không khả dụng"));
+        await Post(c, "/einvoice/checktemplate", await Token(c, "/einvoice"), []);
+        Assert.Contains("báo mẫu 1C26TAA không khả dụng", WebUtility.HtmlDecode(await c.GetStringAsync("/einvoice")));
+
+        // Another refusal is shown with its reason.
+        easy.LoginErrors.Enqueue(new EasyInvoiceApiException("4", "E401", "Sai tên đăng nhập hoặc mật khẩu"));
+        await Post(c, "/einvoice/checktemplate", await Token(c, "/einvoice"), []);
+        page = WebUtility.HtmlDecode(await c.GetStringAsync("/einvoice"));
+        Assert.Contains("Chưa kiểm tra được mẫu hóa đơn.", page);
+        Assert.Empty(easy.Issued);
+        Assert.Empty(easy.Drafts);
+    }
+
+    [Fact]
     public async Task AWrongEasyInvoiceLoginIsNotSaved()
     {
         var invoices = new MemoryInvoiceStore();
@@ -466,6 +517,7 @@ public sealed class SafeEasyInvoiceTests
         public List<Call> Drafts { get; } = [];
         public List<string> Looked { get; } = [];
         public List<EasyInvoiceCredentials> LoginChecks { get; } = [];
+        public List<string?> LoginCheckPatterns { get; } = [];
         public List<(string Pattern, string Ikey)> Pdfs { get; } = [];
         public Queue<Exception> IssueErrors { get; } = new();
         public Queue<Exception> LoginErrors { get; } = new();
@@ -489,6 +541,7 @@ public sealed class SafeEasyInvoiceTests
             if (ikeys.Single().StartsWith("KIEMTRA-", StringComparison.Ordinal))
             {
                 LoginChecks.Add(login);
+                LoginCheckPatterns.Add(pattern);
                 if (LoginErrors.TryDequeue(out var e)) return Task.FromException<IReadOnlyList<EasyInvoiceInfo>>(e);
                 return Task.FromResult<IReadOnlyList<EasyInvoiceInfo>>([]);
             }

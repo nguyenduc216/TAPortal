@@ -272,6 +272,47 @@ public sealed class EInvoiceController(ICurrentCustomerContext customer, IPaymen
         return RedirectToAction(nameof(Index));
     }
 
+    /// <summary>
+    /// SoftDreams (operator 2026-11-30): checks the default template on the connected system before the first real invoice. It
+    /// makes the same read-only lookup that issuing starts with (getInvoicesByIkeys with the template, for one unknown key):
+    /// nothing is created, signed or sent to the tax authority. An empty answer (or 128, key not found) means the login and the
+    /// template are accepted; 111 means the template is not usable there. The remote signature is only tried by a real invoice.
+    /// </summary>
+    [HttpPost]
+    public async Task<IActionResult> CheckTemplate()
+    {
+        if (await Current() is not { } m) return SelectCustomer();
+        if (!CanManage(m)) return Forbid();
+        var settings = await store.SettingsAsync(m.CustomerId);
+        var p = settings.Info;
+        if (p.ViaPartner) return BadRequest();
+        if (!settings.IsReady || easyInvoice is null || OrderInvoicer.EasyInvoiceLogin(settings, secrets) is not { } login)
+        {
+            Flash($"Kết nối {p.Name} và lưu mẫu hóa đơn trước khi kiểm tra.", error: true);
+            return RedirectToAction(nameof(Index));
+        }
+        var pattern = EasyInvoiceXml.Pattern(settings);
+        var label = EnvironmentLabel(login.Demo ? SavedInvoiceTemplate.Demo : SavedInvoiceTemplate.Live);
+        try
+        {
+            await easyInvoice.GetByIkeysAsync(login, ["KIEMTRA-" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant()], pattern);
+            logger.LogInformation("EINVOICE_TEMPLATE_CHECK_OK customer={Customer} provider={Provider} demo={Demo} pattern={Pattern}", m.CustomerId, p.Code, login.Demo, pattern);
+            Flash($"Mẫu {pattern} dùng được trên {p.Name} ({label}): đăng nhập và mẫu hóa đơn đều hợp lệ. Chữ ký số được kiểm tra ở hóa đơn thật đầu tiên.");
+        }
+        catch (EasyInvoiceApiException ex) when (EasyInvoiceResponse.IsPatternUnavailable(ex))
+        {
+            logger.LogWarning("EINVOICE_TEMPLATE_CHECK_UNAVAILABLE customer={Customer} provider={Provider} demo={Demo} pattern={Pattern}", m.CustomerId, p.Code, login.Demo, pattern);
+            Flash($"{p.Name} ({label}) báo mẫu {pattern} không khả dụng: hóa đơn sẽ không xuất được với mẫu này. Kiểm tra trên {p.Short} rằng mẫu số {settings.InvoicePattern} " +
+                $"ký hiệu {settings.InvoiceSeries} đã được đăng ký, phát hành và phân quyền cho tài khoản {settings.ProviderUsername}, rồi bấm kiểm tra lại.", error: true);
+        }
+        catch (Exception ex) when (ex is EasyInvoiceApiException or HttpRequestException or TaskCanceledException)
+        {
+            logger.LogWarning(ex, "EINVOICE_TEMPLATE_CHECK_FAILED customer={Customer} provider={Provider} demo={Demo}", m.CustomerId, p.Code, login.Demo);
+            Flash("Chưa kiểm tra được mẫu hóa đơn. " + OrderInvoicer.Reason(ex, p), error: true);
+        }
+        return RedirectToAction(nameof(Index));
+    }
+
     /// <summary>Adds a template (mẫu số + ký hiệu) to the list of the provider and environment in use; optionally makes it the default.</summary>
     [HttpPost]
     public async Task<IActionResult> AddTemplate(string? pattern, string? series, bool makeDefault = false)
