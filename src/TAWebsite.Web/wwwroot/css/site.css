@@ -238,3 +238,11 @@
   .nw-tag,.dv-pack-flag,.dv-cal-date small,.image-num,.visual-label{font-size:11px}
   .brand-copy small{font-size:10px}
 }
+/* End card over a finished video: the cover (or the T.A logo) and "Xem lại" instead of the clip's black end frames. */
+.vd-frame{position:relative;display:block}
+.vd-endcard{position:absolute;inset:0;z-index:1;overflow:hidden;background:#000;border-radius:inherit}
+.vd-endcard[hidden]{display:none}
+.vd-endcard img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.vd-endcard.is-logo{background:#fff}
+.vd-endcard.is-logo img{inset:0 0 22% 0;margin:auto;width:auto;height:auto;max-width:40%;max-height:40%}
+.vd-endcard button{position:absolute;left:50%;bottom:max(28px,8%);transform:translateX(-50%);font:800 15px 'Be Vietnam Pro',sans-serif;background:var(--gold,#d7a407);color:var(--navy,#052b50);border:0;border-radius:999px;padding:12px 24px;cursor:pointer;box-shadow:0 10px 28px rgba(0,0,0,.4)}

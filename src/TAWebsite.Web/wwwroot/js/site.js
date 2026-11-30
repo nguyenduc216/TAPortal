@@ -332,28 +332,38 @@
   // With the slider the overlay stays open at the end so the next video can be picked.
 })();
 
-// Article videos: many clips end on black frames (fade-out). When a video ends, step back to the last frame that is not
-// black, so the player keeps showing the final scene instead of a black box. Frames are read from a small canvas
-// (same-origin /media videos); a video that cannot be read is left as it is.
+// End of a video (operator 2026-11-30): many clips end on black frames, so when a video ends its cover (the poster) or,
+// without one, the T.A logo covers the player, with "Xem lại". Playing again (button or the player) hides it.
 (() => {
-  // .vd-overlay: the full-screen overlay has already moved the video out of the article.
   document.querySelectorAll('.ar-body video, .vd-overlay video').forEach(video => {
-    video.addEventListener('ended', async () => {
-      const end = video.duration;
-      if (!Number.isFinite(end) || end < 1) return;
-      const canvas = document.createElement('canvas');
-      canvas.width = 32; canvas.height = 18;
-      const g = canvas.getContext('2d', { willReadFrequently: true });
-      const seek = t => new Promise(resolve => { video.addEventListener('seeked', resolve, { once: true }); video.currentTime = t; });
-      for (let back = 0.1; back <= 5 && end - back > 0; back += 0.25) {
-        await seek(end - back);
-        if (!video.paused) return; // the viewer pressed play meanwhile
-        let data;
-        try { g.drawImage(video, 0, 0, 32, 18); data = g.getImageData(0, 0, 32, 18).data; } catch { return; }
-        let sum = 0;
-        for (let i = 0; i < data.length; i += 4) sum += data[i] + data[i + 1] + data[i + 2];
-        if (sum / (data.length / 4 * 3) > 16) return;
+    let card = null;
+    const hide = () => { if (card) card.hidden = true; };
+    video.addEventListener('play', hide);
+    video.addEventListener('seeking', () => { if (video.currentTime < video.duration - 0.5) hide(); });
+    video.addEventListener('ended', () => {
+      if (!card) {
+        card = document.createElement('div');
+        card.className = 'vd-endcard' + (video.poster ? '' : ' is-logo');
+        const img = document.createElement('img');
+        img.alt = '';
+        img.src = video.poster || '/site-assets/ta-logo.png';
+        const again = document.createElement('button');
+        again.type = 'button';
+        again.textContent = '↻ Xem lại';
+        again.addEventListener('click', e => { e.stopPropagation(); hide(); video.currentTime = 0; video.play().catch(() => {}); });
+        card.append(img, again);
       }
+      // The card sits over the video in its box: the full-screen stage, or a frame added around an article video.
+      let host = video.parentElement;
+      if (!host.matches('.vd-stage, .vd-frame')) {
+        const frame = document.createElement('span');
+        frame.className = 'vd-frame';
+        video.replaceWith(frame);
+        frame.append(video);
+        host = frame;
+      }
+      host.append(card);
+      card.hidden = false;
     });
   });
 })();
