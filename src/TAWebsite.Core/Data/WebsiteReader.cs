@@ -21,6 +21,9 @@ public interface IWebsiteReader
     Task<IReadOnlyList<PostCard>> RelatedAsync(PostDetail post, int count);
     Task<(PostCard? Previous, PostCard? Next)> NeighboursAsync(PostDetail post);
     Task<MediaFile?> MediaAsync(Guid id);
+    /// <summary>Writes the bytes of a stored file to <paramref name="target"/> straight from SQL (MP4 videos, which
+    /// <see cref="MediaAsync"/> returns without bytes). False when the file is missing or the database is unavailable.</summary>
+    Task<bool> CopyMediaAsync(Guid id, Stream target) => Task.FromResult(false);
     Task CountViewAsync(Guid postId);
     Task<LeadOutcome> AddLeadAsync(LeadInput lead, string? clientIp);
 }
@@ -87,7 +90,8 @@ ORDER BY p.PublishedAt, p.Id;
 
     public const string DetailColumns = """
 p.Id, p.Slug, p.Title, p.Summary, ISNULL(p.BodyHtml, N''), p.CoverMediaId, m.AltText, p.CategoryId, c.Slug, c.Name, p.AuthorName, p.Tags,
-p.PublishedAt, p.UpdatedAt, p.SeoTitle, p.SeoDescription, p.ViewCount, p.SourceKind, p.SourceName, p.SourceUrl, p.SourceAuthor, p.SourcePublishedOn
+p.PublishedAt, p.UpdatedAt, p.SeoTitle, p.SeoDescription, p.ViewCount, p.SourceKind, p.SourceName, p.SourceUrl, p.SourceAuthor, p.SourcePublishedOn,
+p.VideoFullscreen, p.VideoSound
 """;
 
     public const string Detail = "SELECT " + DetailColumns + """
@@ -96,7 +100,10 @@ p.PublishedAt, p.UpdatedAt, p.SeoTitle, p.SeoDescription, p.ViewCount, p.SourceK
 WHERE p.Slug=@slug AND p.Status=1 AND p.IsDeleted=0 AND p.PublishedAt<=SYSUTCDATETIME();
 """;
 
-    public const string Media = "SELECT Id, ContentType, Data, Sha256, FileName, ExternalUrl FROM dbo.WebsiteMedia WHERE Id=@id AND IsDeleted=0;";
+    // MP4 videos (up to 200 MB) come without bytes: the site streams them to a disk copy with MediaData.
+    public const string Media = "SELECT Id, ContentType, CASE WHEN ContentType='video/mp4' THEN 0x ELSE Data END, Sha256, FileName, ExternalUrl FROM dbo.WebsiteMedia WHERE Id=@id AND IsDeleted=0;";
+
+    public const string MediaData = "SELECT Data FROM dbo.WebsiteMedia WHERE Id=@id AND IsDeleted=0 AND ContentType<>'video/youtube';";
 
     public const string CountView = "UPDATE dbo.WebsitePosts SET ViewCount=ViewCount+1 WHERE Id=@id AND Status=1 AND IsDeleted=0;";
 
@@ -218,7 +225,8 @@ public sealed class SqlWebsiteReader(IConfiguration configuration, IMemoryCache 
         r.IsDBNull(5) ? null : r.GetGuid(5), WebsiteSql.Str(r, 6), r.IsDBNull(7) ? null : r.GetGuid(7), WebsiteSql.Str(r, 8), WebsiteSql.Str(r, 9),
         WebsiteSql.Str(r, 10), WebsiteSql.Str(r, 11), r.IsDBNull(12) ? null : r.GetDateTime(12), r.GetDateTime(13), WebsiteSql.Str(r, 14),
         WebsiteSql.Str(r, 15), r.GetInt32(16),
-        PostSource.From(r.IsDBNull(17) ? null : r.GetByte(17), WebsiteSql.Str(r, 18), WebsiteSql.Str(r, 19), WebsiteSql.Str(r, 20), r.IsDBNull(21) ? null : r.GetDateTime(21)));
+        PostSource.From(r.IsDBNull(17) ? null : r.GetByte(17), WebsiteSql.Str(r, 18), WebsiteSql.Str(r, 19), WebsiteSql.Str(r, 20), r.IsDBNull(21) ? null : r.GetDateTime(21)),
+        r.IsDBNull(22) ? null : r.GetBoolean(22), r.IsDBNull(23) ? null : r.GetBoolean(23));
 
     public Task<IReadOnlyList<PostCard>> RelatedAsync(PostDetail post, int count) =>
         Cards(WebsiteSql.Related, ("@take", count), ("@id", post.Id), ("@category", (object?)post.CategoryId ?? DBNull.Value));
@@ -231,7 +239,7 @@ public sealed class SqlWebsiteReader(IConfiguration configuration, IMemoryCache 
         return (prev.FirstOrDefault(), next.FirstOrDefault());
     }
 
-    // Images and PDFs stay in memory for 10 minutes; videos (up to 25 MB) are read from SQL on each request instead.
+    // Images and PDFs stay in memory for 10 minutes; MP4 videos come without bytes (see CopyMediaAsync).
     public async Task<MediaFile?> MediaAsync(Guid id)
     {
         var key = "website:media:" + id.ToString("N");
@@ -247,6 +255,22 @@ public sealed class SqlWebsiteReader(IConfiguration configuration, IMemoryCache 
         });
         if (file is null || file.Data.Length <= MediaKinds.CacheLimit) cache.Set(key, file, TimeSpan.FromMinutes(10));
         return file;
+    }
+
+    public async Task<bool> CopyMediaAsync(Guid id, Stream target)
+    {
+        var copied = false;
+        await Safe("WEBSITE_MEDIA_STREAM", async cn =>
+        {
+            await using var cmd = new SqlCommand(WebsiteSql.MediaData, cn) { CommandTimeout = 300 };
+            cmd.Parameters.AddWithValue("@id", id);
+            await using var r = await cmd.ExecuteReaderAsync(System.Data.CommandBehavior.SequentialAccess);
+            if (!await r.ReadAsync()) return;
+            await using var data = r.GetStream(0);
+            await data.CopyToAsync(target);
+            copied = true;
+        });
+        return copied;
     }
 
     public Task CountViewAsync(Guid postId) => Safe("WEBSITE_VIEW_COUNT", async cn =>

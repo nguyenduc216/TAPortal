@@ -9,7 +9,7 @@ using TAWebsite.Web.Models;
 
 namespace TAWebsite.Web.Controllers;
 
-public sealed partial class SiteController(IWebsiteReader reader, ILogger<SiteController> logger) : Controller
+public sealed partial class SiteController(IWebsiteReader reader, ILogger<SiteController> logger, IWebHostEnvironment env) : Controller
 {
     [HttpGet("/")]
     public async Task<IActionResult> Home()
@@ -129,8 +129,49 @@ public sealed partial class SiteController(IWebsiteReader reader, ILogger<SiteCo
             var name = string.IsNullOrWhiteSpace(file.FileName) ? "tai-lieu.pdf" : file.FileName;
             Response.Headers.ContentDisposition = new ContentDispositionHeaderValue("inline") { FileNameStar = name }.ToString();
         }
+        // MP4: served from a disk copy (written once from SQL) so seeking reads only the requested range.
+        if (file.ContentType == TAWebsite.Core.MediaKinds.Mp4 && file.Data.Length == 0)
+            return await VideoPath(file) is string path ? PhysicalFile(path, file.ContentType, enableRangeProcessing: true) : StatusCode(503);
         // Range requests let the video player seek without downloading the whole file.
         return File(file.Data, file.ContentType, enableRangeProcessing: file.ContentType == TAWebsite.Core.MediaKinds.Mp4);
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> VideoLocks = new();
+
+    // Disk copy of a stored MP4, named by its SHA-256 (a media id always holds the same bytes): App_Data\media-cache (kept by
+    // deploys), else the temp folder. Null when no folder is writable or the bytes cannot be read.
+    private async Task<string?> VideoPath(MediaFile file)
+    {
+        var name = file.Sha256[..64].ToLowerInvariant() + ".mp4";
+        foreach (var dir in new[] { Path.Combine(env.ContentRootPath, "App_Data", "media-cache"), Path.Combine(Path.GetTempPath(), "ta-website-media") })
+        {
+            var path = Path.Combine(dir, name);
+            if (System.IO.File.Exists(path)) return path;
+            var gate = VideoLocks.GetOrAdd(name, _ => new SemaphoreSlim(1, 1));
+            await gate.WaitAsync();
+            try
+            {
+                if (System.IO.File.Exists(path)) return path;
+                Directory.CreateDirectory(dir);
+                var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    bool copied;
+                    await using (var target = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true))
+                        copied = await reader.CopyMediaAsync(file.Id, target);
+                    if (!copied) { System.IO.File.Delete(temp); return null; }
+                    System.IO.File.Move(temp, path, overwrite: true);
+                    return path;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    logger.LogWarning(ex, "WEBSITE_VIDEO_CACHE: cannot write {Dir}", dir);
+                    try { System.IO.File.Delete(temp); } catch (Exception) { }
+                }
+            }
+            finally { gate.Release(); }
+        }
+        return null;
     }
 
     [HttpGet("/robots.txt")]

@@ -37,7 +37,7 @@ public sealed record PostCard(Guid Id, string Slug, string Title, string? Summar
 
 public sealed record PostDetail(Guid Id, string Slug, string Title, string? Summary, string BodyHtml, Guid? CoverMediaId, string? CoverAlt,
     Guid? CategoryId, string? CategorySlug, string? CategoryName, string? AuthorName, string? Tags, DateTime? PublishedAt, DateTime UpdatedAt,
-    string? SeoTitle, string? SeoDescription, int ViewCount, PostSource? Source = null)
+    string? SeoTitle, string? SeoDescription, int ViewCount, PostSource? Source = null, bool? VideoFullscreen = null, bool? VideoSound = null)
 {
     public IReadOnlyList<string> TagList => (Tags ?? "").Split(',').Select(t => t.Trim()).Where(t => t.Length > 0).ToList();
 }

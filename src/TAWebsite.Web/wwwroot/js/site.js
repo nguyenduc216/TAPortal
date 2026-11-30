@@ -261,8 +261,14 @@
   };
   if (body.hasAttribute('data-video-autoplay')) {
     video.autoplay = true;
-    video.muted = false;
-    video.play().catch(() => { video.muted = true; video.play().catch(() => {}); unmuteOnTouch(); });
+    if (body.hasAttribute('data-video-muted')) {
+      // The post asks for no sound on load: muted until the viewer presses Bật tiếng (or the player's own button).
+      video.muted = true;
+      video.play().catch(() => {});
+    } else {
+      video.muted = false;
+      video.play().catch(() => { video.muted = true; video.play().catch(() => {}); unmuteOnTouch(); });
+    }
   }
   if (!body.hasAttribute('data-video-full')) return;
   const home = document.createComment('video');
@@ -304,4 +310,30 @@
   box.addEventListener('click', e => { if (e.target === box) close(); });
   // With the slider the overlay stays open at the end so the next video can be picked.
   if (!strip) video.addEventListener('ended', close);
+})();
+
+// Article videos: many clips end on black frames (fade-out). When a video ends, step back to the last frame that is not
+// black, so the player keeps showing the final scene instead of a black box. Frames are read from a small canvas
+// (same-origin /media videos); a video that cannot be read is left as it is.
+(() => {
+  // .vd-overlay: the full-screen overlay has already moved the video out of the article.
+  document.querySelectorAll('.ar-body video, .vd-overlay video').forEach(video => {
+    video.addEventListener('ended', async () => {
+      const end = video.duration;
+      if (!Number.isFinite(end) || end < 1) return;
+      const canvas = document.createElement('canvas');
+      canvas.width = 32; canvas.height = 18;
+      const g = canvas.getContext('2d', { willReadFrequently: true });
+      const seek = t => new Promise(resolve => { video.addEventListener('seeked', resolve, { once: true }); video.currentTime = t; });
+      for (let back = 0.1; back <= 5 && end - back > 0; back += 0.25) {
+        await seek(end - back);
+        if (!video.paused) return; // the viewer pressed play meanwhile
+        let data;
+        try { g.drawImage(video, 0, 0, 32, 18); data = g.getImageData(0, 0, 32, 18).data; } catch { return; }
+        let sum = 0;
+        for (let i = 0; i < data.length; i += 4) sum += data[i] + data[i + 1] + data[i + 2];
+        if (sum / (data.length / 4 * 3) > 16) return;
+      }
+    });
+  });
 })();

@@ -39,7 +39,28 @@ const includesTax = form => form.querySelector("[data-cp-prices-include-tax]")?.
 const ratePercent = code => Math.max(0, parseInt(code, 10) || 0);
 // Catalogue and kept prices include VAT: before VAT the form offers the whole price before VAT (OrderMath.ShownBeforeTax).
 const shownPrice = (form, withTax, code) => includesTax(form) ? withTax : Math.round(withTax * 100 / (100 + ratePercent(code)));
+// Unit price: the visible box shows 2.000.000 (vi-VN thousands dots); the hidden [data-cp-price] input carries the plain
+// number the server binds and the rest of this script reads. Typing keeps the caret after the same digit.
+const groupDigits = digits => digits ? new Intl.NumberFormat("vi-VN").format(Number(digits)) : "";
+const syncPriceViews = form => form.querySelectorAll("tr[data-cp-line]").forEach(row => {
+    const view = row.querySelector("[data-cp-price-view]"), price = row.querySelector("[data-cp-price]");
+    if (view && price && view !== document.activeElement) view.value = groupDigits(price.value.replace(/\D/g, ""));
+});
+document.addEventListener("input", event => {
+    const view = event.target;
+    if (!view.matches?.("[data-cp-price-view]")) return;
+    const caret = view.selectionStart ?? view.value.length;
+    const digitsAfter = view.value.slice(caret).replace(/\D/g, "").length;
+    const digits = view.value.replace(/\D/g, "").replace(/^0+(?=\d)/, "").slice(0, 15);
+    view.value = groupDigits(digits);
+    let pos = view.value.length, seen = 0;
+    while (pos > 0 && seen < digitsAfter) { pos--; if (/\d/.test(view.value[pos])) seen++; }
+    view.setSelectionRange(pos, pos);
+    const price = view.closest("tr")?.querySelector("[data-cp-price]");
+    if (price) price.value = digits;
+}, true);
 const updateTotals = form => {
+    syncPriceViews(form);
     let total = 0;
     form.querySelectorAll("tr[data-cp-line]").forEach(row => {
         const qty = parseFloat(row.querySelector("[data-cp-qty]")?.value) || 0;

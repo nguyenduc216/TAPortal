@@ -28,7 +28,7 @@ public sealed record WebsitePostListItem(Guid Id, string Slug, string Title, str
 
 public sealed record WebsitePostEdit(Guid Id, string Slug, string Title, string? Summary, string? BodyHtml, Guid? CoverMediaId, Guid? CategoryId,
     string? AuthorName, string? Tags, byte Status, DateTime? PublishedAt, bool IsFeatured, string? SeoTitle, string? SeoDescription, int ViewCount,
-    DateTime CreatedAt, DateTime UpdatedAt, byte[] Stamp, PostSource? Source = null);
+    DateTime CreatedAt, DateTime UpdatedAt, byte[] Stamp, PostSource? Source = null, bool? VideoFullscreen = null, bool? VideoSound = null);
 
 public sealed record WebsiteLeadItem(Guid Id, DateTime CreatedAt, string FullName, string Phone, string? Email, string? CompanyName, string? Services,
     string? CompanyType, string? Scale, string? ContactTime, string? Message, string? SourcePage, byte Status, string? Note, DateTime? UpdatedAt, byte[] Stamp);
@@ -60,6 +60,9 @@ public sealed class WebsitePostInput
     public string? SourceUrl { get; set; }
     public string? SourceAuthor { get; set; }
     public DateTime? SourcePublishedOn { get; set; }
+    // Video posts (migration 075): open full screen / play with sound on page load; null = site settings video.fullscreen / video.autoplay.
+    public bool? VideoFullscreen { get; set; }
+    public bool? VideoSound { get; set; }
 
     public void SetSource(PostSource? source)
     {
@@ -228,21 +231,21 @@ ORDER BY p.UpdatedAt DESC;
 
     public const string PostDetail = """
 SELECT Id, Slug, Title, Summary, BodyHtml, CoverMediaId, CategoryId, AuthorName, Tags, Status, PublishedAt, IsFeatured, SeoTitle, SeoDescription,
- ViewCount, CreatedAt, UpdatedAt, RowVersion, SourceKind, SourceName, SourceUrl, SourceAuthor, SourcePublishedOn FROM dbo.WebsitePosts WHERE Id=@id AND IsDeleted=0;
+ ViewCount, CreatedAt, UpdatedAt, RowVersion, SourceKind, SourceName, SourceUrl, SourceAuthor, SourcePublishedOn, VideoFullscreen, VideoSound FROM dbo.WebsitePosts WHERE Id=@id AND IsDeleted=0;
 """;
 
     public const string PostInsert = """
 INSERT dbo.WebsitePosts(Id, Slug, Title, Summary, BodyHtml, CoverMediaId, CategoryId, AuthorName, Tags, Status, PublishedAt, IsFeatured, SeoTitle, SeoDescription, CreatedBy, UpdatedBy,
- SourceKind, SourceName, SourceUrl, SourceAuthor, SourcePublishedOn)
+ SourceKind, SourceName, SourceUrl, SourceAuthor, SourcePublishedOn, VideoFullscreen, VideoSound)
 VALUES(@id, @slug, @title, @summary, @body, @cover, @category, @author, @tags, @status, @published, @featured, @seoTitle, @seoDescription, @by, @by,
- @sourceKind, @sourceName, @sourceUrl, @sourceAuthor, @sourceOn);
+ @sourceKind, @sourceName, @sourceUrl, @sourceAuthor, @sourceOn, @videoFull, @videoSound);
 """;
 
     public const string PostUpdate = """
 UPDATE dbo.WebsitePosts SET Slug=@slug, Title=@title, Summary=@summary, BodyHtml=@body, CoverMediaId=@cover, CategoryId=@category, AuthorName=@author,
  Tags=@tags, Status=@status, PublishedAt=@published, IsFeatured=@featured, SeoTitle=@seoTitle, SeoDescription=@seoDescription,
  SourceKind=@sourceKind, SourceName=@sourceName, SourceUrl=@sourceUrl, SourceAuthor=@sourceAuthor, SourcePublishedOn=@sourceOn,
- UpdatedAt=SYSUTCDATETIME(), UpdatedBy=@by
+ VideoFullscreen=@videoFull, VideoSound=@videoSound, UpdatedAt=SYSUTCDATETIME(), UpdatedBy=@by
 WHERE Id=@id AND IsDeleted=0 AND RowVersion=@stamp;
 """;
 
@@ -543,7 +546,8 @@ public sealed class SqlWebsiteAdminStore(IConfiguration configuration, AdminAudi
         return new(r.GetGuid(0), r.GetString(1), r.GetString(2), Str(r, 3), Str(r, 4), r.IsDBNull(5) ? null : r.GetGuid(5), r.IsDBNull(6) ? null : r.GetGuid(6),
             Str(r, 7), Str(r, 8), r.GetByte(9), r.IsDBNull(10) ? null : r.GetDateTime(10), r.GetBoolean(11), Str(r, 12), Str(r, 13), r.GetInt32(14),
             r.GetDateTime(15), r.GetDateTime(16), (byte[])r.GetValue(17),
-            PostSource.From(r.IsDBNull(18) ? null : r.GetByte(18), Str(r, 19), Str(r, 20), Str(r, 21), r.IsDBNull(22) ? null : r.GetDateTime(22)));
+            PostSource.From(r.IsDBNull(18) ? null : r.GetByte(18), Str(r, 19), Str(r, 20), Str(r, 21), r.IsDBNull(22) ? null : r.GetDateTime(22)),
+            r.IsDBNull(23) ? null : r.GetBoolean(23), r.IsDBNull(24) ? null : r.GetBoolean(24));
     }
 
     public Task<WebsiteResult> SavePostAsync(Guid actor, string? ip, Guid? id, WebsitePostInput input, DateTime nowUtc) =>
@@ -558,7 +562,8 @@ public sealed class SqlWebsiteAdminStore(IConfiguration configuration, AdminAudi
                 ("@published", (object?)input.PublishedAtUtc(nowUtc) ?? DBNull.Value), ("@featured", input.IsFeatured),
                 ("@seoTitle", Db(input.SeoTitle)), ("@seoDescription", Db(input.SeoDescription)), ("@by", actor),
                 ("@sourceKind", input.SourceKind), ("@sourceName", Db(input.SourceName)), ("@sourceUrl", Db(input.SourceUrl)),
-                ("@sourceAuthor", Db(input.SourceAuthor)), ("@sourceOn", (object?)input.SourcePublishedOn ?? DBNull.Value)
+                ("@sourceAuthor", Db(input.SourceAuthor)), ("@sourceOn", (object?)input.SourcePublishedOn ?? DBNull.Value),
+                ("@videoFull", (object?)input.VideoFullscreen ?? DBNull.Value), ("@videoSound", (object?)input.VideoSound ?? DBNull.Value)
             ];
             if (id is null) await Exec(cn, tx, WebsiteAdminSql.PostInsert, values);
             else

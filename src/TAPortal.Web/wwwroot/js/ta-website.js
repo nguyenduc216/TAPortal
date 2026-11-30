@@ -8,6 +8,63 @@
 
     const token = () => document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
 
+    // ---- Media upload ----------------------------------------------------------------------------------------------------
+    // Images and PDFs go in one request. An MP4 larger than one part (IIS refuses requests above 30 MB) is sent in 16 MB parts
+    // to /WebsiteMedia/UploadChunk; the last part answers with the stored item. Resolves to { ok, data }.
+    const CHUNK = 16 * 1024 * 1024;
+    const post = async (url, body) => {
+        const response = await fetch(url, { method: 'POST', body, credentials: 'same-origin', headers: { Accept: 'application/json' } });
+        return { ok: response.ok, data: await response.json().catch(() => ({})) };
+    };
+    const uploadMedia = async (file, kind, alt, progress) => {
+        if (kind !== 'video' || file.size <= CHUNK) {
+            const body = new FormData();
+            body.append('file', file);
+            body.append('kind', kind);
+            if (alt) body.append('alt', alt);
+            body.append('__RequestVerificationToken', token());
+            return post('/WebsiteMedia/Upload', body);
+        }
+        const upload = crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+        const parts = Math.ceil(file.size / CHUNK);
+        let last = { ok: false, data: {} };
+        for (let i = 0; i < parts; i++) {
+            progress?.(Math.round(i * 100 / parts));
+            const body = new FormData();
+            body.append('chunk', file.slice(i * CHUNK, Math.min(file.size, (i + 1) * CHUNK)), file.name);
+            body.append('upload', upload);
+            body.append('index', String(i));
+            body.append('total', String(file.size));
+            body.append('name', file.name);
+            if (alt) body.append('alt', alt);
+            body.append('__RequestVerificationToken', token());
+            last = await post('/WebsiteMedia/UploadChunk', body);
+            if (!last.ok) return last;
+        }
+        progress?.(100);
+        return last;
+    };
+    // Media page form: videos above one part are sent in parts (capture phase, before the Portal shell sends the form).
+    document.addEventListener('submit', async (event) => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement) || form.dataset.mediaUpload !== 'video') return;
+        const file = form.querySelector('input[type=file]')?.files?.[0];
+        if (!file || file.size <= CHUNK) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const button = form.querySelector('button[type=submit]');
+        const label = button?.querySelector('span');
+        const text = label?.textContent;
+        if (file.size > 200 * 1024 * 1024) { window.alert('Video MP4 tối đa 200 MB. Video lớn hơn hãy đưa lên YouTube rồi dán link.'); return; }
+        if (button) button.disabled = true;
+        try {
+            const result = await uploadMedia(file, 'video', form.querySelector('[name=alt]')?.value || '', p => { if (label) label.textContent = `Đang tải ${p}%`; });
+            if (!result.ok) { window.alert(result.data.error || 'Không tải lên được (thiếu quyền hoặc lỗi máy chủ).'); return; }
+            window.location.assign('/WebsiteMedia?kind=video');
+        } catch { window.alert('Không kết nối được máy chủ.'); }
+        finally { if (button) button.disabled = false; if (label) label.textContent = text; }
+    }, true);
+
     // ---- Repeatable list items (section editor) --------------------------------------------------------------------
     // Names look like c.items[3].title; nested lists are not used. Items are renumbered 0..n-1 in DOM order.
     const renumber = (list) => {
@@ -83,7 +140,7 @@
     // ---- Media picker (images, videos, PDF files) ------------------------------------------------------------------------
     const KINDS = {
         image: { title: 'Chọn ảnh', search: 'Tìm ảnh...', upload: 'Tải ảnh mới', accept: 'image/png,image/jpeg,image/webp,image/gif', max: 5, empty: 'Thư viện chưa có ảnh. Bấm "Tải ảnh mới".' },
-        video: { title: 'Chọn video', search: 'Tìm video...', upload: 'Tải video MP4', accept: 'video/mp4', max: 25, empty: 'Chưa có video. Tải MP4 lên hoặc thêm link YouTube ở trang Media.' },
+        video: { title: 'Chọn video', search: 'Tìm video...', upload: 'Tải video MP4', accept: 'video/mp4', max: 200, empty: 'Chưa có video. Tải MP4 lên hoặc thêm link YouTube ở trang Media.' },
         file: { title: 'Chọn tệp PDF', search: 'Tìm tệp...', upload: 'Tải PDF mới', accept: 'application/pdf', max: 10, empty: 'Chưa có tệp PDF. Bấm "Tải PDF mới".' }
     };
     let dialog = null;
@@ -115,14 +172,9 @@
             const k = KINDS[kind];
             if (file.size > k.max * 1024 * 1024) { msg.textContent = `Tệp tối đa ${k.max} MB.`; e.target.value = ''; return; }
             msg.textContent = 'Đang tải lên...';
-            const body = new FormData();
-            body.append('file', file);
-            body.append('kind', kind);
-            body.append('__RequestVerificationToken', token());
             try {
-                const response = await fetch('/WebsiteMedia/Upload', { method: 'POST', body, credentials: 'same-origin', headers: { Accept: 'application/json' } });
-                const data = await response.json().catch(() => ({}));
-                if (!response.ok) { msg.textContent = data.error || 'Không tải lên được (thiếu quyền hoặc lỗi máy chủ).'; return; }
+                const { ok, data } = await uploadMedia(file, kind, '', p => { msg.textContent = `Đang tải lên... ${p}%`; });
+                if (!ok) { msg.textContent = data.error || 'Không tải lên được (thiếu quyền hoặc lỗi máy chủ).'; return; }
                 msg.textContent = '';
                 choose(data);
             } catch { msg.textContent = 'Không kết nối được máy chủ.'; }

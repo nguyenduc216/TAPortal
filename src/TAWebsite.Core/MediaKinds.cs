@@ -5,8 +5,8 @@ namespace TAWebsite.Core;
 /// <summary>The three groups of the website media library (Admin → Website TA → Media).</summary>
 public enum MediaKind { Image, Video, File }
 
-// What dbo.WebsiteMedia may hold (migration 066): images (5 MB), MP4 videos (25 MB, below the 30 MB IIS default request
-// limit), PDF files (10 MB) and YouTube links (no bytes, ContentType "video/youtube", ExternalUrl). Files are recognised by
+// What dbo.WebsiteMedia may hold (migrations 066, 074): images (5 MB), MP4 videos (200 MB; sent from the Admin in 16 MB parts
+// because IIS refuses requests above 30 MB), PDF files (10 MB) and YouTube links (no bytes, ContentType "video/youtube", ExternalUrl). Files are recognised by
 // their first bytes, never by the name or the browser's content type.
 public static partial class MediaKinds
 {
@@ -14,7 +14,9 @@ public static partial class MediaKinds
     public const string Mp4 = "video/mp4";
     public const string Pdf = "application/pdf";
     public const int MaxImageBytes = 5 * 1024 * 1024;
-    public const int MaxVideoBytes = 25 * 1024 * 1024;
+    public const int MaxVideoBytes = 200 * 1024 * 1024;
+    /// <summary>Part size of a chunked video upload (below the 30 MB IIS request limit).</summary>
+    public const int ChunkBytes = 16 * 1024 * 1024;
     public const int MaxPdfBytes = 10 * 1024 * 1024;
     /// <summary>Largest file the public site keeps in memory; bigger ones (videos) are read from SQL per request.</summary>
     public const int CacheLimit = MaxPdfBytes;

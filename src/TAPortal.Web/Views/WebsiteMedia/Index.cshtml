@@ -9,7 +9,7 @@
     ViewData["Heading"] = "Media website";
     ViewData["Subtitle"] = kind switch
     {
-        MediaKind.Video => "Video chèn vào bài viết: dán link YouTube (khuyên dùng) hoặc tải file MP4 tối đa 25 MB.",
+        MediaKind.Video => "Video chèn vào bài viết: dán link YouTube (khuyên dùng) hoặc tải file MP4 tối đa 200 MB.",
         MediaKind.File => "Tệp PDF cho khách tải về từ bài viết (biểu mẫu, văn bản), tối đa 10 MB mỗi tệp.",
         _ => "Ảnh dùng trong các section và bài viết. PNG, JPEG, WEBP hoặc GIF, tối đa 5 MB mỗi ảnh."
     };
@@ -36,9 +36,9 @@
             </div>
         </form>
     }
-    <form class="card ta-web-upload @(kind == MediaKind.Video ? "mt-2" : "")" asp-action="Upload" asp-route-kind="@key" method="post" enctype="multipart/form-data">
+    <form class="card ta-web-upload @(kind == MediaKind.Video ? "mt-2" : "")" data-media-upload="@key" asp-action="Upload" asp-route-kind="@key" method="post" enctype="multipart/form-data">
         <div class="card-body d-flex flex-wrap gap-2 align-items-end">
-            <div class="flex-grow-1"><label class="form-label" for="mediaFile">@(kind switch { MediaKind.Video => "Hoặc tải file MP4 (tối đa 25 MB)", MediaKind.File => "Tải tệp PDF lên", _ => "Tải ảnh lên" })</label>
+            <div class="flex-grow-1"><label class="form-label" for="mediaFile">@(kind switch { MediaKind.Video => "Hoặc tải file MP4 (tối đa 200 MB)", MediaKind.File => "Tải tệp PDF lên", _ => "Tải ảnh lên" })</label>
                 <div class="ta-input-icon">@UiIcon.Render("upload")<input class="form-control" id="mediaFile" name="file" type="file" required
                     accept="@(kind switch { MediaKind.Video => "video/mp4", MediaKind.File => "application/pdf", _ => "image/png,image/jpeg,image/webp,image/gif" })" /></div></div>
             <div class="flex-grow-1"><label class="form-label" for="mediaAlt">@(kind == MediaKind.Image ? "Mô tả ảnh (alt)" : "Tên hiển thị")</label><div class="ta-input-icon">@UiIcon.Render("pencil")<input class="form-control" id="mediaAlt" name="alt" maxlength="300"
