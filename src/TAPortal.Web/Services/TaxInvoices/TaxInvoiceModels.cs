@@ -10,7 +10,7 @@ public sealed record TaxInvoiceRecord(
     string Direction, string SellerTaxCode, string? SellerName, string? BuyerTaxCode, string? BuyerName,
     string TemplateCode, string Series, string Number, DateOnly InvoiceDate,
     decimal? AmountBeforeTax, decimal? TaxAmount, decimal? TotalAmount, string? Currency,
-    int? Status, int? ProcessStatus, string RawJson)
+    int? Status, int? ProcessStatus, string RawJson, string Source = TaxInvoiceSources.Query)
 {
     public GdtInvoiceKey Key => new(SellerTaxCode, TemplateCode, Series, Number);
 }
@@ -19,9 +19,10 @@ public sealed record TaxInvoiceRow(
     Guid Id, string Direction, string SellerTaxCode, string? SellerName, string? BuyerTaxCode, string? BuyerName,
     string TemplateCode, string Series, string Number, DateOnly InvoiceDate,
     decimal? AmountBeforeTax, decimal? TaxAmount, decimal? TotalAmount, string? Currency,
-    int? Status, int? ProcessStatus, bool HasXml, string? XmlError, DateTime LastSyncedAt)
+    int? Status, int? ProcessStatus, bool HasXml, string? XmlError, DateTime LastSyncedAt, string Source = TaxInvoiceSources.Query)
 {
     public GdtInvoiceKey Key => new(SellerTaxCode, TemplateCode, Series, Number);
+    public bool CashRegister => Source == TaxInvoiceSources.Sco;
     public string Symbol => TemplateCode + Series;
 }
 
@@ -35,6 +36,14 @@ public sealed record TaxInvoiceCustomerSummary(Guid CustomerId, string Code, str
     int SoldCount, int PurchaseCount, int ProblemCount, int MissingXmlCount, DateTime? LastSyncAt, string? LastSyncStatus);
 
 public sealed record TaxInvoiceFilter(string? Direction, DateOnly From, DateOnly To, bool ProblemsOnly);
+
+public static class TaxInvoiceSources
+{
+    public const string Query = "QUERY";
+    public const string Sco = "SCO";
+    public static string Code(GdtInvoiceSource s) => s == GdtInvoiceSource.Sco ? Sco : Query;
+    public static GdtInvoiceSource Of(string? code) => code == Sco ? GdtInvoiceSource.Sco : GdtInvoiceSource.Query;
+}
 
 public static class TaxInvoiceDirections
 {
@@ -105,7 +114,7 @@ public static class GdtInvoiceMapper
 {
     private static readonly TimeSpan Vietnam = TimeSpan.FromHours(7);
 
-    public static TaxInvoiceRecord? FromListItem(JsonElement e, GdtInvoiceDirection direction)
+    public static TaxInvoiceRecord? FromListItem(JsonElement e, GdtInvoiceDirection direction, GdtInvoiceSource source = GdtInvoiceSource.Query)
     {
         var seller = Text(e, "nbmst");
         var template = Text(e, "khmshdon");
@@ -116,7 +125,7 @@ public static class GdtInvoiceMapper
         return new(TaxInvoiceDirections.Code(direction), Cut(seller, 20)!, Cut(Text(e, "nbten"), 400), Cut(Text(e, "nmmst"), 20), Cut(Text(e, "nmten"), 400),
             Cut(template, 10)!, Cut(series, 20)!, Cut(number, 20)!, date.Value,
             Number(e, "tgtcthue"), Number(e, "tgtthue"), Number(e, "tgtttbso"), Cut(Text(e, "dvtte"), 10),
-            Int(e, "tthai"), Int(e, "ttxly"), e.GetRawText());
+            Int(e, "tthai"), Int(e, "ttxly"), e.GetRawText(), TaxInvoiceSources.Code(source));
     }
 
     // GDT writes the issue date as UTC midnight of the Vietnamese day, e.g. "2026-10-31T17:00:00.000+0000" = 01/11/2026.
@@ -146,6 +155,21 @@ public static class GdtInvoiceMapper
 public static class TaxInvoicePeriods
 {
     public const int MaxDays = 93;   // one sync covers at most about a quarter, so a request ends in reasonable time
+
+    // Cash-register invoices: GDT accepts at most 10 days per query (sometimes fewer), never across a month.
+    public static IReadOnlyList<(DateOnly From, DateOnly To)> Chunks(DateOnly from, DateOnly to, int maxDays) =>
+        Months(from, to).SelectMany(m => Split(m.From, m.To, maxDays)).ToList();
+
+    private static IEnumerable<(DateOnly, DateOnly)> Split(DateOnly from, DateOnly to, int maxDays)
+    {
+        for (var start = from; start <= to;)
+        {
+            var end = start.AddDays(Math.Max(1, maxDays) - 1);
+            if (end > to) end = to;
+            yield return (start, end);
+            start = end.AddDays(1);
+        }
+    }
 
     public static IReadOnlyList<(DateOnly From, DateOnly To)> Months(DateOnly from, DateOnly to)
     {

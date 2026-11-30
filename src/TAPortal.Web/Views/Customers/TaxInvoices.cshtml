@@ -72,10 +72,13 @@
                             </div>
                         }
                     </div>
-                    <div class="form-hint mt-2">Mỗi lần tải tối đa @TaxInvoicePeriods.MaxDays ngày. Hóa đơn đã tải được cập nhật trạng thái, không bị trùng. Hóa đơn máy tính tiền chưa được hỗ trợ.</div>
+                    <div class="form-hint mt-2">Mỗi lần tải tối đa @TaxInvoicePeriods.MaxDays ngày. Hóa đơn đã tải được cập nhật trạng thái, không bị trùng.
+                        Hóa đơn máy tính tiền: cổng thuế bắt nhập captcha cho mỗi lượt (tối đa @TaxInvoiceSync.ScoMaxDays ngày, 50 hóa đơn mỗi lượt).</div>
                 </div>
-                <div class="card-footer">
-                    <button class="btn btn-primary" type="submit" data-ta-busy="Đang tải từ cổng thuế… có thể mất 1–2 phút">@UiIcon.Render("download")<span>@(signedIn ? "Tải hóa đơn" : "Đăng nhập và tải hóa đơn")</span></button>
+                <div class="card-footer d-flex flex-wrap gap-2">
+                    <button class="btn btn-primary" type="submit" name="mode" value="invoices" data-ta-busy="Đang tải từ cổng thuế… có thể mất 1–2 phút">@UiIcon.Render("download")<span>@(signedIn ? "Tải hóa đơn điện tử" : "Đăng nhập và tải hóa đơn điện tử")</span></button>
+                    <button class="btn" type="submit" name="mode" value="sco" data-ta-busy="Đang chuẩn bị…" data-ta-sco-start>@UiIcon.Render("receipt-tax")<span>@(signedIn ? "Tải hóa đơn máy tính tiền" : "Đăng nhập và tải hóa đơn máy tính tiền")</span></button>
+                    @if (!signedIn) {<button class="btn btn-outline-secondary" type="submit" name="mode" value="login" data-ta-busy="Đang đăng nhập…">@UiIcon.Render("lock-open")<span>Chỉ đăng nhập</span></button>}
                 </div>
             </form>
             @if (signedIn)
@@ -92,6 +95,37 @@
             }
         </section>
     }
+    @if (Model.CanSync && Model.Sco is { Active: true } sco)
+    {
+        <section class="card" aria-labelledby="taxSco" data-ta-sco>
+            <div class="card-header"><h2 class="card-title" id="taxSco">@UiIcon.Render("receipt-tax")Hóa đơn máy tính tiền</h2></div>
+            <form asp-action="TaxInvoiceScoStep" asp-route-id="@c.Id" method="post" data-ta-sco-form data-reload="@Url.Action("TaxInvoices", new { id = c.Id, from = fromText, to = toText, direction = f.Direction })">
+                <div class="card-body">
+                    <p class="mb-1" data-ta-sco-current>Đang tải: <strong>@sco.Current</strong></p>
+                    <p class="text-secondary" data-ta-sco-progress>Đã nhận @sco.Received hóa đơn (@sco.Inserted mới) qua @sco.Pages lượt. @sco.Message</p>
+                    <div data-ta-captcha data-url="@Url.Action("TaxInvoiceCaptcha", new { id = c.Id })">
+                        <label class="form-label required" for="scoCaptcha">Mã captcha cho lượt này</label>
+                        <div class="ta-captcha">
+                            <img class="ta-captcha__img" alt="Mã captcha" data-ta-captcha-img hidden />
+                            <span class="text-secondary" data-ta-captcha-status>Đang lấy mã captcha…</span>
+                            <button class="btn btn-sm" type="button" data-ta-captcha-refresh title="Lấy mã khác">@UiIcon.Render("refresh")<span>Đổi mã</span></button>
+                        </div>
+                        <input type="hidden" name="captchaKey" data-ta-captcha-key />
+                        <div class="ta-input-icon mt-2">@UiIcon.Render("lock")<input class="form-control" id="scoCaptcha" name="captchaValue" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="10" required /></div>
+                        <div class="form-hint">Gõ mã rồi nhấn Enter; mã tiếp theo hiện ngay sau mỗi lượt.</div>
+                    </div>
+                </div>
+                <div class="card-footer d-flex flex-wrap gap-2">
+                    <button class="btn btn-primary" type="submit" data-ta-sco-submit>@UiIcon.Render("download")<span>Tải lượt này</span></button>
+                </div>
+            </form>
+            <div class="card-footer">
+                <form asp-action="TaxInvoiceScoCancel" asp-route-id="@c.Id" method="post">
+                    <button class="btn btn-outline-danger" type="submit">@UiIcon.Render("x")<span>Dừng tải máy tính tiền</span></button>
+                </form>
+            </div>
+        </section>
+    }
     <section class="card" aria-labelledby="taxSummary" data-ta-taxinvoice-summary>
         <div class="card-header"><h2 class="card-title" id="taxSummary">@UiIcon.Render("checks")Kết quả kiểm tra (@f.From.ToString("dd/MM/yyyy") – @f.To.ToString("dd/MM/yyyy"))</h2></div>
         <div class="card-body">
@@ -99,6 +133,7 @@
                 <dt>Mua vào</dt><dd>@Model.PurchaseCount hóa đơn · trước thuế @Money(Model.TotalBeforeTax(TaxInvoiceDirections.Purchase)) · thuế @Money(Model.TotalTax(TaxInvoiceDirections.Purchase))</dd>
                 <dt>Bán ra</dt><dd>@Model.SoldCount hóa đơn · trước thuế @Money(Model.TotalBeforeTax(TaxInvoiceDirections.Sold)) · thuế @Money(Model.TotalTax(TaxInvoiceDirections.Sold))</dd>
                 <dt>Cần xem lại</dt><dd><span class="ta-badge @(Model.ProblemCount > 0 ? "ta-badge--warning" : "ta-badge--success")" data-ta-taxinvoice-problems="@Model.ProblemCount">@Model.ProblemCount hóa đơn</span></dd>
+                <dt>Máy tính tiền</dt><dd>@Model.CashRegisterCount hóa đơn</dd>
                 <dt>File XML</dt><dd>@Model.XmlCount đã tải · @Model.MissingXmlCount chưa tải</dd>
             </dl>
             <p class="form-hint mb-0">Tổng tiền không tính hóa đơn đã bị hủy, bị thay thế, bị điều chỉnh. "Cần xem lại": hóa đơn bị hủy/thay thế/điều chỉnh, bị CQT từ chối hoặc không đủ điều kiện cấp mã, hoặc MST không khớp MST khách hàng.</p>
@@ -120,6 +155,7 @@
         </div>
         <label class="form-check mb-2"><input class="form-check-input" type="checkbox" name="problems" value="true" checked="@f.ProblemsOnly" /><span class="form-check-label">Chỉ hóa đơn cần xem lại</span></label>
         <button class="btn" type="submit">@UiIcon.Render("filter")<span>Lọc</span></button>
+        @if (Model.Rows.Count > 0) {<a class="btn btn-soft-primary" asp-action="TaxInvoiceExcel" asp-route-id="@c.Id" asp-route-from="@fromText" asp-route-to="@toText" asp-route-direction="@f.Direction" asp-route-problems="@(f.ProblemsOnly ? "true" : null)" data-ta-taxinvoice-excel>@UiIcon.Render("file-text")<span>Xuất Excel</span></a>}
         @if (Model.XmlCount > 0) {<a class="btn btn-soft-primary" asp-action="TaxInvoiceXmlZip" asp-route-id="@c.Id" asp-route-from="@fromText" asp-route-to="@toText" asp-route-direction="@f.Direction">@UiIcon.Render("download")<span>Tải ZIP XML (@Model.XmlCount)</span></a>}
         <div class="ta-search ms-auto">@UiIcon.Render("search")<input class="form-control" type="search" aria-label="Tìm hóa đơn" placeholder="Tìm theo số, ký hiệu, MST, tên…" oninput="taFilterRows(this.value,'taxInvoicesTable')" /></div>
     </form>
@@ -143,7 +179,7 @@
                     var purchase = r.Direction == TaxInvoiceDirections.Purchase;
                     <tr data-ta-row data-ta-taxinvoice-row="@r.Id">
                         <td class="ta-nowrap" data-label="Ngày lập">@r.InvoiceDate.ToString("dd/MM/yyyy")</td>
-                        <td data-label="Loại"><span class="ta-badge @(purchase ? "ta-badge--info" : "ta-badge--neutral")">@TaxInvoiceDirections.Label(r.Direction)</span></td>
+                        <td data-label="Loại"><span class="ta-badge @(purchase ? "ta-badge--info" : "ta-badge--neutral")">@TaxInvoiceDirections.Label(r.Direction)</span>@if (r.CashRegister) {<div><span class="ta-badge ta-badge--plain ta-badge--neutral" data-ta-taxinvoice-sco>Máy tính tiền</span></div>}</td>
                         <td class="ta-nowrap" data-label="Ký hiệu / Số"><span class="ta-code">@r.Symbol</span> <strong>@r.Number</strong></td>
                         <td data-label="Đối tác"><div class="ta-cell-strong">@(purchase ? r.SellerName : r.BuyerName)</div><div class="text-secondary small">MST @(purchase ? r.SellerTaxCode : r.BuyerTaxCode ?? "—")</div></td>
                         <td class="text-end ta-nowrap" data-label="Trước thuế">@Money(r.AmountBeforeTax)</td>

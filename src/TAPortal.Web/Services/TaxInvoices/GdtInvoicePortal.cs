@@ -21,11 +21,17 @@ public sealed class GdtPortalOptions
 
 public enum GdtInvoiceDirection { Sold, Purchase }
 
+// Query = ordinary e-invoices (/query); Sco = invoices from cash registers (/sco-query: at most 10 days per query and a
+// fresh CAPTCHA for every page).
+public enum GdtInvoiceSource { Query, Sco }
+
 public enum GdtFailure { Unavailable, Captcha, Credentials, SessionExpired, DateRange, BadResponse, NoXml }
 
-public sealed class GdtPortalException(GdtFailure kind, string message) : Exception(message)
+public sealed class GdtPortalException(GdtFailure kind, string message, int? maxDays = null) : Exception(message)
 {
     public GdtFailure Kind { get; } = kind;
+    // DateRange: the longest range GDT accepts, read from its message ("... không được lớn hơn 5 ngày").
+    public int? MaxDays { get; } = maxDays;
 }
 
 // Svg is the raw image markup from GDT; it is only ever rendered through an <img src="data:image/svg+xml;base64,...">,
@@ -44,8 +50,10 @@ public interface IGdtInvoicePortal
     Task<GdtCaptcha> GetCaptchaAsync(CancellationToken ct = default);
     Task<string> LoginAsync(string username, string password, string captchaKey, string captchaValue, CancellationToken ct = default);
     // One page (at most 50 invoices) of invoices issued between from and to (inclusive), newest first; state = cursor of the next page.
-    Task<GdtInvoicePage> ListAsync(string token, GdtInvoiceDirection direction, DateOnly from, DateOnly to, string? state, CancellationToken ct = default);
-    Task<GdtXmlFile> ExportXmlAsync(string token, GdtInvoiceKey key, CancellationToken ct = default);
+    // Sco needs a fresh CAPTCHA (key + typed value) for every page.
+    Task<GdtInvoicePage> ListAsync(string token, GdtInvoiceSource source, GdtInvoiceDirection direction, DateOnly from, DateOnly to, string? state,
+        string? captchaKey = null, string? captchaValue = null, CancellationToken ct = default);
+    Task<GdtXmlFile> ExportXmlAsync(string token, GdtInvoiceSource source, GdtInvoiceKey key, CancellationToken ct = default);
 }
 
 public sealed class GdtInvoicePortal(HttpClient http, IOptions<GdtPortalOptions> options) : IGdtInvoicePortal
@@ -86,11 +94,20 @@ public sealed class GdtInvoicePortal(HttpClient http, IOptions<GdtPortalOptions>
         return token;
     }
 
-    public async Task<GdtInvoicePage> ListAsync(string token, GdtInvoiceDirection direction, DateOnly from, DateOnly to, string? state, CancellationToken ct = default)
+    public static string Prefix(GdtInvoiceSource source) => source == GdtInvoiceSource.Sco ? "/sco-query" : "/query";
+
+    public async Task<GdtInvoicePage> ListAsync(string token, GdtInvoiceSource source, GdtInvoiceDirection direction, DateOnly from, DateOnly to, string? state,
+        string? captchaKey = null, string? captchaValue = null, CancellationToken ct = default)
     {
         var search = $"tdlap=ge={from:dd/MM/yyyy}T00:00:00;tdlap=le={to:dd/MM/yyyy}T23:59:59";
-        var path = $"/query/invoices/{(direction == GdtInvoiceDirection.Sold ? "sold" : "purchase")}?sort=tdlap%3Adesc&size={PageSize}&search={Uri.EscapeDataString(search)}";
+        var path = $"{Prefix(source)}/invoices/{(direction == GdtInvoiceDirection.Sold ? "sold" : "purchase")}?sort=tdlap%3Adesc&size={PageSize}&search={Uri.EscapeDataString(search)}";
         if (!string.IsNullOrWhiteSpace(state)) path += "&state=" + Uri.EscapeDataString(state);
+        if (source == GdtInvoiceSource.Sco)
+        {
+            if (string.IsNullOrWhiteSpace(captchaKey) || string.IsNullOrWhiteSpace(captchaValue))
+                throw new GdtPortalException(GdtFailure.Captcha, "Hóa đơn máy tính tiền cần mã captcha cho mỗi trang.");
+            path += "&ckey=" + Uri.EscapeDataString(captchaKey) + "&cvalue=" + Uri.EscapeDataString(captchaValue.Trim());
+        }
         using var request = Request(HttpMethod.Get, path, token, o.SiteUrl + "/tra-cuu/tra-cuu-hoa-don");
         using var json = await SendJsonAsync(request, ct);
         var root = json.RootElement;
@@ -102,9 +119,9 @@ public sealed class GdtInvoicePortal(HttpClient http, IOptions<GdtPortalOptions>
         return new(items, total, string.IsNullOrWhiteSpace(next) ? null : next.Trim());
     }
 
-    public async Task<GdtXmlFile> ExportXmlAsync(string token, GdtInvoiceKey key, CancellationToken ct = default)
+    public async Task<GdtXmlFile> ExportXmlAsync(string token, GdtInvoiceSource source, GdtInvoiceKey key, CancellationToken ct = default)
     {
-        var path = $"/query/invoices/export-xml?nbmst={Uri.EscapeDataString(key.SellerTaxCode)}&khhdon={Uri.EscapeDataString(key.Series)}&shdon={Uri.EscapeDataString(key.Number)}&khmshdon={Uri.EscapeDataString(key.TemplateCode)}";
+        var path = $"{Prefix(source)}/invoices/export-xml?nbmst={Uri.EscapeDataString(key.SellerTaxCode)}&khhdon={Uri.EscapeDataString(key.Series)}&shdon={Uri.EscapeDataString(key.Number)}&khmshdon={Uri.EscapeDataString(key.TemplateCode)}";
         using var request = Request(HttpMethod.Get, path, token, o.SiteUrl + "/tra-cuu/tra-cuu-hoa-don");
         request.Headers.Accept.Clear();
         request.Headers.TryAddWithoutValidation("Accept", "application/zip, application/xml, application/octet-stream, */*");
@@ -171,8 +188,14 @@ public sealed class GdtInvoicePortal(HttpClient http, IOptions<GdtPortalOptions>
         if (response.StatusCode == HttpStatusCode.BadRequest)
         {
             var message = MessageOf(body);
-            throw new GdtPortalException(message is not null && message.Contains("ngày", StringComparison.OrdinalIgnoreCase) ? GdtFailure.DateRange : GdtFailure.BadResponse,
-                "Cổng thuế từ chối yêu cầu: " + (message ?? "HTTP 400"));
+            if (message is not null && message.Contains("captcha", StringComparison.OrdinalIgnoreCase))
+                throw new GdtPortalException(GdtFailure.Captcha, "Mã captcha không đúng hoặc đã hết hạn. Nhập mã mới.");
+            if (message is not null && message.Contains("ngày", StringComparison.OrdinalIgnoreCase))
+            {
+                var days = System.Text.RegularExpressions.Regex.Match(message, @"(\d+)\s*ngày");
+                throw new GdtPortalException(GdtFailure.DateRange, "Cổng thuế từ chối khoảng ngày: " + message, days.Success ? int.Parse(days.Groups[1].Value) : null);
+            }
+            throw new GdtPortalException(GdtFailure.BadResponse, "Cổng thuế từ chối yêu cầu: " + (message ?? "HTTP 400"));
         }
         if (!response.IsSuccessStatusCode) throw Unavailable(response.StatusCode);
         try { return JsonDocument.Parse(body); }

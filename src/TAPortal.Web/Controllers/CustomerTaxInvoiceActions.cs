@@ -27,19 +27,21 @@ public sealed partial class CustomersController
         var filter = new TaxInvoiceFilter(direction is TaxInvoiceDirections.Sold or TaxInvoiceDirections.Purchase ? direction : null, f, t, problems);
         ViewData["Workspace"] = CustomerWorkspaceHeader.From(customer, CustomerWorkspace.TaxInvoices);
         var canSync = AdminPermissions.Has(User, AdminPermissions.TaxInvoicesSync);
-        var expires = ActorOrNull() is Guid actor ? sync.SessionExpiresAt(actor, id) : null;
+        var actorId = ActorOrNull();
+        var expires = actorId is Guid actor ? sync.SessionExpiresAt(actor, id) : null;
+        var sco = actorId is Guid a && expires is not null ? sync.ScoStatus(a, id) : null;
         try
         {
             var account = await store.GetPortalAccountAsync(id);
             var rows = await store.ListAsync(id, filter, CustomerTaxInvoicesVm.MaxRows + 1);
             var syncs = await store.RecentSyncsAsync(id, 8);
             return View(new CustomerTaxInvoicesVm(customer, account, rows.Take(CustomerTaxInvoicesVm.MaxRows).ToList(), syncs, filter, expires, canSync, true, secrets.Enabled,
-                rows.Count > CustomerTaxInvoicesVm.MaxRows));
+                rows.Count > CustomerTaxInvoicesVm.MaxRows) { Sco = sco });
         }
         catch (SqlException ex)
         {
             logger.LogWarning(ex, "Tax invoices unavailable for customer {CustomerId}.", id);
-            return View(new CustomerTaxInvoicesVm(customer, null, [], [], filter, expires, canSync, false, secrets.Enabled, false));
+            return View(new CustomerTaxInvoicesVm(customer, null, [], [], filter, expires, canSync, false, secrets.Enabled, false) { Sco = sco });
         }
     }
 
@@ -64,8 +66,9 @@ public sealed partial class CustomersController
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Policy = AdminPermissions.Policy.TaxInvoicesSync)]
+    // mode: "invoices" (hóa đơn điện tử, default), "sco" (start the cash-register download, one CAPTCHA per page), "login" (only log in).
     public async Task<IActionResult> SyncTaxInvoices(Guid id, [FromForm] DateOnly? from, [FromForm] DateOnly? to, [FromForm] string? direction, [FromForm] bool downloadXml,
-        [FromForm] string? captchaKey, [FromForm] string? captchaValue, [FromServices] TaxInvoiceSync sync, CancellationToken ct)
+        [FromForm] string? captchaKey, [FromForm] string? captchaValue, [FromForm] string? mode, [FromServices] TaxInvoiceSync sync, CancellationToken ct)
     {
         var customer = await customers.GetAsync(id);
         if (customer is null) return NotFound();
@@ -87,6 +90,13 @@ public sealed partial class CustomersController
                 var login = await sync.LoginAsync(id, actor, HttpContext.Connection.RemoteIpAddress?.ToString(), captchaKey, captchaValue, ct);
                 if (!login.Ok) return TaxInvoiceRedirect(id, from, to, direction, error: login.Message);
             }
+            if (mode == "login") return TaxInvoiceRedirect(id, from, to, direction, success: "Đã đăng nhập cổng hóa đơn điện tử.");
+            if (mode == "sco")
+            {
+                var started = await sync.StartScoAsync(id, actor, from.Value, to.Value, directions);
+                return TaxInvoiceRedirect(id, from, to, direction, success: started.Active ? "Bắt đầu tải hóa đơn máy tính tiền: nhập captcha cho từng lượt ở khung \"Hóa đơn máy tính tiền\"." : null,
+                    error: started.Active ? null : started.Message);
+            }
             var result = await sync.SyncAsync(id, actor, from.Value, to.Value, directions, downloadXml, ct);
             return TaxInvoiceRedirect(id, from, to, direction, success: result.Status == "SUCCEEDED" ? result.Message : null, error: result.Status == "SUCCEEDED" ? null : result.Message);
         }
@@ -96,6 +106,74 @@ public sealed partial class CustomersController
             return TaxInvoiceRedirect(id, from, to, direction, error: TaxInvoiceStoreUnavailable);
         }
     }
+
+    // One page of cash-register invoices with the CAPTCHA the staff member typed. JSON for ta-taxinvoice.js
+    // ({ active, done, message, received, inserted, pages, current }); a plain form post is redirected back to the tab.
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Policy = AdminPermissions.Policy.TaxInvoicesSync)]
+    public async Task<IActionResult> TaxInvoiceScoStep(Guid id, [FromForm] string? captchaKey, [FromForm] string? captchaValue, [FromServices] TaxInvoiceSync sync, CancellationToken ct)
+    {
+        if (await customers.GetAsync(id) is null) return NotFound();
+        if (ActorOrNull() is not Guid actor) return Forbid();
+        TaxInvoiceSync.ScoProgress progress;
+        if (string.IsNullOrWhiteSpace(captchaKey) || string.IsNullOrWhiteSpace(captchaValue))
+            progress = sync.ScoStatus(actor, id) is { } p ? p with { Message = "Nhập mã captcha." } : new(false, false, "Chưa bắt đầu tải hóa đơn máy tính tiền.", 0, 0, 0, null);
+        else
+        {
+            try { progress = await sync.ScoStepAsync(id, actor, captchaKey, captchaValue, ct); }
+            catch (SqlException ex)
+            {
+                logger.LogWarning(ex, "Cash-register invoice step failed for customer {CustomerId}.", id);
+                progress = new(true, false, TaxInvoiceStoreUnavailable, 0, 0, 0, null);
+            }
+        }
+        if (WantsJson()) { Response.Headers.CacheControl = "no-store"; return Json(progress); }
+        TempData[progress.Done || progress.Active ? "Success" : "Error"] = progress.Message;
+        return RedirectToAction(nameof(TaxInvoices), new { id });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Policy = AdminPermissions.Policy.TaxInvoicesSync)]
+    public async Task<IActionResult> TaxInvoiceScoCancel(Guid id, [FromServices] TaxInvoiceSync sync)
+    {
+        if (await customers.GetAsync(id) is null) return NotFound();
+        if (ActorOrNull() is not Guid actor) return Forbid();
+        try { await sync.CancelScoAsync(id, actor); }
+        catch (SqlException ex) { logger.LogWarning(ex, "Cash-register invoice cancel failed for customer {CustomerId}.", id); }
+        TempData["Success"] = "Đã dừng tải hóa đơn máy tính tiền; phần đã tải được giữ lại.";
+        return RedirectToAction(nameof(TaxInvoices), new { id });
+    }
+
+    // Excel for accountants: "Mua vào", "Bán ra" (all invoices of the filter) and "Chi tiết hàng hóa" (from the stored XML).
+    [HttpGet]
+    [Authorize(Policy = AdminPermissions.Policy.TaxInvoicesView)]
+    public async Task<IActionResult> TaxInvoiceExcel(Guid id, DateOnly? from, DateOnly? to, string? direction, bool problems, [FromServices] ITaxInvoiceStore store)
+    {
+        var customer = await customers.GetAsync(id);
+        if (customer is null) return NotFound();
+        var (f, t) = Period(from, to);
+        var dir = direction is TaxInvoiceDirections.Sold or TaxInvoiceDirections.Purchase ? direction : null;
+        try
+        {
+            var rows = await store.ListAsync(id, new TaxInvoiceFilter(dir, f, t, problems), MaxExportRows);
+            if (rows.Count == 0) return TaxInvoiceRedirect(id, f, t, direction, error: "Không có hóa đơn nào trong kỳ đã chọn để xuất Excel.");
+            var ids = rows.Select(r => r.Id).ToHashSet();
+            var xml = (await store.XmlFilesAsync(id, dir, f, t, MaxExportXml)).Where(x => ids.Contains(x.Row.Id)).ToList();
+            var bytes = TAPortal.Web.Services.TaxInvoices.TaxInvoiceExcel.Build(rows, xml, customer.TaxCode);
+            return File(bytes, TAPortal.Web.Services.TaxInvoices.TaxInvoiceExcel.ContentType, $"HoaDon_{customer.Code}_{f:yyyyMMdd}-{t:yyyyMMdd}.xlsx");
+        }
+        catch (SqlException ex)
+        {
+            logger.LogWarning(ex, "Tax invoice Excel unavailable for customer {CustomerId}.", id);
+            return TaxInvoiceRedirect(id, f, t, direction, error: TaxInvoiceStoreUnavailable);
+        }
+    }
+
+    private const int MaxExportRows = 50_000, MaxExportXml = 3_000;
+
+    private bool WantsJson() => Request.Headers.Accept.ToString().Contains("application/json", StringComparison.OrdinalIgnoreCase);
 
     [HttpPost]
     [ValidateAntiForgeryToken]
@@ -167,8 +245,10 @@ public sealed partial class CustomersController
             var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var (row, xml) in files)
             {
-                var name = TaxInvoiceSync.FileName(row);
-                for (var n = 2; !used.Add(name); n++) name = Path.GetFileNameWithoutExtension(TaxInvoiceSync.FileName(row)) + "_" + n + ".xml";
+                // MuaVao/ and BanRa/ folders; cash-register invoices in a MayTinhTien/ sub-folder.
+                var folder = (row.Direction == TaxInvoiceDirections.Sold ? "BanRa/" : "MuaVao/") + (row.CashRegister ? "MayTinhTien/" : "");
+                var name = folder + TaxInvoiceSync.FileName(row);
+                for (var n = 2; !used.Add(name); n++) name = folder + Path.GetFileNameWithoutExtension(TaxInvoiceSync.FileName(row)) + "_" + n + ".xml";
                 var entry = archive.CreateEntry(name, CompressionLevel.Fastest);
                 await using var s = entry.Open();
                 await s.WriteAsync(xml);

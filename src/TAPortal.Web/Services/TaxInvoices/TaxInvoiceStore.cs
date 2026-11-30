@@ -47,17 +47,17 @@ ORDER BY CASE WHEN Status='ACTIVE' THEN 0 ELSE 1 END,SortOrder,CreatedAt;
     private const string KeyWhere = "CustomerId=@customer AND Direction=@Direction AND SellerTaxCode=@SellerTaxCode AND TemplateCode=@TemplateCode AND Series=@Series AND Number=@Number";
 
     public const string Update = "UPDATE dbo.CustomerTaxInvoices SET SellerName=@SellerName,BuyerTaxCode=@BuyerTaxCode,BuyerName=@BuyerName,InvoiceDate=@InvoiceDate,"
-        + "AmountBeforeTax=@AmountBeforeTax,TaxAmount=@TaxAmount,TotalAmount=@TotalAmount,Currency=@Currency,Status=@Status,ProcessStatus=@ProcessStatus,RawJson=@RawJson,"
+        + "AmountBeforeTax=@AmountBeforeTax,TaxAmount=@TaxAmount,TotalAmount=@TotalAmount,Currency=@Currency,Status=@Status,ProcessStatus=@ProcessStatus,RawJson=@RawJson,Source=@Source,"
         + "LastSyncedAt=SYSUTCDATETIME() WHERE " + KeyWhere + ";";
 
     public const string Insert = "INSERT dbo.CustomerTaxInvoices(CustomerId,Direction,SellerTaxCode,SellerName,BuyerTaxCode,BuyerName,TemplateCode,Series,Number,InvoiceDate,"
-        + "AmountBeforeTax,TaxAmount,TotalAmount,Currency,Status,ProcessStatus,RawJson) SELECT @customer,@Direction,@SellerTaxCode,@SellerName,@BuyerTaxCode,@BuyerName,"
-        + "@TemplateCode,@Series,@Number,@InvoiceDate,@AmountBeforeTax,@TaxAmount,@TotalAmount,@Currency,@Status,@ProcessStatus,@RawJson"
+        + "AmountBeforeTax,TaxAmount,TotalAmount,Currency,Status,ProcessStatus,RawJson,Source) SELECT @customer,@Direction,@SellerTaxCode,@SellerName,@BuyerTaxCode,@BuyerName,"
+        + "@TemplateCode,@Series,@Number,@InvoiceDate,@AmountBeforeTax,@TaxAmount,@TotalAmount,@Currency,@Status,@ProcessStatus,@RawJson,@Source"
         // Two runs for the same customer at once: the second one finds the row and counts it as updated instead of failing on UQ_CTI_Invoice.
         + " WHERE NOT EXISTS (SELECT 1 FROM dbo.CustomerTaxInvoices WITH (UPDLOCK, HOLDLOCK) WHERE " + KeyWhere + ");";
 
     public const string RowColumns = "i.Id,i.Direction,i.SellerTaxCode,i.SellerName,i.BuyerTaxCode,i.BuyerName,i.TemplateCode,i.Series,i.Number,i.InvoiceDate,"
-        + "i.AmountBeforeTax,i.TaxAmount,i.TotalAmount,i.Currency,i.Status,i.ProcessStatus,CAST(CASE WHEN i.XmlContent IS NULL THEN 0 ELSE 1 END AS bit),i.XmlError,i.LastSyncedAt";
+        + "i.AmountBeforeTax,i.TaxAmount,i.TotalAmount,i.Currency,i.Status,i.ProcessStatus,CAST(CASE WHEN i.XmlContent IS NULL THEN 0 ELSE 1 END AS bit),i.XmlError,i.LastSyncedAt,i.Source";
 
     public const string List = "SELECT TOP (@max) " + RowColumns + " FROM dbo.CustomerTaxInvoices i WHERE i.CustomerId=@customer AND i.InvoiceDate BETWEEN @from AND @to"
         + " AND (@direction IS NULL OR i.Direction=@direction) AND (@problems=0 OR " + TaxInvoiceCheck.ProblemSql + ")"
@@ -197,7 +197,7 @@ public sealed class SqlTaxInvoiceStore(IConfiguration configuration) : ITaxInvoi
         await using var cmd = Command(cn, null, TaxInvoiceSql.XmlFiles, ("@customer", customerId), ("@direction", direction),
             ("@from", from.ToDateTime(TimeOnly.MinValue)), ("@to", to.ToDateTime(TimeOnly.MinValue)), ("@max", max));
         await using var r = await cmd.ExecuteReaderAsync();
-        while (await r.ReadAsync()) list.Add((Row(r), (byte[])r[19]));
+        while (await r.ReadAsync()) list.Add((Row(r), (byte[])r[20]));
         return list;
     }
 
@@ -259,7 +259,7 @@ public sealed class SqlTaxInvoiceStore(IConfiguration configuration) : ITaxInvoi
     }
 
     private static TaxInvoiceRow Row(SqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), Text(r, 3), Text(r, 4), Text(r, 5), r.GetString(6), r.GetString(7),
-        r.GetString(8), DateOnly.FromDateTime(r.GetDateTime(9)), Dec(r, 10), Dec(r, 11), Dec(r, 12), Text(r, 13), Int(r, 14), Int(r, 15), r.GetBoolean(16), Text(r, 17), r.GetDateTime(18));
+        r.GetString(8), DateOnly.FromDateTime(r.GetDateTime(9)), Dec(r, 10), Dec(r, 11), Dec(r, 12), Text(r, 13), Int(r, 14), Int(r, 15), r.GetBoolean(16), Text(r, 17), r.GetDateTime(18), r.GetString(19));
 
     private static void AddInvoice(SqlCommand cmd, TaxInvoiceRecord i)
     {
@@ -269,6 +269,7 @@ public sealed class SqlTaxInvoiceStore(IConfiguration configuration) : ITaxInvoi
         AddDec(cmd, "@AmountBeforeTax", i.AmountBeforeTax); AddDec(cmd, "@TaxAmount", i.TaxAmount); AddDec(cmd, "@TotalAmount", i.TotalAmount);
         Add(cmd, "@Currency", i.Currency); Add(cmd, "@Status", i.Status); Add(cmd, "@ProcessStatus", i.ProcessStatus);
         cmd.Parameters.Add("@RawJson", SqlDbType.NVarChar, -1).Value = i.RawJson;
+        Add(cmd, "@Source", i.Source);
     }
 
     private static void AddDec(SqlCommand cmd, string name, decimal? value)

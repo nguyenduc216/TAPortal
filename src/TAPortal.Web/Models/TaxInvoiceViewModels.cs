@@ -10,6 +10,9 @@ public sealed record CustomerTaxInvoicesVm(
     TaxInvoiceFilter Filter, DateTime? SessionExpiresAt, bool CanSync, bool StoreAvailable, bool SecretsEnabled, bool Truncated)
 {
     public const int MaxRows = 2000;
+    // Cash-register download in progress for this staff member and customer (null when none).
+    public TaxInvoiceSync.ScoProgress? Sco { get; init; }
+    public int CashRegisterCount => Rows.Count(r => r.CashRegister);
     public int SoldCount => Rows.Count(r => r.Direction == TaxInvoiceDirections.Sold);
     public int PurchaseCount => Rows.Count(r => r.Direction == TaxInvoiceDirections.Purchase);
     public int XmlCount => Rows.Count(r => r.HasXml);
