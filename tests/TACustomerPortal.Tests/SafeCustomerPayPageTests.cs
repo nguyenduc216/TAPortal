@@ -132,7 +132,8 @@ public sealed class SafeCustomerPayPageTests
         var c = Client(f);
         var page = WebUtility.HtmlDecode(await c.GetStringAsync("/pay/" + await pages.TokenAsync(A, order.Id)));
         Assert.Contains("<dt>Tài khoản thụ hưởng</dt><dd>CONG TY TNHH A</dd>", page);
-        Assert.Contains("data-cp-copy-text=\"000111222888\"", page);
+        Assert.Contains("<div data-cp-pay-root><dt>Số tài khoản</dt><dd>000111222888</dd></div>", page);
+        Assert.DoesNotContain("data-cp-copy-text=\"000111222888\"", page);   // operator 2026-11-30: transfers go to the VA, only it is copied
         Assert.DoesNotContain("data-cp-copy-text=\"VQRQANNLO4384\"", page);
         Assert.Contains("data-cp-pay-qr-only", page);
         Assert.DoesNotContain("dl.vietqr.io/pay?app=mb", page);                  // no prefilled transfer to the alias

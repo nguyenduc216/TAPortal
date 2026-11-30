@@ -1,11 +1,22 @@
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.ResponseCompression;
 using TAPortal.Web.Security;
 using TAPortal.Web.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllersWithViews();
+// Static CSS/JS only (operator 2026-11-30): tabler.min.css is 550 KB uncompressed and phones on a slow connection
+// sometimes gave up on it, leaving the sign-in page unstyled. HTML is not listed, so pages carrying secrets stay
+// uncompressed over HTTPS (BREACH).
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.Providers.Add<BrotliCompressionProvider>();
+    options.Providers.Add<GzipCompressionProvider>();
+    options.MimeTypes = ["text/css", "text/javascript", "application/javascript", "image/svg+xml"];
+});
 var protection = builder.Services.AddDataProtection().SetApplicationName("TA.AdminPortal");
 if (!string.IsNullOrWhiteSpace(builder.Configuration["DataProtection:KeyPath"]))
 {
@@ -168,7 +179,17 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
-app.UseStaticFiles();
+app.UseResponseCompression();
+app.UseStaticFiles(new StaticFileOptions
+{
+    // A file linked with asp-append-version carries ?v=<content hash>, so the browser may keep it for a year:
+    // a new deploy changes the hash and therefore the URL.
+    OnPrepareResponse = context =>
+    {
+        if (context.Context.Request.Query.ContainsKey("v"))
+            context.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+    }
+});
 // Every dynamic admin response (pages, redirects, 401/403/429, errors) must never be stored by browsers or proxies.
 // Registered after UseStaticFiles, so CSS/JS/images keep their normal caching.
 app.Use((context, next) =>

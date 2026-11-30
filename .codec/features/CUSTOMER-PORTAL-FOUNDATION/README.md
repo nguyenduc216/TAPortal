@@ -96,3 +96,4 @@ CHECKPOINT_4A: PASS (existing artifact integrity, isolated localhost startup and
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261130T082043Z-0DB6B9` | 2026-11-30 | Tien do don: dong trang thai truoc, bo so tien | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261130T083220Z-F38EAF` | 2026-11-30 | Trang thanh toan va anh QR them so tai khoan VA | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261130T091703Z-A3D933` | 2026-11-30 | Trang thanh toan sao chep ma don va so VA, noi dung khong rot dong | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `CUSTOMER-PORTAL-FOUNDATION-CHG-20261130T092726Z-3A27FC` | 2026-11-30 | Trang thanh toan bo sao chep so tai khoan goc khi tra vao VA | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
