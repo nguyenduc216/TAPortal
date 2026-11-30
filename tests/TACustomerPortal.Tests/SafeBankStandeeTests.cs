@@ -60,6 +60,10 @@ public sealed class SafeBankStandeeTests
         Assert.Contains("Thiết kế bởi hệ thống hoadontudong.vn", page);
         Assert.Contains("1200 × 400", page);                             // banner size advice
         Assert.Contains("data-cp-standee-print=\"A5\"", page);
+        // Operator 2026-11-30: an upload tile (no visible file control), swatch colour pickers, VA and bank account written out.
+        Assert.Contains("class=\"cp-upload\"", page);
+        Assert.Contains("data-cp-sd-hex=\"accent\"", page);
+        Assert.Contains("Số tài khoản VA", page);
         Assert.DoesNotContain("Tingee", page, StringComparison.OrdinalIgnoreCase);
 
         // An account that is not active has no QR; another company's account is not found.

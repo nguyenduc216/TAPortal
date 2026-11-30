@@ -17,8 +17,13 @@
                 <div asp-validation-summary="All" class="cp-error"></div>
                 <h3 class="cp-standee-editor__title">1. Ảnh bìa</h3>
                 <div class="cp-field">
-                    <label class="cp-label" for="standeeBanner">Ảnh bìa (header)</label>
-                    <div class="cp-input-wrap">@UiIcon.Render("photo")<input id="standeeBanner" class="cp-input" type="file" name="banner" accept="@TAPortal.Integrations.Branding.LogoUpload.Accept" data-cp-standee-banner-input /></div>
+                    <span class="cp-label">Ảnh bìa (header)</span>
+                    @* Operator 2026-11-30: an upload tile instead of the browser's "Chọn tệp" control. *@
+                    <label class="cp-upload" for="standeeBanner">
+                        <input id="standeeBanner" class="cp-upload__input" type="file" name="banner" accept="@TAPortal.Integrations.Branding.LogoUpload.Accept" data-cp-standee-banner-input />
+                        <span class="cp-upload__icon">@UiIcon.Render("upload")</span>
+                        <span class="cp-upload__text"><strong data-cp-standee-banner-name>@(Model.BannerVersion is null ? "Tải ảnh bìa lên" : "Đổi ảnh bìa")</strong><small>Bấm để chọn ảnh từ máy</small></span>
+                    </label>
                     <div class="cp-hint" data-cp-standee-banner-size>Kích thước đề nghị @StandeeBanner.Width × @StandeeBanner.Height px (tỉ lệ 3:1), PNG / JPG / WEBP, tối đa 2 MB. Không có ảnh bìa: tên doanh nghiệp hiện trên nền màu chủ đạo.</div>
                     @if (Model.BannerVersion is not null) {<label class="cp-check"><input type="checkbox" name="removeBanner" value="true" data-cp-standee-remove-banner /><span>Gỡ ảnh bìa hiện tại</span></label>}
                 </div>
@@ -39,14 +44,14 @@
                 <div class="cp-standee-presets" role="group" aria-label="Bộ màu có sẵn">
                     @foreach (var p in BankStandee.Presets)
                     {
-                        <button type="button" class="cp-standee-preset" data-cp-sd-preset data-accent="@p.Accent" data-background="@p.Background" title="@p.Name" aria-label="Bộ màu @p.Name" style="--sd-accent:@p.Accent;--sd-bg:@p.Background"></button>
+                        <button type="button" class="cp-standee-preset@(p.Accent == s.AccentColor && p.Background == s.BackgroundColor ? " is-active" : "")" data-cp-sd-preset data-accent="@p.Accent" data-background="@p.Background" title="@p.Name" aria-label="Bộ màu @p.Name" style="--sd-accent:@p.Accent;--sd-bg:@p.Background"></button>
                     }
                 </div>
-                <div class="cp-form-grid">
-                    <div class="cp-field"><label class="cp-label" for="AccentColor">Màu chủ đạo</label><div class="cp-input-wrap">@UiIcon.Render("settings")<input class="cp-input cp-input--color" type="color" id="AccentColor" name="AccentColor" value="@s.AccentColor" data-cp-sd-color="accent" /></div></div>
-                    <div class="cp-field"><label class="cp-label" for="BackgroundColor">Màu nền</label><div class="cp-input-wrap">@UiIcon.Render("settings")<input class="cp-input cp-input--color" type="color" id="BackgroundColor" name="BackgroundColor" value="@s.BackgroundColor" data-cp-sd-color="bg" /></div></div>
+                <div class="cp-standee-colors">
+                    <label class="cp-color" for="AccentColor"><input class="cp-color__input" type="color" id="AccentColor" name="AccentColor" value="@s.AccentColor" data-cp-sd-color="accent" /><span><span class="cp-color__label">Màu chủ đạo</span><code data-cp-sd-hex="accent">@s.AccentColor.ToUpperInvariant()</code></span></label>
+                    <label class="cp-color" for="BackgroundColor"><input class="cp-color__input" type="color" id="BackgroundColor" name="BackgroundColor" value="@s.BackgroundColor" data-cp-sd-color="bg" /><span><span class="cp-color__label">Màu nền</span><code data-cp-sd-hex="bg">@s.BackgroundColor.ToUpperInvariant()</code></span></label>
                 </div>
-                <div class="cp-card__foot">
+                <div class="cp-standee-editor__actions">
                     <button class="cp-btn cp-btn--primary" type="submit">@UiIcon.Render("device-floppy")<span>Lưu mẫu</span></button>
                 </div>
             </form>
@@ -91,7 +96,13 @@
             }
             <dl class="cp-standee__account">
                 <div><dt>Ngân hàng</dt><dd>@Model.Account.BankName</dd></div>
-                <div><dt>Số tài khoản</dt><dd class="cp-standee__number">@Model.Account.ReceiveAccount</dd></div>
+                @* Operator 2026-11-30: write out the VA and the bank account separately. *@
+                @if (Model.Account.VaAccountNumber is string va)
+                {
+                    <div data-cp-standee-va><dt>Số tài khoản VA</dt><dd class="cp-standee__number">@va</dd></div>
+                    if (Model.Account.AccountNumber is string root && root != va) {<div data-cp-standee-root><dt>Số tài khoản ngân hàng</dt><dd>@root</dd></div>}
+                }
+                else {<div><dt>Số tài khoản ngân hàng</dt><dd class="cp-standee__number">@Model.Account.ReceiveAccount</dd></div>}
                 @if (Model.Account.AccountName is string holder) {<div><dt>Tên người nhận</dt><dd>@holder</dd></div>}
             </dl>
             <p class="cp-standee__hint">Quét bằng ứng dụng ngân hàng, nhập số tiền rồi xác nhận chuyển khoản.</p>
