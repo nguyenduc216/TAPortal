@@ -4,7 +4,7 @@
 - Change ID: `CUSTOMER-PORTAL-FOUNDATION-CHG-20261130T144746Z-74D207`
 - Created UTC: 2026-11-30T14:47:46.047978+00:00
 - Tiêu đề: Link ảnh QR luôn kiểm tra mã còn sống mỗi lần mở
-- Trạng thái: IMPLEMENTED
+- Trạng thái: DEPLOYED
 
 ## Yêu cầu và phạm vi
 Operator (2026-11-30): ảnh QR gửi khách quét ra số VA nhưng app ngân hàng không tìm thấy tài khoản, còn QR trên web quét được; yêu cầu link ảnh cập nhật mỗi lần mở.
@@ -29,15 +29,15 @@ Operator (2026-11-30): ảnh QR gửi khách quét ra số VA nhưng app ngân h
 ## Publish
 - Project: TACustomerPortal.Web
 - Destination (chỉ từ config): invoice (TA.Invoice)
-- Trạng thái: NOT_PUBLISHED
-- Artifact SHA256:
-- Smoke test:
+- Trạng thái: DEPLOYED 2026-11-30, source commit 3b2f8fb, `Deploy-TARemote.ps1 -Target invoice` (state server trước đó 56391aa nằm trong HEAD)
+- Artifact SHA256: 53b588bfa8690f44ae1fb6d7cdea1ababbd251af5c738a0fb1fd04ea7cd93e56; package 4A11554FF9BA2A05798E469E03A97EBE032C15D8DA1713D5B02C034D5280C3F5
+- Smoke test: health HTTP 200 (audit Safe tests PASS).
 
 ## Git
 - Branch: fix/qr-image-live-check (cắt từ origin/main 56391aa)
-- Commit SHA:
+- Commit SHA: 3b2f8fb (code)
 - PR:
-- Merge: PENDING_APPROVAL
+- Merge: fast-forward vào main
 - Merge SHA:
 
 ## Rủi ro, quyết định và việc còn lại
