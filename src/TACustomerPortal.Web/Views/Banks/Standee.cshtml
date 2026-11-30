@@ -94,16 +94,16 @@
             {
                 <div class="cp-standee__qr is-missing" data-cp-standee-noqr>Tài khoản chưa hoạt động nên chưa có mã QR.</div>
             }
+            @* Operator 2026-11-30: a compact box, labels left and values right; the VA (what the QR pays) stands out. *@
             <dl class="cp-standee__account">
                 <div><dt>Ngân hàng</dt><dd>@Model.Account.BankName</dd></div>
-                @* Operator 2026-11-30: write out the VA and the bank account separately. *@
                 @if (Model.Account.VaAccountNumber is string va)
                 {
-                    <div data-cp-standee-va><dt>Số tài khoản VA</dt><dd class="cp-standee__number">@va</dd></div>
-                    if (Model.Account.AccountNumber is string root && root != va) {<div data-cp-standee-root><dt>Số tài khoản ngân hàng</dt><dd>@root</dd></div>}
+                    <div class="is-main" data-cp-standee-va><dt>Số tài khoản VA</dt><dd class="cp-standee__number">@va</dd></div>
+                    if (Model.Account.AccountNumber is string root && root != va) {<div data-cp-standee-root><dt>TK ngân hàng</dt><dd>@root</dd></div>}
                 }
-                else {<div><dt>Số tài khoản ngân hàng</dt><dd class="cp-standee__number">@Model.Account.ReceiveAccount</dd></div>}
-                @if (Model.Account.AccountName is string holder) {<div><dt>Tên người nhận</dt><dd>@holder</dd></div>}
+                else {<div class="is-main"><dt>Số tài khoản</dt><dd class="cp-standee__number">@Model.Account.ReceiveAccount</dd></div>}
+                @if (Model.Account.AccountName is string holder) {<div><dt>Người nhận</dt><dd>@holder</dd></div>}
             </dl>
             <p class="cp-standee__hint">Quét bằng ứng dụng ngân hàng, nhập số tiền rồi xác nhận chuyển khoản.</p>
             <p class="cp-standee__credit">Thiết kế bởi hệ thống hoadontudong.vn</p>

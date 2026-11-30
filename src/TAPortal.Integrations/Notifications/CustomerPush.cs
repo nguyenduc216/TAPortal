@@ -295,16 +295,18 @@ public sealed class CustomerPushSender(ICustomerPushStore store, IHttpClientFact
     public static CustomerPushMessage? For(NotifiableTransaction t)
     {
         var events = NotificationPlanner.Events(t);
+        // Operator 2026-11-30: every credit reads as money arriving ("Tiền về"), also one without an order (a standee payment).
+        var title = $"Tiền về +{NotificationPlanner.Money(t.Amount)}";
         if (events.Contains(NotificationEvent.Payment) && t.OrderNo is not null)
         {
             var kind = NotificationPlanner.Kind(t.OrderNo);
             var url = kind == "Đơn" && t.OrderId is Guid o ? $"/Orders/Details/{o}" : "/Transactions";
-            return new($"Đã nhận {NotificationPlanner.Money(t.Amount)}",
+            return new(title,
                 $"{kind} {t.OrderNo}{(t.BuyerName is null ? "" : " · " + t.BuyerName)} — {NotificationPlanner.OrderStatusLabel(t.OrderStatus)} ({NotificationPlanner.Money(t.PaidAfter)}/{NotificationPlanner.Money(t.OrderAmount)})",
                 url, $"tx-{t.Id}");
         }
         if (events.Contains(NotificationEvent.Attention))
-            return new("Có giao dịch cần xử lý", $"{NotificationPlanner.Money(t.Amount)} vào tài khoản {t.AccountNumber}. Nội dung: {t.Content ?? "(không có)"}", "/Transactions", $"tx-{t.Id}");
+            return new(title, $"Vào TK {t.AccountNumber} · Nội dung: {t.Content ?? "(không có)"} · Chưa gán đơn hàng, xem tại Đối soát giao dịch.", "/Transactions", $"tx-{t.Id}");
         return null;
     }
 }

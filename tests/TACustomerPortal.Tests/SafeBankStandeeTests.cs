@@ -63,7 +63,7 @@ public sealed class SafeBankStandeeTests
         // Operator 2026-11-30: an upload tile (no visible file control), swatch colour pickers, VA and bank account written out.
         Assert.Contains("class=\"cp-upload\"", page);
         Assert.Contains("data-cp-sd-hex=\"accent\"", page);
-        Assert.Contains("Số tài khoản VA", page);
+        Assert.Contains("<div class=\"is-main\" data-cp-standee-va><dt>Số tài khoản VA</dt>", page);
         Assert.DoesNotContain("Tingee", page, StringComparison.OrdinalIgnoreCase);
 
         // An account that is not active has no QR; another company's account is not found.

@@ -83,12 +83,13 @@ public sealed class SafeCustomerPushTests
     {
         var order = Guid.NewGuid();
         var paid = CustomerPushSender.For(Tx(PaymentTxStatus.Matched, order, "DH261130-0001"))!;
-        Assert.StartsWith("Đã nhận 2.160.000", paid.Title);
+        Assert.StartsWith("Tiền về +2.160.000", paid.Title);
         Assert.Contains("Đơn DH261130-0001 · Công ty Sen", paid.Body);
         Assert.Equal($"/Orders/Details/{order}", paid.Url);
         Assert.Equal("tx-7", paid.Tag);
         var unmatched = CustomerPushSender.For(Tx(PaymentTxStatus.Unmatched, null, null))!;
-        Assert.Equal("Có giao dịch cần xử lý", unmatched.Title);
+        Assert.StartsWith("Tiền về +2.160.000", unmatched.Title);   // a standee payment without an order is money arriving too
+        Assert.Contains("Nội dung: DH2611300001", unmatched.Body);
         Assert.Equal("/Transactions", unmatched.Url);
     }
 
