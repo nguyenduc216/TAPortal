@@ -18,3 +18,4 @@
 | `ZALO-MINI-APP-CHG-20261117T142043Z-C7BB65` | 2026-11-17 | Mẫu tin OTP Zalo OA: mã mẫu OTP cấu hình trong Admin, gửi thử, bật kênh không cần mẫu thanh toán | 2dad1a7 | NOT_APPLICABLE | DEPLOYED 4289fad | MERGED |
 | `ZALO-MINI-APP-CHG-20261130T024114Z-F5D363` | 2026-11-30 | Mẫu ZNS mật khẩu tạm của T.A: cấu hình trong Admin, gửi khi đăng ký và khi T.A đặt lại mật khẩu, nút gửi thử | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `ZALO-MINI-APP-CHG-20261130T054041Z-98108B` | 2026-11-30 | Doanh nghiệp dùng chung Zalo OA của T.A để gửi ZNS cho khách mua hàng (tài khoản T.A trên Hóa đơn tự động) | 6eabf36 | NOT_APPLICABLE | DEPLOYED 6eabf36 | MERGED |
+| `ZALO-MINI-APP-CHG-20261130T071412Z-A62A82` | 2026-11-30 | Admin chọn doanh nghiệp dùng chung Zalo OA bằng ô gõ gợi ý (danh sách chip) | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |

@@ -90,6 +90,7 @@ builder.Services.AddScoped<ICustomerImportStore, SqlCustomerImportStore>();
 builder.Services.AddMemoryCache(); // the uploaded workbook between preview and confirmation (never written to disk)
 builder.Services.AddSingleton<ICustomerSecretProtector, AesGcmCustomerSecretProtector>();
 builder.Services.AddScoped<IDashboardStore, SqlDashboardStore>();
+builder.Services.AddScoped<ISharedOaCompanyStore, SqlSharedOaCompanyStore>(); // Cài đặt thông báo: Doanh nghiệp dùng chung OA
 builder.Services.AddScoped<IWorkTaskStore, SqlWorkTaskStore>();
 // Recurring tasks (Công việc → Việc lặp theo kỳ) are generated hourly; not registered without a database (tests, local).
 if (!string.IsNullOrWhiteSpace(builder.Configuration["Database:ConnectionString"]))

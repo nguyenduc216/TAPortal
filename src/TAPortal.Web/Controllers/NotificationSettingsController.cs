@@ -4,11 +4,13 @@ using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Options;
 using TAPortal.Integrations.Notifications;
 using TAPortal.Integrations.ZaloMiniApp;
+using TAPortal.Web.Services;
 
 namespace TAPortal.Web.Controllers;
 
 public sealed record ScopedChannel(string Scope, ChannelView View);
-public sealed record NotificationSettingsVm(string Tab, IReadOnlyList<ScopedChannel> Channels, IReadOnlyList<OutboxEntry> Recent, IReadOnlyList<string> Errors, string? ErrorChannel, string? StoreError);
+public sealed record NotificationSettingsVm(string Tab, IReadOnlyList<ScopedChannel> Channels, IReadOnlyList<OutboxEntry> Recent, IReadOnlyList<string> Errors, string? ErrorChannel, string? StoreError,
+    IReadOnlyList<SharedOaCompany>? Companies = null);
 
 // T.A's own notification channels (scope SYSTEM, operator decision 2026-11-05): Zalo OA, Telegram bot, Telegram group, SMTP.
 // They notify the companies that use the e-invoice portal (at the addresses each company sets in its portal) and T.A's
@@ -17,7 +19,7 @@ public sealed record NotificationSettingsVm(string Tab, IReadOnlyList<ScopedChan
 [Authorize(Policy = AdminPermissions.Policy.NotificationsManage)]
 // Operator 2026-11-15: two tabs. "Hóa đơn tự động" = SYSTEM channels that speak to customers; "Portal" = channels for
 // T.A staff: the PORTAL email channel (account emails, legal watch) and the SYSTEM Telegram group of the staff.
-public sealed class NotificationSettingsController(NotificationSettings settings, ILogger<NotificationSettingsController> logger) : Controller
+public sealed class NotificationSettingsController(NotificationSettings settings, ISharedOaCompanyStore companies, ILogger<NotificationSettingsController> logger) : Controller
 {
     public const string InvoiceTab = "invoice", PortalTab = "portal";
 
@@ -73,12 +75,19 @@ public sealed class NotificationSettingsController(NotificationSettings settings
             var channels = all.Where(c => NotificationCatalog.ForStaff(c.Scope, c.View.Channel) == (tab == PortalTab)).ToList();
             var recent = (await settings.RecentAsync(null, null, 100, HttpContext.RequestAborted))
                 .Where(o => (o.Scope != NotificationScope.Customer && NotificationCatalog.ForStaff(o.Scope, o.Channel)) == (tab == PortalTab)).Take(50).ToList();
-            return new(tab, channels, recent, errors, errorChannel, null);
+            return new(tab, channels, recent, errors, errorChannel, null, tab == InvoiceTab ? await Companies() : []);
         }
         catch (SqlException ex)
         {
             logger.LogWarning(ex, "NOTIFICATION_SETTINGS_UNAVAILABLE");
             return new(tab, [], [], errors, errorChannel, "Không đọc được dbo.NotificationChannels (đã chạy migration 020 chưa?).");
         }
+    }
+
+    // The suggestion list of "Doanh nghiệp dùng chung OA"; without it the saved companies still show (by tax code).
+    private async Task<IReadOnlyList<SharedOaCompany>> Companies()
+    {
+        try { return await companies.ListAsync(HttpContext.RequestAborted); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "SHARED_OA_COMPANIES_UNAVAILABLE"); return []; }
     }
 }

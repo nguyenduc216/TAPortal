@@ -477,3 +477,13 @@
 .ta-sp-add{display:flex;gap:.5rem;align-items:center;padding:var(--ta-sp-4,1rem) var(--ta-sp-5,1.25rem);border-top:1px solid var(--ta-border,#e2e8f0);max-width:720px}
 .ta-sp-add .form-select{flex:1;min-width:0}
 @media (max-width:991.98px){.ta-sp-detail{grid-template-columns:1fr}}
+
+/* ---- Cài đặt thông báo → Doanh nghiệp dùng chung OA (operator 2026-11-30; wwwroot/js/ta-notify.js) ------------------ */
+.ta-oa-companies__picked { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; }
+.ta-oa-companies__picked:empty { display: none; }
+.ta-oa-companies__picked .ta-chip { padding-right: 4px; }
+.ta-oa-companies__picked .ta-chip > span { overflow: hidden; text-overflow: ellipsis; }
+.ta-oa-companies__remove { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%;
+    background: transparent; color: var(--tblr-secondary, #667382); line-height: 1; cursor: pointer; }
+.ta-oa-companies__remove:hover, .ta-oa-companies__remove:focus-visible { background: var(--ta-gold-soft, #fff4dc); color: var(--ta-text); }
+.ta-oa-companies [data-ns-companies-none] { margin: 0 0 6px; }
