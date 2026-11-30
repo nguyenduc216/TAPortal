@@ -104,6 +104,8 @@ public sealed class SafeCustomerPushTests
         Assert.Contains("addEventListener('push'", sw);
         Assert.Contains("addEventListener('notificationclick'", sw);
         Assert.DoesNotContain("caches.", sw);   // never serves a stale signed-in page
+        // Operator 2026-11-30: an open page also shows the push inside the page (sw.js -> postMessage -> customer.js toast).
+        Assert.Contains("postMessage({ type: 'cp-push'", sw);
         Assert.Contains("<link rel=\"manifest\" href=\"~/manifest.webmanifest\" />", Read("Views", "Shared", "_Layout.cshtml"));
         // "Tải ứng dụng" outside the login form, and in the settings (personal page, notification settings).
         var login = Read("Views", "Account", "Login.cshtml");
@@ -124,6 +126,8 @@ public sealed class SafeCustomerPushTests
         Assert.Contains("CREATE TABLE dbo.CustomerPushPreferences", File.ReadAllText(Path.Combine(RepoRoot(), "database", "migrations", "076-web-push.sql")));
         var js = Read("wwwroot", "js", "customer.js");
         Assert.Contains("Notification.permission !== \"default\" || later()", js);
+        Assert.Contains("e.data?.type === \"cp-push\"", js);
+        Assert.Contains(".cp-push-toast {", Read("wwwroot", "css", "customer.css"));
         Assert.Contains("navigator.serviceWorker.register(\"/sw.js\")", js);
         Assert.Contains("beforeinstallprompt", js);
         Assert.Contains("pushManager.subscribe({ userVisibleOnly: true", js);
