@@ -93,3 +93,4 @@ CHECKPOINT_4A: PASS (existing artifact integrity, isolated localhost startup and
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261130T071022Z-472381` | 2026-11-30 | Tong quan bo the Sap ra mat, liet ke dich vu dang chay | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261128T162525Z-DC1C92` | 2026-11-28 | Huong dan su dung tung buoc (product tour) trong Hoa don tu dong | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261130T073626Z-B1B9D0` | 2026-11-30 | Timeline cai dat ban dau tren Tong quan va tour cho tung buoc | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `CUSTOMER-PORTAL-FOUNDATION-CHG-20261130T082043Z-0DB6B9` | 2026-11-30 | Tien do don: dong trang thai truoc, bo so tien | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |

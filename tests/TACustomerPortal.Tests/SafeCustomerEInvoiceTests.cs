@@ -314,6 +314,8 @@ public sealed class SafeCustomerEInvoiceTests
         page = WebUtility.HtmlDecode(await Client(f).GetStringAsync($"/orders/details/{unpaid.Id}"));
         Assert.DoesNotContain("data-cp-qr-paid", page);
         Assert.Contains("data-cp-step=\"created\" data-cp-step-state=\"Done\"", page);   // its QR exists
+        Assert.Contains("Đã tạo QR / link thanh toán", page);   // status first, then the time; no amount on the timeline
+        Assert.DoesNotContain("<span class=\"cp-flow__line\">Số tiền", page);
         Assert.Contains("data-cp-step=\"paid\" data-cp-step-state=\"Todo\"", page);
         Assert.Contains("data-cp-step=\"invoice\" data-cp-step-state=\"Skipped\"", page);
         Assert.DoesNotContain("data-cp-step=\"invoice-email\"", page);
