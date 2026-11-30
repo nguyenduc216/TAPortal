@@ -271,69 +271,99 @@
     }
   }
   if (!body.hasAttribute('data-video-full')) return;
+  // Full screen on load (operator 2026-11-30): the video fills the whole screen at once (page overlay); the first tap also
+  // asks the browser for real fullscreen (it needs a tap). While the sound is off, "Chạm để bật tiếng" floats on the video.
   const home = document.createComment('video');
   video.before(home);
   const box = document.createElement('div');
   box.className = 'vd-overlay';
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-label', 'Xem video');
-  box.innerHTML = '<div class="vd-overlay-bar"><button type="button" data-vd="sound">🔇 Chạm để bật tiếng</button>' +
-    '<button type="button" data-vd="fs">⛶ Toàn màn hình</button><button type="button" data-vd="close" aria-label="Đóng video">✕ Đóng</button></div>';
-  box.prepend(video);
+  box.innerHTML = '<div class="vd-stage"><button type="button" class="vd-sound" data-vd="sound">🔇 Chạm để bật tiếng</button>' +
+    '<div class="vd-overlay-bar"><button type="button" data-vd="fs" aria-label="Toàn màn hình">⛶</button>' +
+    '<button type="button" data-vd="close" aria-label="Đóng video">✕ Đóng</button></div></div>';
+  const stage = box.firstElementChild;
+  stage.prepend(video);
   const strip = body.querySelector('.vd-strip');
   const stripHome = document.createComment('strip');
   if (strip) { strip.before(stripHome); box.classList.add('has-strip'); box.append(strip); }
   document.body.append(box);
   document.documentElement.classList.add('vd-locked');
   const sound = box.querySelector('[data-vd="sound"]');
+  const fsButton = box.querySelector('[data-vd="fs"]');
   const syncSound = () => { sound.hidden = !video.muted; };
   syncSound();
   video.addEventListener('volumechange', syncSound);
-  sound.addEventListener('click', () => { video.muted = false; video.play().catch(() => {}); });
-  box.querySelector('[data-vd="fs"]').addEventListener('click', () => {
-    video.muted = false;
-    const req = video.requestFullscreen || video.webkitRequestFullscreen || video.webkitEnterFullscreen;
-    if (req) Promise.resolve(req.call(video)).catch(() => {});
-    video.play().catch(() => {});
+  const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  // The overlay itself goes fullscreen, so the floating sound button and the bar stay on top of the video. iPhones only
+  // let the <video> go fullscreen: there the page overlay already fills the screen, so it is not forced.
+  const goFull = () => {
+    if (isFull() || !box.isConnected) return;
+    const req = box.requestFullscreen || box.webkitRequestFullscreen;
+    if (req) Promise.resolve(req.call(box)).catch(() => {});
+  };
+  const syncFs = () => { fsButton.textContent = isFull() ? '🗗' : '⛶'; fsButton.setAttribute('aria-label', isFull() ? 'Thoát toàn màn hình' : 'Toàn màn hình'); };
+  document.addEventListener('fullscreenchange', syncFs);
+  document.addEventListener('webkitfullscreenchange', syncFs);
+  const unmute = () => { video.muted = false; video.play().catch(() => {}); };
+  sound.addEventListener('click', () => { unmute(); goFull(); });
+  fsButton.addEventListener('click', () => {
+    if (isFull()) { (document.exitFullscreen || document.webkitExitFullscreen)?.call(document); return; }
+    unmute();
+    if (box.requestFullscreen || box.webkitRequestFullscreen) goFull();
+    else video.webkitEnterFullscreen?.();
   });
   const close = () => {
     if (!box.isConnected) return;
+    if (isFull()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {});
     home.replaceWith(video);
     if (strip) stripHome.replaceWith(strip);
     box.remove();
     document.documentElement.classList.remove('vd-locked');
     removeEventListener('keydown', onKey);
+    document.removeEventListener('fullscreenchange', syncFs);
+    document.removeEventListener('webkitfullscreenchange', syncFs);
   };
-  const onKey = e => { if (e.key === 'Escape') close(); };
+  const onKey = e => { if (e.key === 'Escape' && !isFull()) close(); };
   addEventListener('keydown', onKey);
   box.querySelector('[data-vd="close"]').addEventListener('click', close);
-  box.addEventListener('click', e => { if (e.target === box) close(); });
+  // The first tap on the video (not on Đóng / the other videos) also takes the real fullscreen.
+  stage.addEventListener('click', e => { if (!e.target.closest('[data-vd="close"], [data-vd="fs"]')) goFull(); });
   // With the slider the overlay stays open at the end so the next video can be picked.
-  if (!strip) video.addEventListener('ended', close);
 })();
 
-// Article videos: many clips end on black frames (fade-out). When a video ends, step back to the last frame that is not
-// black, so the player keeps showing the final scene instead of a black box. Frames are read from a small canvas
-// (same-origin /media videos); a video that cannot be read is left as it is.
+// End of a video (operator 2026-11-30): many clips end on black frames, so when a video ends its cover (the poster) or,
+// without one, the T.A logo covers the player, with "Xem lại". Playing again (button or the player) hides it.
 (() => {
-  // .vd-overlay: the full-screen overlay has already moved the video out of the article.
   document.querySelectorAll('.ar-body video, .vd-overlay video').forEach(video => {
-    video.addEventListener('ended', async () => {
-      const end = video.duration;
-      if (!Number.isFinite(end) || end < 1) return;
-      const canvas = document.createElement('canvas');
-      canvas.width = 32; canvas.height = 18;
-      const g = canvas.getContext('2d', { willReadFrequently: true });
-      const seek = t => new Promise(resolve => { video.addEventListener('seeked', resolve, { once: true }); video.currentTime = t; });
-      for (let back = 0.1; back <= 5 && end - back > 0; back += 0.25) {
-        await seek(end - back);
-        if (!video.paused) return; // the viewer pressed play meanwhile
-        let data;
-        try { g.drawImage(video, 0, 0, 32, 18); data = g.getImageData(0, 0, 32, 18).data; } catch { return; }
-        let sum = 0;
-        for (let i = 0; i < data.length; i += 4) sum += data[i] + data[i + 1] + data[i + 2];
-        if (sum / (data.length / 4 * 3) > 16) return;
+    let card = null;
+    const hide = () => { if (card) card.hidden = true; };
+    video.addEventListener('play', hide);
+    video.addEventListener('seeking', () => { if (video.currentTime < video.duration - 0.5) hide(); });
+    video.addEventListener('ended', () => {
+      if (!card) {
+        card = document.createElement('div');
+        card.className = 'vd-endcard' + (video.poster ? '' : ' is-logo');
+        const img = document.createElement('img');
+        img.alt = '';
+        img.src = video.poster || '/site-assets/ta-logo.png';
+        const again = document.createElement('button');
+        again.type = 'button';
+        again.textContent = '↻ Xem lại';
+        again.addEventListener('click', e => { e.stopPropagation(); hide(); video.currentTime = 0; video.play().catch(() => {}); });
+        card.append(img, again);
       }
+      // The card sits over the video in its box: the full-screen stage, or a frame added around an article video.
+      let host = video.parentElement;
+      if (!host.matches('.vd-stage, .vd-frame')) {
+        const frame = document.createElement('span');
+        frame.className = 'vd-frame';
+        video.replaceWith(frame);
+        frame.append(video);
+        host = frame;
+      }
+      host.append(card);
+      card.hidden = false;
     });
   });
 })();

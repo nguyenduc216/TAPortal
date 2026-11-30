@@ -404,23 +404,38 @@ textarea.cp-input { height: auto; min-height: 72px; padding-top: 8px; padding-bo
 .cp-qr--paid strong { font-size: 15px; color: var(--cp-ink); }
 .cp-qr__done { display: grid; place-items: center; width: 112px; height: 112px; border-radius: 50%; background: var(--cp-green-50); color: var(--cp-green-600); }
 .cp-qr__done .ta-icon { width: 64px; height: 64px; }
-.cp-timeline { list-style: none; margin: 0; padding: 14px 18px 18px; }
-.cp-timeline__step { position: relative; display: grid; grid-template-columns: 30px 1fr; gap: 12px; padding-bottom: 16px; }
-.cp-timeline__step:last-child { padding-bottom: 0; }
-.cp-timeline__step:not(:last-child)::after { content: ""; position: absolute; left: 14px; top: 32px; bottom: 2px; width: 2px; background: var(--cp-line); }
-.cp-timeline__step.is-done:not(:last-child)::after { background: var(--cp-green-600); opacity: .35; }
-.cp-timeline__dot { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--cp-line); background: var(--cp-surface); color: var(--cp-ink-3); }
-.cp-timeline__dot .ta-icon { width: 16px; height: 16px; }
-.cp-timeline__step.is-done .cp-timeline__dot { border-color: var(--cp-green-600); background: var(--cp-green-600); color: #fff; }
-.cp-timeline__step.is-warn .cp-timeline__dot { border-color: var(--cp-gold-500); background: var(--cp-gold-100); color: var(--cp-gold-800); }
-.cp-timeline__step.is-off .cp-timeline__dot { border-style: dashed; }
-.cp-timeline__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-top: 4px; font-size: 13px; }
-.cp-timeline__body strong { font-size: 13.5px; color: var(--cp-ink); }
-.cp-timeline__summary { font-weight: 600; color: var(--cp-ink-2); }
-.cp-timeline__step.is-warn .cp-timeline__summary { color: var(--cp-gold-800); }
-.cp-timeline__step.is-off .cp-timeline__body, .cp-timeline__step.is-todo .cp-timeline__summary { color: var(--cp-ink-3); }
-.cp-timeline__line { color: var(--cp-ink-3); font-size: 12px; overflow-wrap: anywhere; }
-.cp-timeline__body .cp-linkbtn { align-self: flex-start; font-size: 12.5px; margin-top: 2px; }
+/* Tiến độ đơn hàng: steps left to right on top of the order page; vertical on phones. Green done, red stopped,
+   yellow skipped, grey not yet. The line after a step takes the step's colour. */
+.cp-flow-card { margin-bottom: 14px; }
+.cp-flow { --cp-flow-done: #16A34A; --cp-flow-stop: #DC2626; --cp-flow-skip: #EAB308; --cp-flow-todo: #CBD5E1;
+    list-style: none; margin: 0; padding: 18px 18px 16px; display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 0; }
+.cp-flow__step { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 0 8px; min-width: 0; }
+.cp-flow__step:not(:last-child)::after { content: ""; position: absolute; top: 17px; left: calc(50% + 24px); right: calc(-50% + 24px); height: 3px; border-radius: 3px; background: var(--cp-flow-todo); }
+.cp-flow__step.is-done:not(:last-child)::after { background: var(--cp-flow-done); }
+.cp-flow__step.is-stopped:not(:last-child)::after { background: var(--cp-flow-stop); }
+.cp-flow__step.is-skipped:not(:last-child)::after { background: var(--cp-flow-skip); }
+.cp-flow__dot { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--cp-flow-todo); background: var(--cp-surface); color: var(--cp-ink-3); flex: none; }
+.cp-flow__dot .ta-icon { width: 18px; height: 18px; }
+.cp-flow__step.is-done .cp-flow__dot { border-color: var(--cp-flow-done); background: var(--cp-flow-done); color: #fff; }
+.cp-flow__step.is-stopped .cp-flow__dot { border-color: var(--cp-flow-stop); background: var(--cp-flow-stop); color: #fff; }
+.cp-flow__step.is-skipped .cp-flow__dot { border-color: var(--cp-flow-skip); background: #FEF3C7; color: #854D0E; }
+.cp-flow__body { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; font-size: 12.5px; }
+.cp-flow__body strong { font-size: 13.5px; color: var(--cp-ink); }
+.cp-flow__summary { font-weight: 600; color: var(--cp-ink-2); }
+.cp-flow__step.is-done .cp-flow__summary { color: #15803D; }
+.cp-flow__step.is-stopped .cp-flow__summary { color: #B91C1C; }
+.cp-flow__step.is-skipped .cp-flow__summary { color: #854D0E; }
+.cp-flow__step.is-todo .cp-flow__summary { color: var(--cp-ink-3); font-weight: 500; }
+.cp-flow__line { color: var(--cp-ink-3); font-size: 12px; overflow-wrap: anywhere; }
+.cp-flow__body .cp-linkbtn { font-size: 12.5px; margin-top: 2px; }
+.cp-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+@media (max-width: 760px) {
+    .cp-flow { grid-auto-flow: row; padding: 14px 16px; }
+    .cp-flow__step { flex-direction: row; align-items: flex-start; text-align: left; gap: 12px; padding: 0 0 16px; }
+    .cp-flow__step:last-child { padding-bottom: 0; }
+    .cp-flow__step:not(:last-child)::after { top: 40px; bottom: 4px; left: 17px; right: auto; width: 3px; height: auto; }
+    .cp-flow__body { align-items: flex-start; padding-top: 6px; }
+}
 .cp-notice { padding: 10px 0; border-bottom: 1px solid var(--cp-line); }
 .cp-notice__meta { font-size: 13px; overflow-wrap: anywhere; }
 .cp-notice__subject { margin-top: 6px; font-weight: 600; font-size: 13px; }
@@ -962,3 +977,9 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-select__option[aria-disabled="true"] { color: var(--cp-ink-3); cursor: not-allowed; background: none; }
 .cp-select__group { padding: 10px 10px 4px; color: var(--cp-ink-3); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
 .cp-select__empty { padding: 10px; color: var(--cp-ink-3); }
+/* "Tạo QR" on the collapsed panel's title row; warning note in the confirmation (operator 2026-11-30). */
+.cp-reissue__quick { margin-left: auto; }
+.cp-reissue > summary:has(.cp-reissue__quick)::after { margin-left: 4px; }
+.cp-alert--warn { background: #FFFBEB; border-color: #FCD34D; color: #92400E; margin-bottom: 0; }
+.cp-alert--warn .ta-icon { flex: none; width: 18px; height: 18px; }
+button.cp-flow__summary { font-weight: 600; }

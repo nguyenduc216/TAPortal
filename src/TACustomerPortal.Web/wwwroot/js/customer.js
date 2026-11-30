@@ -587,7 +587,8 @@ document.addEventListener("click", event => {
 // Read-only dialogs opened by a button (order details: customer info, invoice email). Order-form dialogs have their own handler.
 document.addEventListener("click", event => {
     const opener = event.target.closest?.("[data-cp-show-dialog]");
-    if (opener) { document.getElementById(opener.dataset.cpShowDialog)?.showModal(); return; }
+    // preventDefault: a button inside a <summary> ("Tạo QR") opens its dialog without folding the panel.
+    if (opener) { event.preventDefault(); document.getElementById(opener.dataset.cpShowDialog)?.showModal(); return; }
     if (event.target.closest?.("form[data-cp-order-form]")) return;
     if (event.target.closest?.("[data-cp-dialog-close]")) { event.target.closest("dialog")?.close(); return; }
     if (event.target instanceof HTMLDialogElement && event.target.matches("[data-cp-contact-dialog],[data-cp-invoice-email-dialog],[data-cp-notice-dialog],[data-cp-add-template-dialog]")) event.target.close();

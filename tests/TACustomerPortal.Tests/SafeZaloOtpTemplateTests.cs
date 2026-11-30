@@ -189,6 +189,7 @@ public sealed class SafeZaloOtpTemplateTests
         public Task<bool> ReplaceSecretAsync(string scope, Guid? customerId, string channel, int expectedVersion, byte[] secret, CancellationToken ct = default) => throw Down();
         public Task RecordTestAsync(string scope, Guid? customerId, string channel, string result, CancellationToken ct = default) => throw Down();
         public Task<NotificationRecipients> RecipientsAsync(Guid customerId, CancellationToken ct = default) => throw Down();
+        public Task<string?> CustomerTaxCodeAsync(Guid customerId, CancellationToken ct = default) => throw Down();
         public Task SaveRecipientsAsync(Guid customerId, NotificationRecipients recipients, Guid actor, CancellationToken ct = default) => throw Down();
         public Task<IReadOnlyList<NotifiableTransaction>> UnnotifiedAsync(DateTime sinceUtc, int max, CancellationToken ct = default) => throw Down();
         public Task EnqueueAsync(long transactionId, IReadOnlyList<OutboxMessage> messages, CancellationToken ct = default) => throw Down();
