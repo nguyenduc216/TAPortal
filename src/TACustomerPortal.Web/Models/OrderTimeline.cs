@@ -27,7 +27,12 @@ public static class OrderTimeline
         var paidFull = o.Amount > 0 && o.PaidAmount >= o.Amount;
         var cancelled = status is OrderStatus.Cancelled;
 
-        steps.Add(new("created", "file-invoice", "Tạo đơn hàng", TimelineState.Done, PaymentText.VietnamTime(o.CreatedAt), [$"Số tiền {PaymentText.Money(o.Amount)}"]));
+        // The order step is done only once its QR / payment link exists (operator 2026-11-30): a saved draft is still grey.
+        var hasQr = o.QrPayload is not null || o.PaidAmount > 0 || o.Status is not (OrderStatus.Draft or OrderStatus.Cancelled);
+        steps.Add(hasQr
+            ? new("created", "file-invoice", "Tạo đơn hàng", TimelineState.Done, PaymentText.VietnamTime(o.CreatedAt), [$"Số tiền {PaymentText.Money(o.Amount)}", "Đã tạo QR / link thanh toán"])
+            : new("created", "file-invoice", "Tạo đơn hàng", cancelled ? TimelineState.Skipped : TimelineState.Todo, cancelled ? "Hủy trước khi tạo QR" : "Đã lưu, chưa tạo QR",
+                [$"Lưu lúc {PaymentText.VietnamTime(o.CreatedAt)}", $"Số tiền {PaymentText.Money(o.Amount)}"]));
 
         // Payment: how many transfers, and how much of the order they cover.
         var payLines = payments.Select(p => $"{PaymentText.VietnamTime(p.At)} · {PaymentText.Money(p.Amount)}"

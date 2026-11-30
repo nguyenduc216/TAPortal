@@ -313,9 +313,17 @@ public sealed class SafeCustomerEInvoiceTests
         payments.Orders.Add((A, unpaid));
         page = WebUtility.HtmlDecode(await Client(f).GetStringAsync($"/orders/details/{unpaid.Id}"));
         Assert.DoesNotContain("data-cp-qr-paid", page);
+        Assert.Contains("data-cp-step=\"created\" data-cp-step-state=\"Done\"", page);   // its QR exists
         Assert.Contains("data-cp-step=\"paid\" data-cp-step-state=\"Todo\"", page);
         Assert.Contains("data-cp-step=\"invoice\" data-cp-step-state=\"Skipped\"", page);
         Assert.DoesNotContain("data-cp-step=\"invoice-email\"", page);
+
+        // Saved but no QR yet (operator 2026-11-30): "Tạo đơn hàng" is not done until the QR / payment link is created.
+        var draft = unpaid with { Id = Guid.NewGuid(), Status = OrderStatus.Draft, QrPayload = null };
+        payments.Orders.Add((A, draft));
+        page = WebUtility.HtmlDecode(await Client(f).GetStringAsync($"/orders/details/{draft.Id}"));
+        Assert.Contains("data-cp-step=\"created\" data-cp-step-state=\"Todo\"", page);
+        Assert.Contains("Đã lưu, chưa tạo QR", page);
     }
 
     [Fact]
