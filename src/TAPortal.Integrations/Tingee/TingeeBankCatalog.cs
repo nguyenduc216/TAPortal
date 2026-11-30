@@ -80,7 +80,9 @@ public static class TingeeBankCatalog
         Bank("970422", "MBB", "MB Bank", AllTypes, t => Rule(t, t == TingeeAccountTypes.Business ? [TingeeBankField.AccountNumber, TingeeBankField.AccountName, TingeeBankField.Identity, TingeeBankField.Mobile] : Personalish(),
             dynamicQr: true, root: false, note: t == TingeeAccountTypes.Business ? "Tài khoản doanh nghiệp MB: ô giấy tờ nhập mã số thuế doanh nghiệp. Tài khoản cần T.A/Tingee cấu hình trước." : null)),
         Bank("970432", "VPB", "VPBank", AllTypes, t => Rule(t, t == TingeeAccountTypes.Business ? [TingeeBankField.AccountNumber, TingeeBankField.AccountName] : [TingeeBankField.AccountNumber, TingeeBankField.AccountName, TingeeBankField.Identity],
-            dynamicQr: t == TingeeAccountTypes.Business, root: t != TingeeAccountTypes.Household,
+            // Docs v1.2.4 (read 2026-12-01): dynamic QR for household and business; the root account only for business
+            // ("Chưa hỗ trợ STK gốc cho Cá nhân, HKD").
+            dynamicQr: t != TingeeAccountTypes.Personal, root: t == TingeeAccountTypes.Business,
             note: t == TingeeAccountTypes.Personal ? null : "Có thể cần API key riêng của merchant (Tingee mã 1133).")),
         Bank("970416", "ACB", "ACB", AllTypes, t => Rule(t,
             t == TingeeAccountTypes.Personal ? [TingeeBankField.AccountNumber, TingeeBankField.AccountName, TingeeBankField.Mobile]
@@ -90,7 +92,8 @@ public static class TingeeBankCatalog
             ? Rule(t, [TingeeBankField.AccountNumber, TingeeBankField.VaSuffix, TingeeBankField.MerchantName], dynamicQr: true, root: true,
                 note: "Tài khoản doanh nghiệp OCB cần T.A/Tingee cấu hình trước.")
             : Rule(t, Personalish(), dynamicQr: t == TingeeAccountTypes.Personal, root: t == TingeeAccountTypes.Household)),
-        Bank("970423", "TPB", "TPBank", AllTypes, t => Rule(t, [], dynamicQr: false, root: true, asyncResult: true,
+        // Docs v1.2.4: personal and household accounts have no VA at TPBank, only the root account.
+        Bank("970423", "TPB", "TPBank", AllTypes, t => Rule(t, [], dynamicQr: false, root: true, asyncResult: true, vaSupported: t == TingeeAccountTypes.Business,
             note: "Khách hàng xác thực trên TPBank; kết quả liên kết được ngân hàng gửi về sau.")),
         Bank("970403", "STB", "Sacombank", [TingeeAccountTypes.Personal, TingeeAccountTypes.Household], t => Rule(t, Personalish(), dynamicQr: false, root: false)),
         Bank("970441", "VIB", "VIB", AllTypes, t => Rule(t, t == TingeeAccountTypes.Business ? [TingeeBankField.AccountNumber] : [TingeeBankField.AccountNumber, TingeeBankField.AccountName, TingeeBankField.Identity],
