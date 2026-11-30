@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
+using TACustomerPortal.Web.Models;
 using TACustomerPortal.Web.Services;
 using TAPortal.Integrations.Tingee;
 
@@ -43,5 +45,36 @@ public sealed class SafeQrLivenessTests
         var status = JsonSerializer.Deserialize<TingeeQrStatus>("""{"billInfo":{"billId":"QRD1","amount":"54000","status":"fully-paid","expireInMinute":1405}}""",
             new JsonSerializerOptions { NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString })!;
         Assert.Equal(1405, status.BillInfo!.ExpireInMinute);
+    }
+    /// <summary>
+    /// Operator 2026-11-30: MB removed dynamic QRs about an hour after creation, and a QR picture sent from the link showed a
+    /// code already gone. Pages check at most every 5 minutes; the picture link checks on every opening.
+    /// </summary>
+    [Fact]
+    public async Task ThePictureLinkChecksTheQrEveryTimeWhilePagesWaitFiveMinutes()
+    {
+        var customer = Guid.NewGuid();
+        var store = new SafeCustomerPaymentsTests.MemoryPaymentStore();
+        store.Merchants[customer] = 9001;
+        var bank = SafeCustomerPaymentsTests.Bank("970422", BankStatus.Active) with { VaAccountNumber = "VQRBASE" };
+        store.Banks.Add((customer, bank));
+        var order = new Order(Guid.NewGuid(), "DH261130-0001", null, null, bank.Id, null, 2_160_000, 0, OrderStatus.Awaiting, TingeeQrTypes.Recurring,
+            "OLDPAYLOAD", "VQROLD", "BILLOLD", 1440, DateTime.UtcNow.AddHours(18), true, OrderInvoiceStatus.None, null, DateTime.UtcNow, []);
+        store.Orders.Add((customer, order));
+        var tingee = new SafeCustomerPaymentsTests.FakeTingee();
+        var payments = new OrderPayments(store, tingee, TimeProvider.System, NullLogger<OrderPayments>.Instance);
+
+        // Alive at the first look.
+        Assert.Same(order, await payments.EnsureLiveQrAsync(customer, order, QrLiveness.SystemActor));
+        // Gone at the bank a minute later: a page view inside the 5 minutes keeps the old code ...
+        tingee.StatusError = new TingeeApiException(QrLiveness.BillMissing, "Bill không tồn tại.");
+        Assert.Equal("OLDPAYLOAD", (await payments.EnsureLiveQrAsync(customer, order, QrLiveness.SystemActor)).QrPayload);
+        Assert.Empty(tingee.DynamicQrRequests);
+        // ... the picture link checks again and draws a new, live code.
+        var fresh = await payments.EnsureLiveQrAsync(customer, order, QrLiveness.SystemActor, always: true);
+        Assert.Single(tingee.DynamicQrRequests);
+        Assert.NotEqual("OLDPAYLOAD", fresh.QrPayload);
+        Assert.Equal(fresh.QrPayload, store.Orders.Single().Order.QrPayload);
+        Assert.Equal("VQRBASE", tingee.DynamicQrRequests[0].VaAccountNumber);
     }
 }
