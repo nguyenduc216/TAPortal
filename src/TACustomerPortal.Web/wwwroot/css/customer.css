@@ -735,6 +735,11 @@ textarea.cp-input { height: auto; min-height: 72px; padding-top: 8px; padding-bo
 @media (max-width: 560px) { .cp-product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .cp-dialog { padding: 14px; } }
 /* Payment page: copy buttons beside the account, amount and transfer content. */
 .cp-pay__copy { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; }
+/* Operator 2026-11-30: a value with its copy button stays on one line (codes like DH2611300001 no longer break). */
+.cp-pay__facts > div:has(> .cp-pay__copy) { align-items: center; }
+.cp-pay__facts > div:has(> .cp-pay__copy) dt { flex: 0 1 auto; min-width: 0; }
+.cp-pay__copy { flex: none; max-width: 100%; }
+.cp-pay__copy > span { white-space: nowrap; overflow-wrap: normal; }
 .cp-pay__copy button { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border: 1px solid var(--cp-line); border-radius: 8px; background: var(--cp-surface); color: var(--cp-ink-3); cursor: pointer; }
 .cp-pay__copy button:hover { background: var(--cp-hover-bg); border-color: var(--cp-hover-line); color: var(--cp-ink); }
 .cp-pay__copy button.is-copied { background: var(--cp-green-100); border-color: var(--cp-green-500); color: var(--cp-green-700); }
