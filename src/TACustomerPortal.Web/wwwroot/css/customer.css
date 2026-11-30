@@ -982,4 +982,8 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-reissue > summary:has(.cp-reissue__quick)::after { margin-left: 4px; }
 .cp-alert--warn { background: #FFFBEB; border-color: #FCD34D; color: #92400E; margin-bottom: 0; }
 .cp-alert--warn .ta-icon { flex: none; width: 18px; height: 18px; }
-button.cp-flow__summary { font-weight: 600; }
+/* "Tạo QR ngay" under a saved order without QR: a clear blue link-button (operator 2026-11-30: "đường link nổi bật hơn"). */
+.cp-flow__cta { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 2px; padding: 5px 12px; border: 1px solid var(--cp-blue-600); border-radius: 999px; background: var(--cp-blue-50); color: var(--cp-blue-700); font: inherit; font-size: 13px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.cp-flow__cta .ta-icon { width: 15px; height: 15px; }
+.cp-flow__cta:hover { background: var(--cp-blue-600); color: #fff; }
+.cp-flow__cta:focus-visible { outline: none; box-shadow: var(--cp-ring); }
