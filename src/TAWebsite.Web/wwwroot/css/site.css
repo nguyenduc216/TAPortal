@@ -51,7 +51,8 @@
 .form-sent .ct-wizard{display:none}
 
 /* Nội dung T.A cần bổ sung (thay cho ghi chú mockup): nhãn đỏ, đọc được trên nền sáng và nền tối. */
-.ta-todo{display:inline;color:#c62828!important;background:#ffebee;border:1px dashed #e53935;border-radius:4px;padding:1px 6px;font-weight:700;font-style:normal;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+/* "T.A bổ sung: …" notes (content still waiting for T.A to confirm) stay in the HTML for the team but are hidden from visitors. */
+.ta-todo{display:none!important}
 /* Media in articles: YouTube / MP4 player (16:9) and PDF download button (Admin → Media). */
 .ar-body .ar-video{margin:24px 0}
 .ar-body .ar-video-frame{position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#0b1f33}
