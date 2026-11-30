@@ -935,6 +935,28 @@ window.cpQrCanvas = async (info, source) => {
         else say(box, "");
     };
 
+    // In-page notice of a push (operator 2026-11-30): sw.js forwards each push to the open pages, so it is seen here even
+    // when Windows / the phone keeps system notifications quiet. Stays 10 s; tap opens the page it is about.
+    const toast = m => {
+        let stack = document.querySelector("[data-cp-push-toasts]");
+        if (!stack) { stack = Object.assign(document.createElement("div"), { className: "cp-push-toasts" }); stack.dataset.cpPushToasts = ""; stack.setAttribute("aria-live", "polite"); document.body.append(stack); }
+        const item = document.createElement("div");
+        item.className = "cp-push-toast";
+        item.setAttribute("role", "status");
+        const link = Object.assign(document.createElement("a"), { className: "cp-push-toast__link", href: m.url || "/" });
+        link.append(Object.assign(document.createElement("img"), { src: "/images/app-192.png", alt: "", width: 36, height: 36 }));
+        const text = document.createElement("span");
+        text.append(Object.assign(document.createElement("strong"), { textContent: m.title || "Hóa đơn tự động" }), Object.assign(document.createElement("small"), { textContent: m.body || "" }));
+        link.append(text);
+        const close = Object.assign(document.createElement("button"), { type: "button", className: "cp-push-toast__close", textContent: "×" });
+        close.setAttribute("aria-label", "Đóng");
+        close.addEventListener("click", () => item.remove());
+        item.append(link, close);
+        stack.prepend(item);
+        setTimeout(() => item.remove(), 10000);
+    };
+    navigator.serviceWorker?.addEventListener("message", e => { if (e.data?.type === "cp-push") toast(e.data); });
+
     const init = () => { renderApp(); document.querySelectorAll("[data-cp-push]").forEach(renderPush); };
     window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); prompt = e; renderApp(); });
     window.addEventListener("appinstalled", () => { prompt = null; renderApp(); });
