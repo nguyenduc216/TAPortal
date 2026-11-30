@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" role="img" aria-label="Màn hình xác nhận chuyển khoản: kiểm tra người nhận, số tiền, nội dung rồi bấm Xác nhận">
+  <!-- Phone: the bank app's confirmation screen -->
+  <rect x="70" y="4" width="180" height="192" rx="18" fill="#0F172A"/>
+  <rect x="77" y="12" width="166" height="176" rx="12" fill="#fff"/>
+  <text x="160" y="31" text-anchor="middle" font-family="Segoe UI, Roboto, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0F172A">Xác nhận chuyển khoản</text>
+  <line x1="85" y1="39" x2="235" y2="39" stroke="#E2E8F0"/>
+  <g font-family="Segoe UI, Roboto, Arial, sans-serif">
+    <rect x="85" y="45" width="150" height="30" rx="6" fill="#F0FDF4" stroke="#16A34A" stroke-width="1.6"/>
+    <text x="92" y="57" font-size="7.5" fill="#64748B">Người nhận</text>
+    <text x="92" y="69" font-size="8.5" font-weight="700" fill="#0F172A">CONG TY TNHH ...</text>
+    <rect x="85" y="80" width="150" height="30" rx="6" fill="#F0FDF4" stroke="#16A34A" stroke-width="1.6"/>
+    <text x="92" y="92" font-size="7.5" fill="#64748B">Số tiền</text>
+    <text x="92" y="104" font-size="10" font-weight="800" fill="#0F172A">2.160.000 ₫</text>
+    <rect x="85" y="115" width="150" height="30" rx="6" fill="#F0FDF4" stroke="#16A34A" stroke-width="1.6"/>
+    <text x="92" y="127" font-size="7.5" fill="#64748B">Nội dung</text>
+    <text x="92" y="139" font-size="8.5" font-weight="700" fill="#0F172A">DH2611300001</text>
+    <rect x="85" y="156" width="150" height="24" rx="12" fill="#2563EB"/>
+    <text x="160" y="172" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">Xác nhận</text>
+  </g>
+  <!-- ticks: the three lines to compare with the payment page -->
+  <g fill="#16A34A">
+    <circle cx="229" cy="60" r="7"/><circle cx="229" cy="95" r="7"/><circle cx="229" cy="130" r="7"/>
+  </g>
+  <g fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M225.5 60l2.4 2.4 4.4-4.8M225.5 95l2.4 2.4 4.4-4.8M225.5 130l2.4 2.4 4.4-4.8"/>
+  </g>
+  <g font-family="Segoe UI, Roboto, Arial, sans-serif" font-weight="700">
+    <text x="62" y="98" text-anchor="end" font-size="10" fill="#15803D">1. Đối chiếu</text>
+    <text x="62" y="111" text-anchor="end" font-size="9" fill="#475569" font-weight="400">với trang</text>
+    <text x="62" y="123" text-anchor="end" font-size="9" fill="#475569" font-weight="400">thanh toán</text>
+    <text x="258" y="172" font-size="10" fill="#1D4ED8">2. Xác nhận</text>
+  </g>
+  <path d="M64 90 C 74 80, 78 74, 83 70" fill="none" stroke="#16A34A" stroke-width="1.6" stroke-dasharray="3 3"/>
+  <path d="M256 168 L 238 168" fill="none" stroke="#1D4ED8" stroke-width="1.6" stroke-dasharray="3 3"/>
+</svg>

@@ -1042,3 +1042,6 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-pay__guide-link:hover { background: var(--cp-blue-50); }
 .cp-pay__guide-link:focus-visible { outline: none; box-shadow: var(--cp-ring); }
 .cp-pay__transfer + .cp-pay__guide-link { display: flex; margin: 8px auto 0; }
+/* Drawing in a guide step that happens outside the page (inside the bank app). */
+.cp-tour__figure { display: block; width: 100%; max-height: 210px; margin: 6px 0 8px; border-radius: 12px; background: var(--cp-surface-2); border: 1px solid var(--cp-line); object-fit: contain; }
+.cp-tour__figure[hidden] { display: none; }

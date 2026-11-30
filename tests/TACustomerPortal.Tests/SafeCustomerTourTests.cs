@@ -50,6 +50,12 @@ public sealed class SafeCustomerTourTests
         foreach (var anchor in new[] { "data-cp-apps-fill", "data-cp-apps-open", "data-cp-save-qr", "id=\"bankApps\"" }) Assert.Contains(anchor, view);
         Assert.Matches(new Regex(@"'pay-transfer': \{\s*version: \d+,"), Script);
         Assert.Contains("document.querySelector('dialog[open]') || document.body", Script);   // drawn above the open bank list
+        // Steps inside the bank app show a drawing (operator 2026-11-30); the files ship with the app.
+        foreach (var image in new[] { "scan-from-photo.svg", "confirm-transfer.svg" })
+        {
+            Assert.Contains($"image: '/img/tour/{image}'", Script);
+            Assert.True(File.Exists(Path.Combine(Web, "wwwroot", "img", "tour", image)), image);
+        }
     }
 
     [Fact]

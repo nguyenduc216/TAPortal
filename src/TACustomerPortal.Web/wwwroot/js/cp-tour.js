@@ -63,8 +63,8 @@
                 { target: '[data-cp-apps-fill]', title: 'Cách nhanh nhất: ngân hàng điền sẵn', text: 'Dùng một trong các ngân hàng này? Bấm vào ngân hàng của bạn: ứng dụng mở màn hình chuyển khoản với số tài khoản, số tiền và nội dung đã điền sẵn, bạn chỉ cần xác nhận.' },
                 { target: '#bankApps [data-cp-save-qr]', title: 'Bước 1: Tải ảnh mã QR', text: 'Bấm "Tải ảnh mã QR" để lưu ảnh mã vào máy (hoặc chụp màn hình mã QR trên trang thanh toán).' },
                 { target: '[data-cp-apps-open]', title: 'Bước 2: Mở ứng dụng ngân hàng', text: 'Bấm vào ngân hàng bạn đang dùng để mở ứng dụng. Chưa thấy ngân hàng của bạn? Kéo xuống để xem thêm, hoặc tự mở ứng dụng trên điện thoại.' },
-                { title: 'Bước 3: Quét mã QR từ ảnh', text: 'Trong ứng dụng, chọn "Quét QR", rồi bấm biểu tượng ảnh / Thư viện (thường ở góc màn hình quét) và chọn ảnh mã QR vừa tải.' },
-                { title: 'Bước 4: Kiểm tra và xác nhận', text: 'Kiểm tra người nhận, số tiền và nội dung chuyển khoản trùng với trang thanh toán rồi xác nhận. Không sửa nội dung chuyển khoản. Khi tiền về, hệ thống tự xác nhận đơn hàng.' },
+                { image: '/img/tour/scan-from-photo.svg', imageAlt: 'Màn hình quét QR: bấm biểu tượng ảnh rồi chọn ảnh mã QR vừa tải', title: 'Bước 3: Quét mã QR từ ảnh', text: 'Trong ứng dụng, chọn "Quét QR", rồi bấm biểu tượng ảnh / Thư viện (thường ở góc màn hình quét) và chọn ảnh mã QR vừa tải.' },
+                { image: '/img/tour/confirm-transfer.svg', imageAlt: 'Màn hình xác nhận: đối chiếu người nhận, số tiền, nội dung rồi bấm Xác nhận', title: 'Bước 4: Kiểm tra và xác nhận', text: 'Kiểm tra người nhận, số tiền và nội dung chuyển khoản trùng với trang thanh toán rồi xác nhận. Không sửa nội dung chuyển khoản. Khi tiền về, hệ thống tự xác nhận đơn hàng.' },
             ],
         },
         orders: {
@@ -142,6 +142,7 @@
 <div class="cp-tour__pop" role="dialog" aria-modal="true" aria-labelledby="cpTourTitle" aria-describedby="cpTourText" tabindex="-1">
   <button type="button" class="cp-tour__close" data-cp-tour-close aria-label="Đóng hướng dẫn">×</button>
   <h2 class="cp-tour__title" id="cpTourTitle"></h2>
+  <img class="cp-tour__figure" alt="" hidden />
   <p class="cp-tour__text" id="cpTourText"></p>
   <div class="cp-tour__foot">
     <span class="cp-tour__count" aria-live="polite"></span>
@@ -199,6 +200,10 @@
         const last = index === state.steps.length - 1;
         pop.querySelector('.cp-tour__title').textContent = step.title;
         pop.querySelector('.cp-tour__text').textContent = step.text;
+        // A step that happens outside the page (inside the bank app) shows a drawing instead of a highlight.
+        const figure = pop.querySelector('.cp-tour__figure');
+        figure.hidden = !step.image;
+        if (step.image) { figure.src = step.image; figure.alt = step.imageAlt || ''; } else figure.removeAttribute('src');
         pop.querySelector('.cp-tour__count').textContent = `${index + 1} / ${state.steps.length}`;
         pop.querySelector('[data-cp-tour-back]').disabled = index === 0;
         pop.querySelector('[data-cp-tour-next]').textContent = last ? 'Hoàn tất' : 'Tiếp (Enter)';
