@@ -6,6 +6,12 @@
     ViewData["Heading"] = "Bài soạn sẵn";
     ViewData["Subtitle"] = "Bài kiến thức kế toán – thuế đã soạn sẵn. Thêm vào danh sách dưới dạng bản nháp, đọc lại, chỉnh theo thực tế rồi mới xuất bản.";
     ViewData["PageIcon"] = "file-text";
+    // Status filter (?status=missing|draft|published): only narrows the rows shown; the toolbar buttons still act on the whole library.
+    string StateOf(LibraryPost p) => !Model.Existing.ContainsKey(p.Slug) ? "missing" : Model.IsDraft(p.Slug) ? "draft" : "published";
+    var filters = new (string Key, string Label)[] { ("", "Tất cả"), ("missing", "Chưa thêm"), ("draft", "Bản nháp"), ("published", "Đã đăng") };
+    var status = Context.Request.Query["status"].ToString();
+    if (!filters.Any(f => f.Key == status)) status = "";
+    var shown = Model.Posts.Where(p => status.Length == 0 || StateOf(p) == status).ToList();
 }
 @section PageActions {
     @if (Model.CanGenerate && Model.Running is null)
@@ -40,11 +46,20 @@ else if (!Model.CanGenerate)
                     <button class="btn" type="submit" formaction="@Url.Action("ReplaceLibraryCovers")" onclick="return confirm('Đổi ảnh bìa cũ của các bài soạn sẵn sang bộ ảnh mới? Bài đã được chọn ảnh khác giữ nguyên, ngày đăng không đổi.')">@UiIcon.Render("refresh")<span>Đổi sang ảnh bìa mới</span></button>}
             </span>
         </div>
+        <nav class="ta-table-toolbar d-flex flex-wrap gap-2 align-items-center" aria-label="Lọc theo trạng thái">
+            <span class="ta-cell-sub">Lọc theo trạng thái:</span>
+            @foreach (var f in filters)
+            {
+                var n = f.Key.Length == 0 ? Model.Posts.Count : Model.Posts.Count(p => StateOf(p) == f.Key);
+                <a class="btn btn-sm @(f.Key == status ? "btn-ta-gold" : "")" asp-action="Library" asp-route-status="@(f.Key.Length == 0 ? null : f.Key)" aria-current="@(f.Key == status ? "true" : null)">@f.Label (@n)</a>
+            }
+        </nav>
         <div class="ta-table-wrap">
             <table class="ta-table ta-table-stack">
                 <thead><tr><th scope="col">#</th><th scope="col">Bài viết</th><th scope="col">Nguồn tham khảo</th><th scope="col">Chuyên mục</th><th scope="col">Trạng thái</th><th scope="col"><span class="visually-hidden">Xem thử</span></th></tr></thead>
                 <tbody>
-                @foreach (var p in Model.Posts)
+                @if (shown.Count == 0) {<tr><td colspan="6" class="ta-cell-sub">Không có bài nào ở trạng thái này.</td></tr>}
+                @foreach (var p in shown)
                 {
                     var has = Model.Existing.TryGetValue(p.Slug, out var id);
                     var hosts = (p.Sources ?? []).Select(s => PostLibrary.Host(PostLibrary.SplitSource(s).Url)).Where(h => h.Length > 0).Distinct().ToList();
