@@ -23,7 +23,7 @@ Operator (2026-11-30): QR theo đơn là QR động (MB xóa sau ~1 giờ) nên 
 - Script / absolute path: database/migrations/077-bank-standees.sql
 - Thứ tự chạy: sau 076
 - Preflight / Verify / Rollback: database/scripts/141-verify-bank-standees.sql / database/scripts/142-rollback-bank-standees.sql
-- Execution: NOT_EXECUTED
+- Execution: EXECUTED 2026-11-30 15:26Z qua `Invoke-TAMigrations.ps1 -Plan 077:141:142`. Lần 1 (15:23Z) DRY_RUN_FAILED: tên FK_CBS_Customer đã có (dbo.CustomerBranchShares), không có gì được ghi (pre-check lại NOT_APPLIED); đổi tiền tố ràng buộc sang CBSTD (commit 0eeef28). Lần 2: pre-check NOT_APPLIED, dry-run PASS/NOT_APPLIED/trancount 0, gates 926 Safe PASS, real run VERIFY_STATUS=PASS. Log: .codec/reports/CUSTOMER-PORTAL-FOUNDATION-CHG-20261130T152219Z-02BD06-migrations-20261130T152356Z.log
 
 ## Test và kết quả
 - 5 test mới `SafeBankStandeeTests`; Release build 0 lỗi; Safe tests chạy lại trước deploy.

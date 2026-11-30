@@ -1000,7 +1000,7 @@
     "title": "In standee QR tĩnh cho từng tài khoản nhận tiền (migration 077)",
     "status": "PLANNED",
     "commit_sha": null,
-    "migration_status": "NOT_EXECUTED",
+    "migration_status": "EXECUTED",
     "publish_status": "NOT_PUBLISHED",
     "merge_status": "PENDING_APPROVAL"
   }
