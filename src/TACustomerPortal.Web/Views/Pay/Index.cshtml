@@ -152,24 +152,7 @@
                 }
                 @* "Tải mã QR" (operator 2026-11-10): one PNG with the QR and the transfer details under it, drawn in the browser. *@
                 <button class="cp-btn cp-btn--ghost cp-pay__qr-save" type="button" data-cp-save-qr>@downloadIcon<span>Tải ảnh mã QR</span></button>
-                <script type="application/json" data-cp-qr-info>@Html.Raw(System.Text.Json.JsonSerializer.Serialize(new
-                {
-                    file = "QR-" + o.OrderNo + ".png",
-                    seller = Model.SellerName,
-                    buyer = Model.BuyerName,
-                    title = Model.Title,
-                    amount = PaymentText.Money(o.Remaining),
-                    rows = new[]
-                    {
-                        new[] { "Ngân hàng nhận", Model.BankName ?? "" },
-                        new[] { "Tài khoản thụ hưởng", Model.AccountName ?? "" },
-                        new[] { "Số tài khoản", Model.Account ?? Model.Transfer?.Account ?? "" },
-                        new[] { "Số tài khoản VA", Model.QrOnly ? Model.Transfer?.Account ?? "" : "" },
-                        new[] { "Nội dung chuyển khoản", Model.Transfer?.Content ?? transfer },
-                        new[] { "Mã đơn hàng", o.OrderNo },
-                        new[] { "Hết hạn lúc", o.ExpiresAt is null ? "" : PaymentText.VietnamTime(o.ExpiresAt) },
-                    }.Where(r => r[1].Length > 0)
-                }))</script>
+                <script type="application/json" data-cp-qr-info>@Html.Raw(QrPictureInfo.From(Model).Json())</script>
                 <dialog class="cp-pay__apps cp-pay__qr-image" id="qrImage" aria-labelledby="qrImageTitle">
                     <div class="cp-pay__apps-head">
                         <strong id="qrImageTitle">Ảnh mã QR</strong>
