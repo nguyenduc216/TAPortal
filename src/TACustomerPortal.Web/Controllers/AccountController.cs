@@ -96,7 +96,7 @@ public sealed class AccountController(ICustomerStore store, PasswordService pass
     public IActionResult Register() => User.Identity?.IsAuthenticated == true ? LocalRedirect(Url.Content("~/")) : View(new SignupVm());
 
     [AllowAnonymous, HttpPost("register"), EnableRateLimiting("login")]
-    public async Task<IActionResult> Register(SignupVm vm, [FromServices] ISignupStore signups)
+    public async Task<IActionResult> Register(SignupVm vm, [FromServices] ISignupStore signups, [FromServices] TAPortal.Integrations.Notifications.NotificationSettings notifications)
     {
         vm.TaxCode = TaxCodeRules.Normalize(vm.TaxCode);
         vm.Email = vm.Email?.Trim().ToLowerInvariant() ?? "";
@@ -149,9 +149,15 @@ public sealed class AccountController(ICustomerStore store, PasswordService pass
             case SignupOutcome.Created:
                 logger.LogInformation("CUSTOMER_SELF_REGISTERED customer {CustomerId} user {UserId}", result.CustomerId, result.UserId);
                 var sent = await SendLoginDetails(vm, result.CustomerCode, password, result.Username ?? vm.Email);
+                // Operator 2026-11-30: the temporary password also goes by Zalo (T.A's ZNS template "Thông tin đăng nhập tài khoản")
+                // to the phone typed at sign-up, when Admin has set that template; a Zalo failure never undoes the sign-up.
+                var zaloError = await notifications.SendTemporaryPasswordAsync(vm.Phone, vm.ContactName, password, HttpContext.RequestAborted);
+                if (zaloError is null) logger.LogInformation("CUSTOMER_SIGNUP_ZALO_SENT user {UserId}", result.UserId);
+                else logger.LogWarning("CUSTOMER_SIGNUP_ZALO_NOT_SENT user {UserId}: {Reason}", result.UserId, zaloError);
                 TempData["SignupEmail"] = vm.Email;
                 TempData["SignupName"] = vm.CompanyName;
                 TempData["SignupSent"] = sent;
+                TempData["SignupZalo"] = zaloError is null;
                 return RedirectToAction(nameof(RegisterDone));
         }
         Response.StatusCode = StatusCodes.Status400BadRequest;
@@ -161,7 +167,7 @@ public sealed class AccountController(ICustomerStore store, PasswordService pass
     [AllowAnonymous, HttpGet("register/done")]
     public IActionResult RegisterDone() =>
         TempData["SignupEmail"] is string mail
-            ? View(new SignupDoneVm(mail, TempData["SignupName"] as string ?? "", TempData["SignupSent"] is true))
+            ? View(new SignupDoneVm(mail, TempData["SignupName"] as string ?? "", TempData["SignupSent"] is true, TempData["SignupZalo"] is true))
             : RedirectToAction(nameof(Login));
 
     /// <summary>The account exists either way; a mail failure is logged and the page says to use "Quên mật khẩu" or support.</summary>

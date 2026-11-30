@@ -421,14 +421,15 @@ public sealed partial class CustomersController(PortalDb db, ICustomerAdminStore
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Policy = AdminPermissions.Policy.CustomerPortalManage)]
-    public async Task<IActionResult> ResetPortalPassword(Guid id, [FromForm] Guid userId)
+    public async Task<IActionResult> ResetPortalPassword(Guid id, [FromForm] Guid userId, [FromServices] TAPortal.Integrations.Notifications.NotificationSettings notifications)
     {
         if (await customers.GetAsync(id) is null) return NotFound();
         if (ActorOrNull() is not Guid actor) return Forbid();
         try
         {
             var member = (await portal.ListAsync(actor, id)).FirstOrDefault(r => r.UserId == userId && r.CustomerId == id);
-            if (member is null || !(await portal.CandidateUsersAsync()).Any(u => u.Id == userId))
+            var account = (await portal.CandidateUsersAsync()).FirstOrDefault(u => u.Id == userId);
+            if (member is null || account is null)
             {
                 TempData["Error"] = member is null ? "Tài khoản này không có quyền truy cập khách hàng hiện tại." : "Không đặt lại mật khẩu tài khoản nhân viên TA ở đây; dùng màn hình Người dùng.";
                 return RedirectToAction(nameof(PortalAccounts), new { id });
@@ -442,6 +443,12 @@ public sealed partial class CustomersController(PortalDb db, ICustomerAdminStore
             logger.LogInformation("CUSTOMER_PORTAL_PASSWORD_RESET customer={CustomerId} user={UserId} actor={Actor}", id, userId, actor);
             TempData["TempPasswordUser"] = member.Username;
             TempData["TempPassword"] = temporary;
+            // Operator 2026-11-30: the temporary password also goes by Zalo (ZNS "Thông tin đăng nhập tài khoản") to the account's phone.
+            var zaloError = await notifications.SendTemporaryPasswordAsync(account.Phone, member.DisplayName, temporary, HttpContext.RequestAborted);
+            TempData["TempPasswordZalo"] = zaloError is null
+                ? "Đã gửi mật khẩu tạm qua Zalo đến số " + account.Phone + "."
+                : "Chưa gửi được qua Zalo: " + zaloError;
+            if (zaloError is not null) logger.LogWarning("CUSTOMER_PORTAL_PASSWORD_ZALO_NOT_SENT user={UserId}: {Reason}", userId, zaloError);
         }
         catch (UnauthorizedAccessException) { return Forbid(); }
         catch (AuditUnavailableException) { TempData["Error"] = AuditUnavailableMessage; }

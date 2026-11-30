@@ -16,3 +16,4 @@
 | `ZALO-MINI-APP-CHG-20261113T063523Z-6DBAB9` | 2026-11-13 | Zalo Mini App: trang Zalo trên TA Portal và Hóa đơn tự động (đổi SĐT, OTP, QR, hủy liên kết), cổng xác minh SĐT | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `ZALO-MINI-APP-CHG-20261115T220147Z-0C0F47` | 2026-11-15 | Zalo Mini App GĐ1: project TAPortal.ZaloMiniApp, đăng nhập QR/mật khẩu, chọn tài khoản, trang chủ, tài khoản | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `ZALO-MINI-APP-CHG-20261117T142043Z-C7BB65` | 2026-11-17 | Mẫu tin OTP Zalo OA: mã mẫu OTP cấu hình trong Admin, gửi thử, bật kênh không cần mẫu thanh toán | 2dad1a7 | NOT_APPLICABLE | DEPLOYED 4289fad | MERGED |
+| `ZALO-MINI-APP-CHG-20261130T024114Z-F5D363` | 2026-11-30 | Mẫu ZNS mật khẩu tạm của T.A: cấu hình trong Admin, gửi khi đăng ký và khi T.A đặt lại mật khẩu, nút gửi thử | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
