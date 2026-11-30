@@ -1036,3 +1036,9 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 }
 .cp-setup__flow .cp-flow__step:not(:last-child)::after { top: 21px; }
 @media (max-width: 760px) { .cp-setup__flow .cp-flow__step:not(:last-child)::after { top: 46px; left: 25px; } }
+/* "Hướng dẫn sử dụng" on the payment page: starts the transfer guide (cp-tour.js, operator 2026-11-30). */
+.cp-pay__guide-link { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--cp-blue-700); font: inherit; font-size: 13px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.cp-pay__guide-link .ta-icon { width: 16px; height: 16px; }
+.cp-pay__guide-link:hover { background: var(--cp-blue-50); }
+.cp-pay__guide-link:focus-visible { outline: none; box-shadow: var(--cp-ring); }
+.cp-pay__transfer + .cp-pay__guide-link { display: flex; margin: 8px auto 0; }

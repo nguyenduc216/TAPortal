@@ -54,6 +54,19 @@
                 { target: 'main form[action$="/Banks/Sync" i] button', title: 'Đồng bộ trạng thái', text: 'Ngân hàng xác nhận liên kết xong thì bấm để cập nhật trạng thái mới nhất.' },
             ],
         },
+        // Public payment page (operator 2026-11-30): "Hướng dẫn sử dụng" in the bank list walks the payer through the
+        // transfer. Started by hand only (data-cp-tour-start); steps of the other mode (prefilled / scan) are skipped.
+        'pay-transfer': {
+            version: 1,
+            steps: [
+                { title: 'Hướng dẫn chuyển khoản', text: 'Bạn đã bấm "Chuyển khoản" và đang ở danh sách ứng dụng ngân hàng. Làm theo các bước sau để chuyển đúng số tiền và được xác nhận tự động.' },
+                { target: '[data-cp-apps-fill]', title: 'Cách nhanh nhất: ngân hàng điền sẵn', text: 'Dùng một trong các ngân hàng này? Bấm vào ngân hàng của bạn: ứng dụng mở màn hình chuyển khoản với số tài khoản, số tiền và nội dung đã điền sẵn, bạn chỉ cần xác nhận.' },
+                { target: '#bankApps [data-cp-save-qr]', title: 'Bước 1: Tải ảnh mã QR', text: 'Bấm "Tải ảnh mã QR" để lưu ảnh mã vào máy (hoặc chụp màn hình mã QR trên trang thanh toán).' },
+                { target: '[data-cp-apps-open]', title: 'Bước 2: Mở ứng dụng ngân hàng', text: 'Bấm vào ngân hàng bạn đang dùng để mở ứng dụng. Chưa thấy ngân hàng của bạn? Kéo xuống để xem thêm, hoặc tự mở ứng dụng trên điện thoại.' },
+                { title: 'Bước 3: Quét mã QR từ ảnh', text: 'Trong ứng dụng, chọn "Quét QR", rồi bấm biểu tượng ảnh / Thư viện (thường ở góc màn hình quét) và chọn ảnh mã QR vừa tải.' },
+                { title: 'Bước 4: Kiểm tra và xác nhận', text: 'Kiểm tra người nhận, số tiền và nội dung chuyển khoản trùng với trang thanh toán rồi xác nhận. Không sửa nội dung chuyển khoản. Khi tiền về, hệ thống tự xác nhận đơn hàng.' },
+            ],
+        },
         orders: {
             version: 1,
             steps: [
@@ -137,7 +150,9 @@
   </div>
   <label class="cp-check cp-tour__read"><input type="checkbox" data-cp-tour-read /><span>Đánh dấu đã đọc, không hiển thị lại</span></label>
 </div>`;
-        document.body.appendChild(root);
+        // A guide over an open <dialog> (the bank list of the payment page) lives inside it: a modal dialog sits in the top
+        // layer, above anything appended to <body>.
+        (document.querySelector('dialog[open]') || document.body).appendChild(root);
         return root;
     };
 
@@ -264,6 +279,18 @@
         if (!id || isRead(id) || closedThisSession(id)) return;
         timer = window.setTimeout(() => { if (currentTour() === id && !state) start(id); }, 700);
     };
+
+    // A button that starts one guide by hand (data-cp-tour-start="id"), opening its dialog first (data-cp-tour-open="dialogId").
+    document.addEventListener('click', (event) => {
+        const button = event.target.closest?.('[data-cp-tour-start]');
+        if (!button) return;
+        event.preventDefault();
+        const dialog = button.dataset.cpTourOpen ? document.getElementById(button.dataset.cpTourOpen) : null;
+        if (dialog && !dialog.open) dialog.showModal?.();
+        window.setTimeout(() => start(button.dataset.cpTourStart), dialog ? 60 : 0);
+    });
+    // The dialog a guide lives in is closed: the guide goes with it.
+    document.addEventListener('close', (event) => { if (state && event.target.contains?.(state.root)) close(false); }, true);
 
     document.addEventListener('click', (event) => {
         const help = event.target.closest('[data-cp-tour-help]');

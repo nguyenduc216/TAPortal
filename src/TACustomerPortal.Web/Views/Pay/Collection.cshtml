@@ -85,7 +85,7 @@
             </ul>
         </details>
 
-        @if (Model.Transfer is not null) {<button class="cp-btn cp-btn--primary cp-btn--block cp-pay__transfer" type="button" data-cp-open-dialog="bankApps">@UiIcon.Render("building-bank")<span>Chuyển khoản</span></button>}
+        @if (Model.Transfer is not null) {<button class="cp-btn cp-btn--primary cp-btn--block cp-pay__transfer" type="button" data-cp-open-dialog="bankApps">@UiIcon.Render("building-bank")<span>Chuyển khoản</span></button><button type="button" class="cp-pay__guide-link" data-cp-tour-start="pay-transfer" data-cp-tour-open="bankApps">@UiIcon.Render("info-circle")<span>Hướng dẫn sử dụng</span></button>}
 
         <section class="cp-pay__qr" aria-label="Mã QR thanh toán">
             @if (Model.QrSvg is string svg)
@@ -163,13 +163,15 @@
             <dialog class="cp-pay__apps" id="bankApps" aria-labelledby="bankAppsTitle">
                 <div class="cp-pay__apps-head">
                     <strong id="bankAppsTitle">Chọn ứng dụng ngân hàng</strong>
+                    @* Operator 2026-11-30: the transfer steps as a guide (cp-tour.js, tour "pay-transfer"). *@
+                    <button type="button" class="cp-pay__guide-link" data-cp-tour-start="pay-transfer" style="margin-left:auto">@UiIcon.Render("info-circle")<span>Hướng dẫn sử dụng</span></button>
                     <button class="cp-pay__apps-close" type="button" aria-label="Đóng" data-cp-close-dialog>×</button>
                 </div>
                 @if (!Model.QrOnly)
                 {
                 <div class="cp-pay__apps-group">Điền sẵn thông tin chuyển khoản</div>
                 <p class="cp-hint">Ứng dụng mở màn hình chuyển khoản với số tài khoản, số tiền và nội dung <span class="cp-code">@(t.Content ?? transfer)</span>. Kiểm tra lại rồi xác nhận.</p>
-                <ul class="cp-pay__app-grid">
+                <ul class="cp-pay__app-grid" data-cp-apps-fill>
                     @foreach (var app in BankApps.Apps.Where(a => a.Autofill))
                     {
                         <li><a href="@BankAppLinks.Link(app, t, origin + pay)" rel="noopener noreferrer"><img src="@BankAppLinks.Icon(app)" alt="" width="44" height="44" loading="lazy" referrerpolicy="no-referrer" /><span>@app.Name</span></a></li>
@@ -179,7 +181,7 @@
                 <div class="cp-pay__apps-group">@(Model.QrOnly ? "Mở ứng dụng ngân hàng rồi quét ảnh mã QR" : "Ngân hàng khác: chỉ mở ứng dụng")</div>
                 <p class="cp-hint">Ngân hàng chưa hỗ trợ điền sẵn. Tải ảnh mã QR, mở ứng dụng rồi chọn quét mã QR từ ảnh trong máy, hoặc sao chép số tài khoản, số tiền, nội dung ở trang thanh toán.</p>
                 <button class="cp-btn cp-btn--ghost cp-btn--block" type="button" data-cp-save-qr>@downloadIcon<span>Tải ảnh mã QR</span></button>
-                <ul class="cp-pay__app-grid">
+                <ul class="cp-pay__app-grid" data-cp-apps-open>
                     @foreach (var app in BankApps.Apps.Where(a => !a.Autofill))
                     {
                         <li><a href="@BankAppLinks.Link(app, t, origin + pay)" rel="noopener noreferrer"><img src="@BankAppLinks.Icon(app)" alt="" width="44" height="44" loading="lazy" referrerpolicy="no-referrer" /><span>@app.Name</span></a></li>
@@ -193,6 +195,7 @@
     </article>
     <p class="cp-pay__maker"><a class="cp-maker" href="https://tuvangiaiphapta.vn" target="_blank" rel="noopener" data-ta-hard>Sản phẩm của Tư vấn giải pháp T.A</a></p>
 </main>
+<script src="~/js/cp-tour.js" asp-append-version="true"></script>
 <script src="~/js/customer.js" asp-append-version="true"></script>
 <partial name="~/Views/Pay/_PayScripts.cshtml" />
 </body>
