@@ -4,7 +4,7 @@
 - Change ID: `TAX-INVOICE-DOWNLOAD-CHG-20261130T165538Z-BB4857`
 - Created UTC: 2026-11-30T16:55:38.785855+00:00
 - Tiêu đề: Per-customer download and check of input/output e-invoices from the GDT portal
-- Trạng thái: IMPLEMENTED
+- Trạng thái: DEPLOYED
 
 ## Yêu cầu và phạm vi
 - Operator 2026-11-30: tải hóa đơn đầu vào/đầu ra từ hoadondientu.gdt.gov.vn cho công việc nội bộ; "chỉ làm trong TA portal", "ở TA Portal sẽ đi theo từng khách hàng", "phân hệ kiểm tra và tải riêng".
@@ -29,7 +29,7 @@
 - Script: `database/migrations/078-customer-tax-invoices.sql` (bảng dbo.CustomerTaxInvoices, dbo.CustomerTaxInvoiceSyncs; quyền TAXINVOICES.VIEW, TAXINVOICES.SYNC cấp cho SYS_ADMIN; marker A0000078-0000-4000-8000-000000000078)
 - Thứ tự chạy: sau 077
 - Verify: `database/scripts/143-verify-customer-tax-invoices.sql`; Rollback: `database/scripts/144-rollback-customer-tax-invoices.sql`
-- Execution: NOT_EXECUTED
+- Execution: **EXECUTED** 2026-11-30T17:16:18Z qua `deploy/windows/Invoke-TAMigrations.ps1 -Plan "078:143:144"`. Pre-check NOT_APPLIED → dry-run (migration PASS, rollback NOT_APPLIED, @@TRANCOUNT=0) → pre-check lại NOT_APPLIED → backup đầy đủ gần nhất 1409 phút (trong 24 giờ) → gates 936/936 → chạy thật VERIFY_STATUS=PASS. Log: `.codec/reports/TAX-INVOICE-DOWNLOAD-CHG-20261130T165538Z-BB4857-migrations-20261130T171448Z.log`.
 
 ## Test và kết quả
 - `dotnet restore TAPortal.sln`: OK
@@ -41,12 +41,18 @@
 - Chưa thử với cổng thuế thật (cần tài khoản khách hàng và captcha do người nhập).
 
 ## Publish
-- Project: TAPortal.Web (target `portal`)
-- Trạng thái: NOT_PUBLISHED
+- Project: TAPortal.Web (target `portal`, https://portal.tuvangiaiphapta.vn/)
+- Trạng thái: **DEPLOYED** 2026-11-30T17:18:25Z qua `deploy/windows/Deploy-TARemote.ps1 -Target portal -MigrationsApplied` (audit PASSED, Safe tests 936/936)
+- Source commit: 1d2eab602be2aaaf9e35564cfaae05665b625e3a
+- Artifact manifest SHA256: d4431bd51095102558aec9bbe99b19e9c97a5a97f451cbd7d3df8b0519fbdb4e (131 files)
+- Package SHA256: 32C896BB9B4003983EF1AB205F77AA771F17D126B327AF68ADEDF8509E68F743
+- Server: backup C:\TADeployackups\portal-20261201-001820, health HTTP 200
+- Smoke: từ máy chủ production gọi https://hoadondientu.gdt.gov.vn/api/captcha → HTTP 200, có key và SVG (không đăng nhập).
 
 ## Git
 - Branch: feature/tax-invoice-download (cắt từ origin/main 363c1ee)
-- Merge: PENDING
+- Source commit: 1d2eab6
+- Merge: fast-forward vào main sau commit hồ sơ này (SHA trong lời bàn giao)
 
 ## Rủi ro, quyết định và việc còn lại
 - API GDT không chính thức, có thể đổi bất cứ lúc nào: lỗi báo bằng thông báo tiếng Việt, dữ liệu đã nhận được giữ lại, mỗi lần tải ghi ở dbo.CustomerTaxInvoiceSyncs.

@@ -12,4 +12,4 @@
 
 | Change ID | Ngày UTC | Nội dung | Commit SHA | Migration | Publish | Merge |
 |---|---|---|---|---|---|---|
-| `TAX-INVOICE-DOWNLOAD-CHG-20261130T165538Z-BB4857` | 2026-11-30 | Tab + menu Hóa đơn cổng thuế, migration 078 | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING |
+| `TAX-INVOICE-DOWNLOAD-CHG-20261130T165538Z-BB4857` | 2026-11-30 | Tab + menu Hóa đơn cổng thuế, migration 078 | 1d2eab6 | EXECUTED (078) | DEPLOYED portal | MERGED (fast-forward) |
