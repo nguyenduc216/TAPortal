@@ -109,3 +109,4 @@ CHECKPOINT_4A: PASS (existing artifact integrity, isolated localhost startup and
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261130T152219Z-02BD06` | 2026-11-30 | In standee QR tĩnh cho từng tài khoản nhận tiền (migration 077) | — | EXECUTED | DEPLOYED | MERGED |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261130T152200Z-EAA53B` | 2026-11-30 | Push notice inside the open page | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261130T154042Z-16200C` | 2026-11-30 | Nút In standee: cách đều các nút, màu xanh nhạt riêng | — | NOT_EXECUTED | DEPLOYED | MERGED |
+| `CUSTOMER-PORTAL-FOUNDATION-CHG-20261130T154822Z-B09491` | 2026-11-30 | Push offer remembered per account and standee editor polish | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
