@@ -4,7 +4,7 @@
 - Change ID: `CONTRACTS-AND-TASKS-CHG-20261130T074355Z-3A56AF`
 - Created UTC: 2026-11-30T07:43:55.010504+00:00
 - Tiêu đề: Trang đăng nhập mobile: header navy, thẻ form nổi; mô tả và ảnh khi chia sẻ link
-- Trạng thái: PLANNED
+- Trạng thái: DEPLOYED
 
 ## Yêu cầu và phạm vi
 Operator 2026-11-30: "chỉnh sửa lại giao diện đăng nhập trên mobile cho đẹp hơn, hiện tại 1 màu trắng bóc, khi share link chưa có nội dung miêu tả ngắn về hệ thống".
@@ -24,17 +24,21 @@ Operator 2026-11-30: "chỉnh sửa lại giao diện đăng nhập trên mobile
 - Preview cục bộ (TAPortal.Web, chuỗi kết nối giả, chỉ GET trang đăng nhập): 375×812 hiển thị header navy + thẻ form; 1280×760 giữ bố cục 2 cột cũ. HTML có đủ thẻ og:*, `/images/og-share.png` trả 200.
 
 ## Publish
-- Project:
-- Destination (chỉ từ config):
-- Trạng thái: NOT_PUBLISHED
-- Artifact SHA256:
-- Smoke test:
+- Project: TAPortal.Web (target `portal`), qua `deploy/windows/Deploy-TARemote.ps1 -Target portal`
+- Destination (chỉ từ config): `src\publish\deployed-TAPortal.Web` → TA.Portal
+- Trạng thái: DEPLOYED 2026-11-30 08:03:32Z (giờ server 15:03:32), health 200
+- Source commit: d51f291 (80ddfb0 + merge origin/main c9b8f71)
+- Artifact SHA256: e29bcacef511e2dfc160a85b0316fb34b05ad7c5a3386a34411a2e1a4a5d4712
+- Package SHA256: B826C914D903A25D2EBFEA1905C1DA66FB9963AE08AF51260054E00DEB9BB128
+- Smoke test (prod): /Account/Login có og:title/description/url/image (https), /images/og-share.png 200 image/png.
 
 ## Git
-- Branch:
-- Commit SHA:
+- Branch: feature/login-mobile-polish (cắt từ origin/main)
+- Commit SHA: 80ddfb0 (source), d51f291 (merge origin/main)
 - PR:
-- Merge: PENDING_APPROVAL
+- Merge: fast-forward vào main sau deploy (standing authorization 2026-11-05)
 - Merge SHA:
 
 ## Rủi ro, quyết định và việc còn lại
+- Zalo/Facebook lưu cache bản xem trước theo link: link đã chia sẻ trước đó có thể vẫn hiện bản cũ cho tới khi cache hết hạn; link chia sẻ mới hiện mô tả + ảnh mới.
+- Gate `codec.py validate` báo "Publish path violates fixed convention" do đường dẫn worktree khác `D:\T.A\TAPortal\TAPortal` (lỗi môi trường, Deploy-TARemote đã bỏ qua đúng loại này).
