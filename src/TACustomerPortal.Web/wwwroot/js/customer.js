@@ -896,8 +896,10 @@ window.cpQrCanvas = async (info, source) => {
     // The account switch ("Nhận thông báo đẩy cho tài khoản này") and the key, read once per page.
     let account = null;
     const accountState = url => account ??= fetch(url, { credentials: "same-origin" }).then(r => r.ok ? r.json() : { enabled: true }).catch(() => ({ enabled: true }));
-    const laterKey = "cp-push-later";
-    const later = () => { try { return Number(localStorage.getItem(laterKey) || 0) > Date.now(); } catch { return false; } };
+    // Answered on this browser ("Để sau" or turned on): kept here too, so the offer never flashes before the account is read.
+    const laterKey = "cp-push-asked";
+    const later = () => { try { return localStorage.getItem(laterKey) === "1"; } catch { return false; } };
+    const remember = () => { try { localStorage.setItem(laterKey, "1"); } catch { /* the account keeps it */ } };
 
     // The Chrome banner (operator 2026-11-30): only when push works here, nothing decided yet, no subscription, the account
     // allows push and "Để sau" was not chosen this week.
@@ -905,7 +907,8 @@ window.cpQrCanvas = async (info, source) => {
         box.hidden = true;
         if (!pushable() || Notification.permission !== "default" || later()) return;
         if (await subscription().catch(() => null)) return;
-        if (!(await accountState(box.dataset.keyUrl)).enabled) return;
+        const state = await accountState(box.dataset.keyUrl);
+        if (!state.enabled || state.asked) { remember(); return; }
         box.hidden = false;
     };
 
@@ -982,8 +985,10 @@ window.cpQrCanvas = async (info, source) => {
     document.addEventListener("click", async event => {
         const laterButton = event.target.closest("[data-cp-push-later]");
         if (laterButton) {
-            try { localStorage.setItem(laterKey, String(Date.now() + 7 * 24 * 3600 * 1000)); } catch { /* the banner just hides */ }
-            laterButton.closest("[data-cp-push-banner]").hidden = true;
+            const banner = laterButton.closest("[data-cp-push-banner]");
+            banner.hidden = true;
+            remember();
+            post(banner, banner.dataset.askedUrl, {}).catch(() => { });
             return;
         }
         if (event.target.closest("[data-cp-app-install]") && prompt) {
@@ -1004,6 +1009,7 @@ window.cpQrCanvas = async (info, source) => {
                 const reg = await navigator.serviceWorker.ready;
                 const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key(publicKey) });
                 if (!(await send(box, sub)).ok) throw new Error("subscribe");
+                remember();
                 if (box.matches("[data-cp-push-banner]")) {
                     say(box, "Đã bật thông báo trên trình duyệt này.");
                     show(box, "[data-cp-push-on], [data-cp-push-later]", false);

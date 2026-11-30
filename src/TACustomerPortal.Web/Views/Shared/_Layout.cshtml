@@ -123,8 +123,8 @@
                 </details>
             </div>
         </header>
-        @* Operator 2026-11-30: on Chrome (no install needed) offer push notifications once; "Để sau" hides it for a week. *@
-        <div class="cp-push-banner" role="region" aria-label="Thông báo đẩy" data-cp-push data-cp-push-banner hidden data-key-url="@Url.Action("PushKey", "App")" data-subscribe-url="@Url.Action("Subscribe", "App")" data-unsubscribe-url="@Url.Action("Unsubscribe", "App")" data-test-url="@Url.Action("TestPush", "App")">
+        @* Operator 2026-11-30: on Chrome (no install needed) offer push notifications once; the answer is kept for the account (no device asks again). *@
+        <div class="cp-push-banner" role="region" aria-label="Thông báo đẩy" data-cp-push data-cp-push-banner hidden data-asked-url="@Url.Action("PushAsked", "App")" data-key-url="@Url.Action("PushKey", "App")" data-subscribe-url="@Url.Action("Subscribe", "App")" data-unsubscribe-url="@Url.Action("Unsubscribe", "App")" data-test-url="@Url.Action("TestPush", "App")">
             @Html.AntiForgeryToken()
             <span class="cp-blob">@UiIcon.Render("bell")</span>
             <div class="cp-push-banner__text"><strong>Bật thông báo khi có tiền về?</strong><span class="cp-muted" data-cp-push-status role="status">Trình duyệt sẽ hiện thông báo khi đơn hàng nhận tiền hoặc có giao dịch cần xử lý, kể cả khi đang mở trang khác.</span></div>

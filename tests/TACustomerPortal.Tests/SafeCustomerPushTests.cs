@@ -126,6 +126,10 @@ public sealed class SafeCustomerPushTests
         Assert.Contains("CREATE TABLE dbo.CustomerPushPreferences", File.ReadAllText(Path.Combine(RepoRoot(), "database", "migrations", "076-web-push.sql")));
         var js = Read("wwwroot", "js", "customer.js");
         Assert.Contains("Notification.permission !== \"default\" || later()", js);
+        // Operator 2026-11-30: the answer is kept for the account ("Để sau" or turned on anywhere): no device asks again.
+        Assert.Contains("if (!state.enabled || state.asked) { remember(); return; }", js);
+        Assert.Contains("data-asked-url=\"@Url.Action(\"PushAsked\", \"App\")\"", layout);
+        Assert.Contains("OR EXISTS (SELECT 1 FROM dbo.CustomerPushSubscriptions WHERE UserId=@u)", store);
         Assert.Contains("e.data?.type === \"cp-push\"", js);
         Assert.Contains(".cp-push-toast {", Read("wwwroot", "css", "customer.css"));
         Assert.Contains("navigator.serviceWorker.register(\"/sw.js\")", js);

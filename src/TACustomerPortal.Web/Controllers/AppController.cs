@@ -17,7 +17,16 @@ public sealed class AppController(ICurrentCustomerContext customer, ICustomerPus
     {
         if (await Current() is null) return Unauthorized();
         var ct = HttpContext.RequestAborted;
-        return Json(new { key = (await pushes.KeysAsync(ct)).PublicKey, enabled = await pushes.AccountEnabledAsync(Actor, ct) });
+        return Json(new { key = (await pushes.KeysAsync(ct)).PublicKey, enabled = await pushes.AccountEnabledAsync(Actor, ct), asked = await pushes.AskedAsync(Actor, ct) });
+    }
+
+    /// <summary>"Để sau" on the offer: remembered for the account, so no device asks again.</summary>
+    [HttpPost]
+    public async Task<IActionResult> PushAsked()
+    {
+        if (await Current() is null) return Unauthorized();
+        await pushes.MarkAskedAsync(Actor, HttpContext.RequestAborted);
+        return NoContent();
     }
 
     /// <summary>"Nhận thông báo đẩy" for the signed-in account (every device, every company).</summary>

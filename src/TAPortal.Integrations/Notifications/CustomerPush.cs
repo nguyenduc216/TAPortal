@@ -123,6 +123,13 @@ public interface ICustomerPushStore
     /// <summary>The account's push switch (operator 2026-11-30): off = no push on any of the user's devices. On by default.</summary>
     Task<bool> AccountEnabledAsync(Guid userId, CancellationToken ct = default);
     Task SetAccountEnabledAsync(Guid userId, bool enabled, CancellationToken ct = default);
+    /// <summary>
+    /// True once the account answered the "Bật thông báo" offer (operator 2026-11-30: "lưu vào tài khoản để tự load lần sau"):
+    /// it chose "Để sau", changed the switch, or turned push on on any device. The offer is then not shown again.
+    /// </summary>
+    Task<bool> AskedAsync(Guid userId, CancellationToken ct = default);
+    /// <summary>Records "Để sau" (keeps push on for the account, only stops the offer).</summary>
+    Task MarkAskedAsync(Guid userId, CancellationToken ct = default);
 }
 
 public sealed class SqlCustomerPushStore(IConfiguration configuration, ISecretProtector protector) : ICustomerPushStore
@@ -213,6 +220,22 @@ AND NOT EXISTS (SELECT 1 FROM dbo.CustomerPushPreferences p WHERE p.UserId=s.Use
 UPDATE dbo.CustomerPushPreferences SET PushEnabled=@e,UpdatedAt=SYSUTCDATETIME() WHERE UserId=@u;
 IF @@ROWCOUNT=0 INSERT dbo.CustomerPushPreferences(UserId,PushEnabled) VALUES(@u,@e);
 """, ("@u", userId), ("@e", enabled));
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task<bool> AskedAsync(Guid userId, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, "SELECT CASE WHEN EXISTS (SELECT 1 FROM dbo.CustomerPushPreferences WHERE UserId=@u) OR EXISTS (SELECT 1 FROM dbo.CustomerPushSubscriptions WHERE UserId=@u) THEN 1 ELSE 0 END",
+            ("@u", userId));
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct)) == 1;
+    }
+
+    public async Task MarkAskedAsync(Guid userId, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, "IF NOT EXISTS (SELECT 1 FROM dbo.CustomerPushPreferences WHERE UserId=@u) INSERT dbo.CustomerPushPreferences(UserId,PushEnabled) VALUES(@u,1)",
+            ("@u", userId));
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
