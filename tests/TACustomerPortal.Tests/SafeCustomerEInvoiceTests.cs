@@ -326,7 +326,7 @@ public sealed class SafeCustomerEInvoiceTests
         Assert.Contains("Đã lưu, chưa tạo QR", page);
         // Operator 2026-11-30: the step links to the confirmation; the panel is folded with "Tạo QR" on its title row; the
         // confirmation says the order can then only be cancelled; no payment link before the QR.
-        Assert.Contains("class=\"cp-linkbtn cp-flow__summary\" data-cp-show-dialog=\"issueQrDialog\"", page);
+        Assert.Contains("class=\"cp-flow__cta\" data-cp-show-dialog=\"issueQrDialog\"", page);
         Assert.Contains("<details class=\"cp-card__foot cp-reissue\" data-cp-reissue>", page);
         Assert.Contains("data-cp-show-dialog=\"issueQrDialog\" data-cp-issue-qr", page);
         Assert.Contains("id=\"issueQrDialog\"", page);

@@ -37,7 +37,7 @@
                 <div class="cp-flow__body">
                     <strong>@step.Title</strong>
                     @if (step.Key == "created" && step.State == TimelineState.Todo && askFirstQr)
-                    {<button type="button" class="cp-linkbtn cp-flow__summary" data-cp-show-dialog="issueQrDialog" title="Tạo QR thanh toán">@step.Summary — Tạo QR</button>}
+                    {<span class="cp-flow__summary">@step.Summary</span><button type="button" class="cp-flow__cta" data-cp-show-dialog="issueQrDialog">@UiIcon.Render("qrcode")<span>Tạo QR ngay</span></button>}
                     else {<span class="cp-flow__summary">@step.Summary</span>}
                     @foreach (var line in step.Lines) {<span class="cp-flow__line">@line</span>}
                     @if (step.Dialog is string dlg) {<button type="button" class="cp-linkbtn" data-cp-show-dialog="@dlg">@step.DialogLabel</button>}
