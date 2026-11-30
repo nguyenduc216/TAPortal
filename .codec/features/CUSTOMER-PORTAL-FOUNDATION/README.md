@@ -111,3 +111,4 @@ CHECKPOINT_4A: PASS (existing artifact integrity, isolated localhost startup and
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261130T154042Z-16200C` | 2026-11-30 | Nút In standee: cách đều các nút, màu xanh nhạt riêng | — | NOT_EXECUTED | DEPLOYED | MERGED |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261130T154822Z-B09491` | 2026-11-30 | Push offer remembered per account and standee editor polish | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261130T164207Z-92CCB8` | 2026-11-30 | Standee account box and Tien ve push | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `CUSTOMER-PORTAL-FOUNDATION-CHG-20261130T174555Z-1B5416` | 2026-11-30 | Bank link guide per bank and account type | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
