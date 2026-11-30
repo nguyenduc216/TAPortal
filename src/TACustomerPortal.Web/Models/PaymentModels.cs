@@ -302,3 +302,24 @@ public sealed record PayPageVm(string Token, string SellerName, string? SellerTa
         return words.Length == 0 ? "?" : string.Concat(words.TakeLast(Math.Min(2, words.Length)).Select(w => char.ToUpperInvariant(w[0])));
     }
 }
+
+/// <summary>The standee page of one receiving account (operator 2026-11-30). <paramref name="QrSvg"/> null: the account cannot receive yet.</summary>
+public sealed record StandeeVm(CustomerMembership Customer, bool CanManage, BankAccount Account, BankStandee Standee, string? LogoVersion, string? QrSvg)
+{
+    public string Name => Standee.DisplayName ?? Customer.Name;
+    public string? Address => Standee.Address ?? Customer.Address;
+    public string? Hotline => Standee.Hotline ?? Customer.Phone;
+    public string? BannerVersion => Standee.BannerUpdatedAt is DateTime at ? TAPortal.Integrations.Branding.LogoImage.Version(at) : null;
+    public string AccentText => BankStandee.TextOn(Standee.AccentColor);
+}
+
+/// <summary>Standee texts and colours posted by the editor; empty texts fall back to the company profile.</summary>
+public sealed class StandeeInput
+{
+    [StringLength(200)] public string? DisplayName { get; set; }
+    [StringLength(300)] public string? Address { get; set; }
+    [StringLength(60)] public string? Hotline { get; set; }
+    [StringLength(200)] public string? Tagline { get; set; }
+    public string? AccentColor { get; set; }
+    public string? BackgroundColor { get; set; }
+}

@@ -1033,3 +1033,55 @@ window.cpQrCanvas = async (info, source) => {
         finally { button.disabled = false; }
     });
 })();
+
+// Standee editor (operator 2026-11-30): the preview follows the texts, colours and banner as they are typed or picked; "In
+// khổ A5 / A4" sets the page size and prints the standee only (print CSS in customer.css).
+(() => {
+    const page = document.querySelector("[data-cp-standee-page]");
+    if (!page) return;
+    const card = page.querySelector("[data-cp-standee]");
+    const textOn = hex => {
+        const v = [1, 3, 5].map(i => parseInt(hex.substr(i, 2), 16) / 255).map(c => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+        return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2] > 0.4 ? "#0f172a" : "#ffffff";
+    };
+    const field = name => page.querySelector("[data-cp-sd-color=" + name + "]");
+    const color = (accent, bg) => {
+        if (accent) { card.style.setProperty("--sd-accent", accent); card.style.setProperty("--sd-on", textOn(accent)); if (field("accent")) field("accent").value = accent; }
+        if (bg) { card.style.setProperty("--sd-bg", bg); if (field("bg")) field("bg").value = bg; }
+    };
+    page.addEventListener("input", e => {
+        const input = e.target;
+        if (input.matches("[data-cp-sd-input]")) {
+            const key = input.dataset.cpSdInput, value = input.value.trim() || input.dataset.default || "";
+            card.querySelectorAll("[data-cp-sd=" + key + "]").forEach(el => { el.textContent = value; if (key === "tagline") el.hidden = !value; });
+            const line = card.querySelector("[data-cp-sd-line=" + key + "]");
+            if (line) line.hidden = !value;
+        } else if (input.matches("[data-cp-sd-color=accent]")) color(input.value, null);
+        else if (input.matches("[data-cp-sd-color=bg]")) color(null, input.value);
+    });
+    page.addEventListener("change", e => {
+        if (!e.target.matches("[data-cp-standee-banner-input]")) return;
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const banner = card.querySelector("[data-cp-sd-banner]");
+        let img = banner.querySelector("img");
+        if (!img) { img = document.createElement("img"); img.alt = ""; banner.prepend(img); }
+        img.onload = () => {
+            const hint = page.querySelector("[data-cp-standee-banner-size]");
+            if (hint && Math.abs(img.naturalWidth / img.naturalHeight - 3) > 0.4)
+                hint.textContent = "Ảnh " + img.naturalWidth + " × " + img.naturalHeight + " px không đúng tỉ lệ 3:1 nên sẽ bị cắt bớt. Đề nghị 1200 × 400 px.";
+        };
+        img.src = URL.createObjectURL(file);
+        banner.classList.remove("is-empty");
+    });
+    page.addEventListener("click", e => {
+        const preset = e.target.closest("[data-cp-sd-preset]");
+        if (preset) { color(preset.dataset.accent, preset.dataset.background); return; }
+        const print = e.target.closest("[data-cp-standee-print]");
+        if (!print) return;
+        let style = document.getElementById("cp-standee-page-size");
+        if (!style) { style = document.createElement("style"); style.id = "cp-standee-page-size"; document.head.append(style); }
+        style.textContent = "@page { size: " + print.dataset.cpStandeePrint + " portrait; margin: 0; }";
+        window.print();
+    });
+})();

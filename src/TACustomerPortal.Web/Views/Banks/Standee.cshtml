@@ -1,0 +1,101 @@
+@model StandeeVm
+@using TACustomerPortal.Web.Services
+@{
+    ViewData["Title"] = "In standee";
+    ViewData["Eyebrow"] = "Tài khoản ngân hàng";
+    ViewData["Subtitle"] = $"Standee QR đặt tại quầy hoặc trên bàn cho {Model.Account.BankName} · {Model.Account.ReceiveAccount}: người mua tự quét và chuyển khoản.";
+    var s = Model.Standee;
+    var bannerUrl = Model.BannerVersion is string bv ? Url.Action("StandeeBanner", new { id = Model.Account.Id }) + "?v=" + bv : null;
+    var logoUrl = Model.LogoVersion is string lv ? Url.Action("CompanyLogo", "Profile") + "?v=" + lv : null;
+    var canEdit = Model.CanManage;
+}
+<div class="cp-standee-page" data-cp-standee-page>
+    <section class="cp-card cp-standee-editor">
+        @if (canEdit)
+        {
+            <form method="post" asp-action="Standee" asp-route-id="@Model.Account.Id" enctype="multipart/form-data" data-cp-standee-form>
+                <div asp-validation-summary="All" class="cp-error"></div>
+                <h3 class="cp-standee-editor__title">1. Ảnh bìa</h3>
+                <div class="cp-field">
+                    <label class="cp-label" for="standeeBanner">Ảnh bìa (header)</label>
+                    <div class="cp-input-wrap">@UiIcon.Render("photo")<input id="standeeBanner" class="cp-input" type="file" name="banner" accept="@TAPortal.Integrations.Branding.LogoUpload.Accept" data-cp-standee-banner-input /></div>
+                    <div class="cp-hint" data-cp-standee-banner-size>Kích thước đề nghị @StandeeBanner.Width × @StandeeBanner.Height px (tỉ lệ 3:1), PNG / JPG / WEBP, tối đa 2 MB. Không có ảnh bìa: tên doanh nghiệp hiện trên nền màu chủ đạo.</div>
+                    @if (Model.BannerVersion is not null) {<label class="cp-check"><input type="checkbox" name="removeBanner" value="true" data-cp-standee-remove-banner /><span>Gỡ ảnh bìa hiện tại</span></label>}
+                </div>
+                <div class="cp-hint">Logo (ảnh đại diện tròn) lấy từ <a asp-controller="Profile" asp-action="Index">Hồ sơ doanh nghiệp</a>@(Model.LogoVersion is null ? ": chưa có logo, standee hiện chữ viết tắt tên doanh nghiệp." : ".")</div>
+
+                <h3 class="cp-standee-editor__title">2. Thông tin hiển thị</h3>
+                <div class="cp-field"><label class="cp-label" for="DisplayName">Tên doanh nghiệp / cửa hàng</label>
+                    <div class="cp-input-wrap">@UiIcon.Render("building")<input class="cp-input" id="DisplayName" name="DisplayName" value="@s.DisplayName" placeholder="@Model.Customer.Name" maxlength="200" data-cp-sd-input="name" data-default="@Model.Customer.Name" /></div></div>
+                <div class="cp-field"><label class="cp-label" for="Tagline">Dòng giới thiệu (không bắt buộc)</label>
+                    <div class="cp-input-wrap">@UiIcon.Render("pencil")<input class="cp-input" id="Tagline" name="Tagline" value="@s.Tagline" placeholder="VD: Tư vấn - Kế toán - Hóa đơn điện tử" maxlength="200" data-cp-sd-input="tagline" data-default="" /></div></div>
+                <div class="cp-field"><label class="cp-label" for="Address">Địa chỉ</label>
+                    <div class="cp-input-wrap">@UiIcon.Render("map-pin")<input class="cp-input" id="Address" name="Address" value="@s.Address" placeholder="@Model.Customer.Address" maxlength="300" data-cp-sd-input="address" data-default="@Model.Customer.Address" /></div></div>
+                <div class="cp-field"><label class="cp-label" for="Hotline">Hotline</label>
+                    <div class="cp-input-wrap">@UiIcon.Render("phone")<input class="cp-input" id="Hotline" name="Hotline" value="@s.Hotline" placeholder="@Model.Customer.Phone" maxlength="60" data-cp-sd-input="hotline" data-default="@Model.Customer.Phone" /></div></div>
+                <div class="cp-hint">Để trống: dùng thông tin trong hồ sơ doanh nghiệp.</div>
+
+                <h3 class="cp-standee-editor__title">3. Màu sắc</h3>
+                <div class="cp-standee-presets" role="group" aria-label="Bộ màu có sẵn">
+                    @foreach (var p in BankStandee.Presets)
+                    {
+                        <button type="button" class="cp-standee-preset" data-cp-sd-preset data-accent="@p.Accent" data-background="@p.Background" title="@p.Name" aria-label="Bộ màu @p.Name" style="--sd-accent:@p.Accent;--sd-bg:@p.Background"></button>
+                    }
+                </div>
+                <div class="cp-form-grid">
+                    <div class="cp-field"><label class="cp-label" for="AccentColor">Màu chủ đạo</label><div class="cp-input-wrap">@UiIcon.Render("settings")<input class="cp-input cp-input--color" type="color" id="AccentColor" name="AccentColor" value="@s.AccentColor" data-cp-sd-color="accent" /></div></div>
+                    <div class="cp-field"><label class="cp-label" for="BackgroundColor">Màu nền</label><div class="cp-input-wrap">@UiIcon.Render("settings")<input class="cp-input cp-input--color" type="color" id="BackgroundColor" name="BackgroundColor" value="@s.BackgroundColor" data-cp-sd-color="bg" /></div></div>
+                </div>
+                <div class="cp-card__foot">
+                    <button class="cp-btn cp-btn--primary" type="submit">@UiIcon.Render("device-floppy")<span>Lưu mẫu</span></button>
+                </div>
+            </form>
+        }
+        else
+        {
+            <p class="cp-muted">Chủ doanh nghiệp hoặc quản trị viên chỉnh được mẫu standee. Bạn có thể xem và in.</p>
+        }
+        <div class="cp-standee-print">
+            <button class="cp-btn cp-btn--ghost" type="button" data-cp-standee-print="A5">@UiIcon.Render("download")<span>In khổ A5</span></button>
+            <button class="cp-btn cp-btn--ghost" type="button" data-cp-standee-print="A4">@UiIcon.Render("download")<span>In khổ A4</span></button>
+        </div>
+        <aside class="cp-note" data-cp-standee-note>@UiIcon.Render("info-circle")<div>
+            <strong>Mã QR tĩnh, không hết hạn</strong>
+            <p>Người mua quét, tự nhập số tiền và chuyển vào số tài khoản nhận tiền @Model.Account.ReceiveAccount. Tiền về được báo ngay trong mục Giao dịch; giao dịch không ghi mã đơn hàng nằm ở "cần xử lý" để gán vào đơn. Nên chuyển thử một khoản nhỏ trước khi in.</p>
+        </div></aside>
+    </section>
+
+    <div class="cp-standee-stage">
+        <article class="cp-standee" data-cp-standee style="--sd-accent:@s.AccentColor;--sd-bg:@s.BackgroundColor;--sd-on:@Model.AccentText">
+            <div class="cp-standee__banner@(bannerUrl is null ? " is-empty" : "")" data-cp-sd-banner>
+                @if (bannerUrl is not null) {<img src="@bannerUrl" alt="" data-cp-sd-banner-img />}
+                <span class="cp-standee__banner-name" data-cp-sd="name">@Model.Name</span>
+            </div>
+            <div class="cp-standee__avatar">
+                @if (logoUrl is not null) {<img src="@logoUrl" alt="Logo @Model.Name" />} else {<span>@PayPageVm.Initials(Model.Name)</span>}
+            </div>
+            <header class="cp-standee__head">
+                <h2 data-cp-sd="name">@Model.Name</h2>
+                <p class="cp-standee__tagline" data-cp-sd="tagline" hidden="@(s.Tagline is null)">@s.Tagline</p>
+                <p class="cp-standee__line" data-cp-sd-line="address" hidden="@(Model.Address is null)">@UiIcon.Render("map-pin")<span data-cp-sd="address">@Model.Address</span></p>
+                <p class="cp-standee__line" data-cp-sd-line="hotline" hidden="@(Model.Hotline is null)">@UiIcon.Render("phone")<span>Hotline: <strong data-cp-sd="hotline">@Model.Hotline</strong></span></p>
+            </header>
+            <div class="cp-standee__cta">QUÉT MÃ ĐỂ THANH TOÁN</div>
+            @if (Model.QrSvg is not null)
+            {
+                <div class="cp-standee__qr" data-cp-standee-qr>@Html.Raw(Model.QrSvg)</div>
+            }
+            else
+            {
+                <div class="cp-standee__qr is-missing" data-cp-standee-noqr>Tài khoản chưa hoạt động nên chưa có mã QR.</div>
+            }
+            <dl class="cp-standee__account">
+                <div><dt>Ngân hàng</dt><dd>@Model.Account.BankName</dd></div>
+                <div><dt>Số tài khoản</dt><dd class="cp-standee__number">@Model.Account.ReceiveAccount</dd></div>
+                @if (Model.Account.AccountName is string holder) {<div><dt>Tên người nhận</dt><dd>@holder</dd></div>}
+            </dl>
+            <p class="cp-standee__hint">Quét bằng ứng dụng ngân hàng, nhập số tiền rồi xác nhận chuyển khoản.</p>
+            <p class="cp-standee__credit">Thiết kế bởi hệ thống hoadontudong.vn</p>
+        </article>
+    </div>
+</div>
