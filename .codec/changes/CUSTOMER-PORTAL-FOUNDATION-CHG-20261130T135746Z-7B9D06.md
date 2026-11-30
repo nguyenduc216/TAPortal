@@ -4,7 +4,7 @@
 - Change ID: `CUSTOMER-PORTAL-FOUNDATION-CHG-20261130T135746Z-7B9D06`
 - Created UTC: 2026-11-30T13:57:46.480091+00:00
 - Tiêu đề: SoftDreams: nút Kiểm tra mẫu (chỉ đọc) trên trang Hóa đơn điện tử
-- Trạng thái: IMPLEMENTED
+- Trạng thái: DEPLOYED
 
 ## Yêu cầu và phạm vi
 Operator (2026-11-30), sau audit cấu hình hóa đơn của chính T.A: mẫu 1C26TAA trên SoftDreams môi trường chính thức chưa từng được gọi thử (hóa đơn duy nhất đã xuất là ở demo), nên cần nút "Kiểm tra mẫu" chỉ đọc trước khi khách thanh toán đơn đầu tiên.
@@ -29,15 +29,15 @@ Operator (2026-11-30), sau audit cấu hình hóa đơn của chính T.A: mẫu 
 ## Publish
 - Project: TACustomerPortal.Web
 - Destination (chỉ từ config): invoice (TA.Invoice)
-- Trạng thái: NOT_PUBLISHED
-- Artifact SHA256:
-- Smoke test:
+- Trạng thái: DEPLOYED 2026-11-30 14:04Z, source commit 7747efc, `Deploy-TARemote.ps1 -Target invoice`, backup `C:\TADeployackups\invoice-20261130-210440`
+- Artifact SHA256: f3f746368ee77a69ef340b038065d99b5206344b7f419fb7d8bfd25cf9b29e92 (80 files); package E7798407FB71DAB5A964ACB752C2715472053AC472F17B33EFC5BD77B2AECB79
+- Smoke test: health HTTP 200.
 
 ## Git
 - Branch: feature/einvoice-template-check (cắt từ origin/main ff327b6)
-- Commit SHA:
+- Commit SHA: 7747efc (code)
 - PR:
-- Merge: PENDING_APPROVAL
+- Merge: fast-forward vào main
 - Merge SHA:
 
 ## Rủi ro, quyết định và việc còn lại
