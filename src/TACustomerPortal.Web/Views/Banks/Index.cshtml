@@ -40,8 +40,8 @@ else if (!Model.ApiConfigured) { <aside class="cp-note" style="margin-bottom:14p
                         <td><span class="cp-code">@(a.AccountNumber ?? "—")</span></td>
                         <td>@if (a.ReceiveAccount is string r) {<span class="cp-code">@r</span><div class="cp-muted">@(a.IsNotifyAccountNumber ? "STK gốc" : "Tài khoản ảo (VA)")</div>} else {<span class="cp-muted">—</span>}</td>
                         <td><span class="cp-badge @css">@label</span>@if (a.LastError is string err) {<div class="cp-error">@err</div>}</td>
-                        <td class="cp-actions">
-                            @if (a.IsActive && a.ReceiveAccount is not null) {<a class="cp-btn cp-btn--sm cp-btn--ghost" asp-action="Standee" asp-route-id="@a.Id" data-cp-standee-link>@UiIcon.Render("qrcode")<span>In standee</span></a>}
+                        <td class="cp-actions"><div class="cp-row-actions">
+                            @if (a.IsActive && a.ReceiveAccount is not null) {<a class="cp-btn cp-btn--sm cp-btn--soft" asp-action="Standee" asp-route-id="@a.Id" data-cp-standee-link>@UiIcon.Render("qrcode")<span>In standee</span></a>}
                             @if (Model.CanManage)
                             {
                                 @if (a.ActionLink is string link && a.Status is BankStatus.PendingBank or BankStatus.PendingDelete or BankStatus.PendingOtp) {<a class="cp-btn cp-btn--sm cp-btn--gold" href="@link" target="_blank" rel="noopener noreferrer">@UiIcon.Render("lock-open")<span>Xác thực tại ngân hàng</span></a>}
@@ -49,7 +49,7 @@ else if (!Model.ApiConfigured) { <aside class="cp-note" style="margin-bottom:14p
                                 @if (a.IsActive && !a.IsDefault) {<form method="post" asp-action="SetDefault" asp-route-id="@a.Id"><button class="cp-btn cp-btn--sm cp-btn--ghost" type="submit">Đặt mặc định</button></form>}
                                 <form method="post" asp-action="Delete" asp-route-id="@a.Id" onsubmit="return confirm('@(a.IsActive ? "Hủy liên kết tài khoản này? Ngân hàng có thể gửi OTP để xác nhận." : "Xóa yêu cầu liên kết này?")')"><button class="cp-btn cp-btn--sm cp-btn--danger" type="submit">@UiIcon.Render("trash")<span>@(a.IsActive ? "Hủy liên kết" : "Xóa")</span></button></form>
                             }
-                        </td>
+                        </div></td>
                     </tr>
                 }
                 </tbody>

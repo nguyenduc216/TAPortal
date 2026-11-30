@@ -368,12 +368,18 @@ a.cp-card:hover { background: var(--cp-hover-bg); border-color: var(--cp-hover-l
 .cp-table .cp-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cp-table .cp-actions { text-align: right; white-space: nowrap; }
 .cp-table .cp-actions form { display: inline; }
+/* Row buttons side by side with an even gap, vertically centred (operator 2026-11-30: "In standee" stuck to the next button). */
+.cp-row-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+.cp-row-actions > form { display: flex; }
 .cp-muted { color: var(--cp-ink-3); font-size: 12px; }
 .cp-link { color: var(--cp-blue-600); font-weight: 600; text-decoration: none; }
 .cp-link:hover { text-decoration: underline; }
 .cp-btn--sm { height: 28px; padding: 0 10px; font-size: 12px; }
 .cp-btn--danger { background: var(--cp-surface); border-color: #F6C9C4; color: var(--cp-red); }
 .cp-btn--danger:hover { background: var(--cp-red-50); }
+/* Soft blue: a secondary action that should stand out from the plain buttons (e.g. "In standee"). */
+.cp-btn--soft { background: var(--cp-blue-50); border-color: var(--cp-blue-100); color: var(--cp-blue-700); }
+.cp-btn--soft:hover { background: var(--cp-blue-100); color: var(--cp-blue-700); }
 .cp-form-grid { display: grid; gap: 0 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 .cp-form-grid .cp-span { grid-column: 1 / -1; }
 /* Forms whose sections hold three fields: three even columns so a row fills the card instead of crowding the left. */
