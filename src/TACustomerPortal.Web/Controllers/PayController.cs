@@ -30,6 +30,20 @@ public sealed class PayController(IOrderPageStore pages, ILogoStore logos, IPaym
         return View(await Vm(token, page, order, null));
     }
 
+    /// <summary>
+    /// The open QR alone as a PNG (operator 2026-11-30): a link to an image the seller can send or paste where a picture is
+    /// needed (Zalo reads a QR from a picture, not from a web page). Not found once the order is paid, cancelled or expired.
+    /// </summary>
+    [HttpGet("qr.png")]
+    public async Task<IActionResult> QrPng(string token)
+    {
+        if (await Find(token) is not { } page || await store.OrderAsync(page.CustomerId, page.OrderId) is not { } order) return NotFound();
+        order = await payments.EnsureLiveQrAsync(page.CustomerId, order, QrLiveness.SystemActor);
+        var status = OrderMath.EffectiveStatus(order, clock.GetUtcNow().UtcDateTime);
+        if (status is not (OrderStatus.Awaiting or OrderStatus.Partial) || order.QrPayload is null) return NotFound();
+        return File(QrImage.Png(order.QrPayload), "image/png");   // inline: opens as a picture
+    }
+
     /// <summary>Polled by the page while the QR is open (same shape as the portal's order status).</summary>
     [HttpGet("status")]
     public async Task<IActionResult> Status(string token)

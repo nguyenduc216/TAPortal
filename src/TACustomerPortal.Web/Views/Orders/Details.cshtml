@@ -115,6 +115,42 @@
                 <div class="cp-qr__amount">@PaymentText.Money(o.Remaining)</div>
                 <div class="cp-muted">Quét bằng ứng dụng ngân hàng · Nội dung: <span class="cp-code">@OrderMath.TransferContent(o.OrderNo)</span></div>
                 <div class="cp-muted">Hiệu lực đến @PaymentText.VietnamTime(o.ExpiresAt)</div>
+                @* Operator 2026-11-30: send the QR as a picture (Zalo reads a QR from a picture and offers the transfer, not from a
+                   link it opens). The picture is drawn in the browser like "Tải ảnh mã QR" on the payment page. *@
+                @{
+                    var qrTransfer = BankAppLinks.Read(o.QrPayload);
+                    var qrKey = o.QrAccount ?? Model.Bank?.ReceiveAccount;
+                    var qrOnly = qrKey is not null && !qrKey.All(char.IsAsciiDigit) && !string.IsNullOrWhiteSpace(Model.Bank?.AccountNumber);
+                }
+                <div class="cp-qr__share" data-cp-qr-share>
+                    <script type="application/json" data-cp-qr-info>@Html.Raw(System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        file = "QR-" + o.OrderNo + ".png",
+                        seller = Model.Customer.Name,
+                        buyer = Model.Contact?.Name,
+                        title = string.IsNullOrWhiteSpace(o.Description) ? "Đơn hàng " + o.OrderNo : o.Description,
+                        amount = PaymentText.Money(o.Remaining),
+                        rows = new[]
+                        {
+                            new[] { "Ngân hàng nhận", Model.Bank?.BankName ?? "" },
+                            new[] { "Tài khoản thụ hưởng", Model.Bank?.AccountName ?? "" },
+                            new[] { "Số tài khoản", (qrOnly ? Model.Bank!.AccountNumber : qrKey) ?? qrTransfer?.Account ?? "" },
+                            new[] { "Số tài khoản VA", qrOnly ? qrTransfer?.Account ?? "" : "" },
+                            new[] { "Nội dung chuyển khoản", qrTransfer?.Content ?? OrderMath.TransferContent(o.OrderNo) },
+                            new[] { "Mã đơn hàng", o.OrderNo },
+                            new[] { "Hết hạn lúc", o.ExpiresAt is null ? "" : PaymentText.VietnamTime(o.ExpiresAt) },
+                        }.Where(r => r[1].Length > 0)
+                    }))</script>
+                    <strong class="cp-qr__share-title">Gửi ảnh QR cho khách</strong>
+                    <div class="cp-qr__share-row">
+                        <button class="cp-btn cp-btn--primary cp-btn--sm" type="button" data-cp-qr-copy>@UiIcon.Render("photo")<span>Sao chép ảnh</span></button>
+                        <button class="cp-btn cp-btn--ghost cp-btn--sm" type="button" data-cp-qr-send hidden>@UiIcon.Render("send")<span>Gửi ảnh</span></button>
+                        <button class="cp-btn cp-btn--ghost cp-btn--sm" type="button" data-cp-qr-download>@UiIcon.Render("download")<span>Tải ảnh</span></button>
+                        @if (Model.PayUrl is string imageBase)
+                        {<button class="cp-btn cp-btn--ghost cp-btn--sm" type="button" data-cp-qr-link="@(imageBase + "/qr.png")">@UiIcon.Render("link")<span>Sao chép link ảnh</span></button>}
+                    </div>
+                    <span class="cp-muted cp-qr__share-hint" data-cp-qr-status role="status">Dán ảnh (Ctrl+V) vào Zalo: khách bấm giữ ảnh để chuyển khoản.</span>
+                </div>
             </div>
         }
         else

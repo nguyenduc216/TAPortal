@@ -400,6 +400,10 @@ textarea.cp-input { height: auto; min-height: 72px; padding-top: 8px; padding-bo
 .cp-qr { display: grid; place-items: center; gap: 10px; padding: 18px; text-align: center; }
 .cp-qr svg { width: min(260px, 100%); height: auto; padding: 8px; border-radius: 12px; border: 1px solid var(--cp-line); background: #fff; }
 .cp-qr__amount { font-size: 22px; font-weight: 800; color: var(--cp-ink); }
+.cp-qr__share { display: grid; gap: 8px; justify-items: center; width: 100%; margin-top: 6px; padding-top: 12px; border-top: 1px dashed var(--cp-line); }
+.cp-qr__share-title { font-size: 14px; color: var(--cp-ink); }
+.cp-qr__share-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.cp-qr__share-hint { font-size: 12.5px; max-width: 320px; }
 .cp-qr--paid { padding: 28px 18px; }
 .cp-qr--paid strong { font-size: 15px; color: var(--cp-ink); }
 .cp-qr__done { display: grid; place-items: center; width: 112px; height: 112px; border-radius: 50%; background: var(--cp-green-50); color: var(--cp-green-600); }

@@ -49,6 +49,19 @@ public sealed class SafeCustomerPayPageTests
         Assert.NotEmpty(link);
         Assert.Equal(link, Regex.Match(await c.GetStringAsync($"/orders/details/{order.Id}"), "https://localhost/pay/[A-Za-z0-9_-]{32}").Value);   // stable
 
+        // Operator 2026-11-30: the QR as a picture to send the customer (Zalo reads a QR from a picture, not from a link).
+        Assert.Contains("data-cp-qr-share", details);
+        Assert.Contains("data-cp-qr-copy", details);
+        Assert.Contains("data-cp-qr-download", details);
+        Assert.Contains($"data-cp-qr-link=\"{link}/qr.png\"", details);
+        Assert.Contains("\"Nội dung chuyển khoản\",\"DH2611060001\"", Regex.Unescape(details));
+        Assert.Contains("\"seller\":\"Công ty A\",\"buyer\":\"Nhà hàng Sen\"", Regex.Unescape(details));   // "Kính gửi" on the picture
+        var png = await c.GetAsync(link + "/qr.png");
+        Assert.Equal(HttpStatusCode.OK, png.StatusCode);
+        Assert.Equal("image/png", png.Content.Headers.ContentType?.MediaType);
+        Assert.Null(png.Content.Headers.ContentDisposition);                 // opens as a picture, not a download
+        Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, (await png.Content.ReadAsByteArrayAsync())[..4]);
+
         var page = WebUtility.HtmlDecode(await c.GetStringAsync(link));
         Assert.Contains("Công ty A", page);                                   // seller
         Assert.Contains("Nhà hàng Sen", page);                                // their customer
@@ -61,6 +74,7 @@ public sealed class SafeCustomerPayPageTests
         var i = store.Orders.FindIndex(x => x.Order.Id == order.Id);
         store.Orders[i] = (A, store.Orders[i].Order with { Status = OrderStatus.Paid, PaidAmount = 150_000 });
         var paid = System.Net.WebUtility.HtmlDecode(await c.GetStringAsync(link));
+        Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync(link + "/qr.png")).StatusCode);   // paid: no QR picture any more
         Assert.Contains("class=\"cp-pay__bridge is-paid\"", paid);            // paid: a green check instead of the bank
         Assert.Contains("Đơn hàng đã được thanh toán đủ.<br />Cảm ơn quý khách!", paid);   // operator 2026-11-17: two lines on a phone
         store.Orders[i] = (A, store.Orders[i].Order with { Status = OrderStatus.Awaiting, PaidAmount = 0 });

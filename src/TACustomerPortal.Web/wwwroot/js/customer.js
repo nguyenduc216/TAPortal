@@ -749,3 +749,111 @@ document.addEventListener("click", event => {
     document.addEventListener("ta:before-swap", () => close(false));
     document.addEventListener("close", e => { if (current && e.target instanceof HTMLDialogElement && e.target.contains(current.popup)) close(false); }, true);
 })();
+// QR image (operator 2026-11-10, 2026-11-30): the QR with the seller, the amount and the transfer details under it, drawn on
+// a canvas. Used by the payment page ("Tải ảnh mã QR") and the order page (copy / send / download the picture: Zalo reads a
+// QR from a picture, not from a web page). info = { seller, buyer?, title, amount, rows: [[label, value]] }; source = the QR <svg>.
+window.cpQrCanvas = async (info, source) => {
+    const svg = source.cloneNode(true);
+    svg.setAttribute("width", 1000); svg.setAttribute("height", 1000);
+    const qr = new Image();
+    qr.src = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" }));
+    await qr.decode();
+    const W = 720, P = 48, font = (w, s) => `${w} ${s}px -apple-system, "Segoe UI", Roboto, Arial, sans-serif`;
+    const c = document.createElement("canvas"), g = c.getContext("2d");
+    const wrap = (text, width) => {
+        const lines = []; let line = "";
+        for (const word of String(text).split(/\s+/)) {
+            const next = line ? line + " " + word : word;
+            if (line && g.measureText(next).width > width) { lines.push(line); line = word; } else line = next;
+        }
+        return line ? [...lines, line] : lines;
+    };
+    // Lay out once to measure the height, then draw.
+    const draw = paint => {
+        let y = P;
+        const text = (t, w, s, color, x = W / 2, align = "center", width = W - 2 * P) => {
+            g.font = font(w, s);
+            for (const l of wrap(t, width)) { if (paint) { g.fillStyle = color; g.textAlign = align; g.fillText(l, x, y + s); } y += s * 1.3; }
+        };
+        // Operator 2026-11-30: seller on top, "Kính gửi: <customer>", then "YÊU CẦU THANH TOÁN" and what it is for.
+        text(info.seller, "700", 30, "#0f172a");
+        if (info.buyer) { y += 10; text("Kính gửi: " + info.buyer, "600", 24, "#0f172a"); }
+        y += 14;
+        text("YÊU CẦU THANH TOÁN", "800", 22, "#a16207");
+        text(info.title, "400", 24, "#475569");
+        y += 20;
+        const q = 440;
+        if (paint) { g.drawImage(qr, (W - q) / 2, y, q, q); }
+        y += q + 24;
+        text("Số tiền cần thanh toán", "400", 22, "#64748b");
+        text(info.amount, "800", 46, "#0f172a");
+        y += 16;
+        for (const [label, value] of info.rows) {
+            if (paint) { g.strokeStyle = "#e2e8f0"; g.beginPath(); g.moveTo(P, y); g.lineTo(W - P, y); g.stroke(); }
+            y += 14;
+            const top = y;
+            text(label, "400", 22, "#64748b", P, "left", 240);
+            const after = y; y = top;
+            text(value, "700", 22, "#0f172a", W - P, "right", W - 2 * P - 260);
+            y = Math.max(y, after) + 6;
+        }
+        y += 18;
+        text("Quét mã bằng ứng dụng ngân hàng · Hóa đơn tự động", "400", 18, "#94a3b8");
+        return y + P - 20;
+    };
+    const H = draw(false), k = 2;   // drawn at twice the size: sharp on phones and in print
+    c.width = W * k; c.height = H * k;
+    g.scale(k, k);
+    g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+    draw(true);
+    URL.revokeObjectURL(qr.src);
+    return c;
+};
+// Order page (operator 2026-11-30): the QR picture to send the customer. "Sao chép ảnh" puts it on the clipboard (paste in
+// Zalo / Zalo OA), "Gửi ảnh" opens the phone's share sheet, "Tải ảnh" saves it, "Sao chép link ảnh" copies /pay/{token}/qr.png.
+(() => {
+    const say = (box, text) => { const s = box.querySelector("[data-cp-qr-status]"); if (s) s.textContent = text; };
+    const info = box => JSON.parse(box.querySelector("[data-cp-qr-info]").textContent);
+    const blob = async box => {
+        const canvas = await window.cpQrCanvas(info(box), box.closest("[data-cp-qr]").querySelector("svg"));
+        return new Promise((ok, fail) => canvas.toBlob(b => b ? ok(b) : fail(new Error("png")), "image/png"));
+    };
+    const download = async box => {
+        const url = URL.createObjectURL(await blob(box));
+        Object.assign(document.createElement("a"), { href: url, download: info(box).file }).click();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+    };
+    const canShareFiles = () => { try { return !!navigator.canShare?.({ files: [new File([""], "qr.png", { type: "image/png" })] }); } catch { return false; } };
+    const init = () => document.querySelectorAll("[data-cp-qr-send]").forEach(b => { b.hidden = !canShareFiles(); });
+    document.addEventListener("ta:load", init);
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+    document.addEventListener("click", async event => {
+        const button = event.target.closest("[data-cp-qr-copy], [data-cp-qr-send], [data-cp-qr-download], [data-cp-qr-link]");
+        const box = button?.closest("[data-cp-qr-share]");
+        if (!box) return;
+        try {
+            if (button.matches("[data-cp-qr-copy]")) {
+                // The promise is handed to the clipboard at once: Safari only accepts a write started by the tap itself.
+                if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") throw new Error("clipboard");
+                await navigator.clipboard.write([new ClipboardItem({ "image/png": blob(box) })]);
+                say(box, "Đã sao chép ảnh QR. Mở Zalo và dán (Ctrl+V hoặc nhấn giữ → Dán) để gửi khách.");
+            } else if (button.matches("[data-cp-qr-send]")) {
+                const file = new File([await blob(box)], info(box).file, { type: "image/png" });
+                await navigator.share({ files: [file] });
+                say(box, "Đã mở chia sẻ ảnh QR.");
+            } else if (button.matches("[data-cp-qr-download]")) {
+                await download(box);
+                say(box, "Đã tải ảnh QR về máy.");
+            } else {
+                await navigator.clipboard.writeText(button.dataset.cpQrLink);
+                say(box, "Đã sao chép link ảnh QR (chỉ mở được khi QR còn hiệu lực).");
+            }
+        } catch (error) {
+            if (error?.name === "AbortError") return;   // share sheet closed
+            if (button.matches("[data-cp-qr-copy]")) {
+                // A browser that cannot copy pictures: save the file instead, to attach in Zalo.
+                try { await download(box); say(box, "Trình duyệt không cho sao chép ảnh: đã tải ảnh QR về máy để gửi kèm."); } catch { say(box, "Không tạo được ảnh QR."); }
+            } else say(box, "Không thực hiện được. Hãy thử Tải ảnh.");
+        }
+    });
+})();
