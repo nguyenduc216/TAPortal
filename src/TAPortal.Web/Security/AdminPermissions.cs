@@ -23,6 +23,11 @@ public static class AdminPermissions
     public const string CustomerSecretsReveal = "CRM.CUSTOMERS.SECRETS.REVEAL";
     public const string CustomerPortalManage = "CUSTOMERS.PORTAL.MANAGE";
 
+    // Hóa đơn cổng thuế: per-customer download and check of e-invoices from hoadondientu.gdt.gov.vn (migration 078).
+    public const string TaxInvoicesModuleKey = "TAXINVOICES";
+    public const string TaxInvoicesView = "TAXINVOICES.VIEW";
+    public const string TaxInvoicesSync = "TAXINVOICES.SYNC";
+
     public const string ReconciliationView = "PAYMENTS.RECONCILIATION.VIEW";
     public const string ReconciliationManage = "PAYMENTS.RECONCILIATION.MANAGE";
 
@@ -115,6 +120,8 @@ public static class AdminPermissions
         public const string CustomersCreate = PermissionPolicies.Prefix + AdminPermissions.CustomersCreate;
         public const string CustomersUpdate = PermissionPolicies.Prefix + AdminPermissions.CustomersUpdate;
         public const string CustomerPortalManage = PermissionPolicies.Prefix + AdminPermissions.CustomerPortalManage;
+        public const string TaxInvoicesView = PermissionPolicies.Prefix + AdminPermissions.TaxInvoicesView;
+        public const string TaxInvoicesSync = PermissionPolicies.Prefix + AdminPermissions.TaxInvoicesSync;
         public const string ReconciliationView = PermissionPolicies.Prefix + AdminPermissions.ReconciliationView;
         public const string ReconciliationManage = PermissionPolicies.Prefix + AdminPermissions.ReconciliationManage;
         public const string PackagesView = PermissionPolicies.Prefix + AdminPermissions.PackagesView;
@@ -190,6 +197,11 @@ public static class AdminPermissions
             new(CustomersUpdate, "Sửa thông tin, hồ sơ, logo, người đại diện, tài khoản hệ thống, liên kết thanh toán", "UPDATE"),
             new(CustomerSecretsReveal, "Xem mật khẩu tài khoản hệ thống của khách hàng", "REVEAL"),
             new(CustomerPortalManage, "Quản lý tài khoản Customer Portal của khách hàng", "MANAGE")
+        ]),
+        new(TaxInvoicesModuleKey, "Hóa đơn cổng thuế",
+        [
+            new(TaxInvoicesView, "Xem hóa đơn mua vào, bán ra tải từ cổng thuế và file XML", "VIEW"),
+            new(TaxInvoicesSync, "Đăng nhập cổng thuế bằng tài khoản của khách hàng và tải hóa đơn", "SYNC")
         ]),
         new("PAYMENTS", "Đối soát giao dịch",
         [
@@ -293,7 +305,7 @@ public static class AdminPermissions
 
     // Codes inserted by migration 028: every module except HR, whose rows come from the HR core bootstrap of TAPortalSys.
     // AUTH.ROLES.MANAGE is inserted too but is not grantable: role management is SYS_ADMIN only (operator 2026-11-07).
-    public static readonly IReadOnlyList<string> MigrationCodes = Modules.Where(m => m.Key is not (HrModuleKey or ContractsModuleKey or ContractReviewModuleKey or TasksModuleKey or WebsiteModuleKey or InvoiceAppModuleKey))
+    public static readonly IReadOnlyList<string> MigrationCodes = Modules.Where(m => m.Key is not (HrModuleKey or ContractsModuleKey or ContractReviewModuleKey or TasksModuleKey or WebsiteModuleKey or InvoiceAppModuleKey or TaxInvoicesModuleKey))
         .SelectMany(m => m.Permissions).Select(p => p.Code).Where(c => c != UsersImpersonate).Append(RolesManage).ToList();
 
     // Code inserted by migration 042 ("Truy cập hộ").
@@ -308,6 +320,9 @@ public static class AdminPermissions
 
     // Code inserted by migration 061 (Danh mục dịch vụ).
     public static readonly IReadOnlyList<string> Migration061Codes = [ServiceCatalogManage];
+
+    // Codes inserted by migration 078 (Hóa đơn cổng thuế).
+    public static readonly IReadOnlyList<string> Migration078Codes = [TaxInvoicesView, TaxInvoicesSync];
 
     // Codes inserted by migration 044 (Hợp đồng dịch vụ).
     public static readonly IReadOnlyList<string> Migration044Codes = Modules.Where(m => m.Key is ContractReviewModuleKey)
@@ -341,6 +356,7 @@ public static class AdminNavigation
         new(AdminPermissions.TasksView, "Work", "Index"),          // "Việc của tôi" is every employee's landing page
         new(AdminPermissions.DashboardView, "Home", "Index"),
         new(AdminPermissions.CustomersView, "Customers", "Index"),
+        new(AdminPermissions.TaxInvoicesView, "TaxInvoices", "Index"),
         new(AdminPermissions.ReconciliationView, "PaymentReconciliation", "Index"),
         new(AdminPermissions.ContractsView, "Contracts", "Index"),
         new(AdminPermissions.ContractReviewView, "ContractReviews", "Index"),

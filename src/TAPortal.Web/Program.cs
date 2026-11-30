@@ -112,6 +112,13 @@ builder.Services.AddScoped<IWorkTaskStore, SqlWorkTaskStore>();
 if (!string.IsNullOrWhiteSpace(builder.Configuration["Database:ConnectionString"]))
     builder.Services.AddHostedService<WorkTaskScheduler>();
 builder.Services.AddScoped<ITingeeMerchantStore, SqlTingeeMerchantStore>();
+// Hóa đơn cổng thuế (TAX-INVOICE-DOWNLOAD): GDT lookup API client; its requests carry the customer's password and session token, so no HTTP logging.
+builder.Services.Configure<TAPortal.Web.Services.TaxInvoices.GdtPortalOptions>(builder.Configuration.GetSection(TAPortal.Web.Services.TaxInvoices.GdtPortalOptions.SectionName));
+builder.Services.AddHttpClient<TAPortal.Web.Services.TaxInvoices.IGdtInvoicePortal, TAPortal.Web.Services.TaxInvoices.GdtInvoicePortal>(c => c.Timeout = TimeSpan.FromSeconds(60))
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, AutomaticDecompression = System.Net.DecompressionMethods.All })
+    .RemoveAllLoggers();
+builder.Services.AddScoped<TAPortal.Web.Services.TaxInvoices.ITaxInvoiceStore, TAPortal.Web.Services.TaxInvoices.SqlTaxInvoiceStore>();
+builder.Services.AddScoped<TAPortal.Web.Services.TaxInvoices.TaxInvoiceSync>();
 builder.Services.AddScoped<IServicePackageStore, SqlServicePackageStore>();
 builder.Services.AddScoped<ITingeeSandboxInbox, SqlTingeeSandboxInbox>();
 builder.Services.AddScoped<TAPortal.Integrations.Tingee.IPaymentTransactionStore, TAPortal.Integrations.Tingee.SqlPaymentTransactionStore>();

@@ -1,0 +1,200 @@
+@model CustomerTaxInvoicesVm
+@using TAPortal.Web.Services.TaxInvoices
+@{
+    var ws = (CustomerWorkspaceHeader)ViewData["Workspace"]!;
+    ViewData["Title"] = ws.Code;
+    ViewData["ParentTitle"] = "Khách hàng";
+    ViewData["ParentController"] = "Customers";
+    ViewData["HideHeader"] = true;
+    var c = Model.Customer;
+    var f = Model.Filter;
+    var vi = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+    string Money(decimal? v) => v is null ? "—" : v.Value.ToString("N0", vi);
+    string Local(DateTime utc) => utc.AddHours(7).ToString("dd/MM/yyyy HH:mm");
+    var account = Model.Account;
+    var ready = Model.StoreAvailable && Model.SecretsEnabled && account is { HasPassword: true } && !string.IsNullOrWhiteSpace(account.Username);
+    var signedIn = Model.SessionExpiresAt is not null;
+    var fromText = f.From.ToString("yyyy-MM-dd");
+    var toText = f.To.ToString("yyyy-MM-dd");
+}
+<partial name="_Workspace" model="ws" />
+@if (!Model.StoreAvailable)
+{
+    <div class="ta-alert ta-alert--danger" role="alert">@UiIcon.Render("database-off")<div class="ta-alert__body">Không đọc được bảng hóa đơn cổng thuế (dbo.CustomerTaxInvoices). Kiểm tra migration 078 và quyền cơ sở dữ liệu; chi tiết đã ghi vào nhật ký ứng dụng.</div></div>
+}
+@if (Model.CanSync && !Model.SecretsEnabled)
+{
+    <div class="ta-alert ta-alert--warning" role="note">@UiIcon.Render("alert-triangle")<div class="ta-alert__body">Máy chủ chưa cấu hình khóa giải mã mật khẩu khách hàng (<code>CustomerSecrets__Key</code>) nên chưa đăng nhập được cổng thuế.</div></div>
+}
+@if (Model.StoreAvailable && (account is null || !account.HasPassword || string.IsNullOrWhiteSpace(account.Username)))
+{
+    <div class="ta-alert ta-alert--warning" role="note" data-ta-taxinvoice-noaccount>@UiIcon.Render("key")<div class="ta-alert__body">
+        @(account is null ? "Khách hàng chưa có tài khoản" : "Tài khoản") <strong>Hóa đơn điện tử (hoadondientu.gdt.gov.vn)</strong>@(account is null ? "" : " chưa có tên đăng nhập hoặc mật khẩu").
+        Thêm ở tab <a asp-action="SystemAccounts" asp-route-id="@c.Id">Tài khoản hệ thống</a> để tải hóa đơn.
+    </div></div>
+}
+<div class="ta-ws-grid">
+    @if (Model.CanSync && ready)
+    {
+        <section class="card" aria-labelledby="taxSync" data-ta-taxinvoice-sync>
+            <div class="card-header"><h2 class="card-title" id="taxSync">@UiIcon.Render("download")Tải hóa đơn từ cổng thuế</h2></div>
+            <form asp-action="SyncTaxInvoices" asp-route-id="@c.Id" method="post" data-ta-taxinvoice-form>
+                <div class="card-body">
+                    <p class="text-secondary">Tài khoản: <span class="ta-code">@account!.Username</span>
+                        @if (signedIn) {<span class="ta-badge ta-badge--success" data-ta-taxinvoice-session>Đã đăng nhập, phiên đến @Local(Model.SessionExpiresAt!.Value)</span>}
+                    </p>
+                    <div class="row g-3">
+                        <div class="col-sm-6"><label class="form-label required" for="taxFrom">Từ ngày</label><div class="ta-input-icon">@UiIcon.Render("calendar")<input class="form-control" id="taxFrom" name="from" type="date" value="@fromText" required /></div></div>
+                        <div class="col-sm-6"><label class="form-label required" for="taxTo">Đến ngày</label><div class="ta-input-icon">@UiIcon.Render("calendar")<input class="form-control" id="taxTo" name="to" type="date" value="@toText" required /></div></div>
+                        <div class="col-sm-6">
+                            <label class="form-label" for="taxDirection">Loại hóa đơn</label>
+                            <select class="form-select" id="taxDirection" name="direction">
+                                <option value="" selected="@(f.Direction is null)">Mua vào và bán ra</option>
+                                <option value="@TaxInvoiceDirections.Purchase" selected="@(f.Direction == TaxInvoiceDirections.Purchase)">Mua vào (đầu vào)</option>
+                                <option value="@TaxInvoiceDirections.Sold" selected="@(f.Direction == TaxInvoiceDirections.Sold)">Bán ra (đầu ra)</option>
+                            </select>
+                        </div>
+                        <div class="col-sm-6 d-flex align-items-end">
+                            <label class="form-check mb-2"><input class="form-check-input" type="checkbox" name="downloadXml" value="true" checked /><span class="form-check-label">Tải kèm file XML gốc</span></label>
+                        </div>
+                        @if (!signedIn)
+                        {
+                            <div class="col-12" data-ta-captcha data-url="@Url.Action("TaxInvoiceCaptcha", new { id = c.Id })">
+                                <label class="form-label required" for="taxCaptcha">Mã captcha của cổng thuế</label>
+                                <div class="ta-captcha">
+                                    <img class="ta-captcha__img" alt="Mã captcha" data-ta-captcha-img hidden />
+                                    <span class="text-secondary" data-ta-captcha-status>Đang lấy mã captcha…</span>
+                                    <button class="btn btn-sm" type="button" data-ta-captcha-refresh title="Lấy mã khác">@UiIcon.Render("refresh")<span>Đổi mã</span></button>
+                                </div>
+                                <input type="hidden" name="captchaKey" data-ta-captcha-key />
+                                <div class="ta-input-icon mt-2">@UiIcon.Render("lock")<input class="form-control" id="taxCaptcha" name="captchaValue" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="10" required /></div>
+                                <div class="form-hint">Nhập đúng các ký tự trong ảnh. Sau khi đăng nhập, phiên dùng được @TaxInvoiceSync.SessionMinutes phút cho khách hàng này mà không cần nhập lại.</div>
+                            </div>
+                        }
+                    </div>
+                    <div class="form-hint mt-2">Mỗi lần tải tối đa @TaxInvoicePeriods.MaxDays ngày. Hóa đơn đã tải được cập nhật trạng thái, không bị trùng. Hóa đơn máy tính tiền chưa được hỗ trợ.</div>
+                </div>
+                <div class="card-footer">
+                    <button class="btn btn-primary" type="submit" data-ta-busy="Đang tải từ cổng thuế… có thể mất 1–2 phút">@UiIcon.Render("download")<span>@(signedIn ? "Tải hóa đơn" : "Đăng nhập và tải hóa đơn")</span></button>
+                </div>
+            </form>
+            @if (signedIn)
+            {
+                <div class="card-footer d-flex flex-wrap gap-2">
+                    <form asp-action="TaxInvoiceMissingXml" asp-route-id="@c.Id" method="post">
+                        <input type="hidden" name="from" value="@fromText" /><input type="hidden" name="to" value="@toText" /><input type="hidden" name="direction" value="@f.Direction" />
+                        <button class="btn" type="submit" data-ta-busy="Đang tải XML…">@UiIcon.Render("file-text")<span>Tải XML còn thiếu (@Model.MissingXmlCount)</span></button>
+                    </form>
+                    <form asp-action="TaxInvoiceLogout" asp-route-id="@c.Id" method="post">
+                        <button class="btn btn-outline-secondary" type="submit">@UiIcon.Render("logout")<span>Đóng phiên cổng thuế</span></button>
+                    </form>
+                </div>
+            }
+        </section>
+    }
+    <section class="card" aria-labelledby="taxSummary" data-ta-taxinvoice-summary>
+        <div class="card-header"><h2 class="card-title" id="taxSummary">@UiIcon.Render("checks")Kết quả kiểm tra (@f.From.ToString("dd/MM/yyyy") – @f.To.ToString("dd/MM/yyyy"))</h2></div>
+        <div class="card-body">
+            <dl class="ta-dl">
+                <dt>Mua vào</dt><dd>@Model.PurchaseCount hóa đơn · trước thuế @Money(Model.TotalBeforeTax(TaxInvoiceDirections.Purchase)) · thuế @Money(Model.TotalTax(TaxInvoiceDirections.Purchase))</dd>
+                <dt>Bán ra</dt><dd>@Model.SoldCount hóa đơn · trước thuế @Money(Model.TotalBeforeTax(TaxInvoiceDirections.Sold)) · thuế @Money(Model.TotalTax(TaxInvoiceDirections.Sold))</dd>
+                <dt>Cần xem lại</dt><dd><span class="ta-badge @(Model.ProblemCount > 0 ? "ta-badge--warning" : "ta-badge--success")" data-ta-taxinvoice-problems="@Model.ProblemCount">@Model.ProblemCount hóa đơn</span></dd>
+                <dt>File XML</dt><dd>@Model.XmlCount đã tải · @Model.MissingXmlCount chưa tải</dd>
+            </dl>
+            <p class="form-hint mb-0">Tổng tiền không tính hóa đơn đã bị hủy, bị thay thế, bị điều chỉnh. "Cần xem lại": hóa đơn bị hủy/thay thế/điều chỉnh, bị CQT từ chối hoặc không đủ điều kiện cấp mã, hoặc MST không khớp MST khách hàng.</p>
+        </div>
+    </section>
+</div>
+
+<section class="card ta-table-card mt-3" aria-label="Hóa đơn cổng thuế">
+    <form class="ta-table-toolbar d-flex flex-wrap gap-2 align-items-end" method="get" asp-action="TaxInvoices" asp-route-id="@c.Id">
+        <div><label class="form-label" for="fFrom">Từ ngày</label><div class="ta-input-icon">@UiIcon.Render("calendar")<input class="form-control" id="fFrom" name="from" type="date" value="@fromText" /></div></div>
+        <div><label class="form-label" for="fTo">Đến ngày</label><div class="ta-input-icon">@UiIcon.Render("calendar")<input class="form-control" id="fTo" name="to" type="date" value="@toText" /></div></div>
+        <div>
+            <label class="form-label" for="fDirection">Loại</label>
+            <select class="form-select" id="fDirection" name="direction">
+                <option value="" selected="@(f.Direction is null)">Tất cả</option>
+                <option value="@TaxInvoiceDirections.Purchase" selected="@(f.Direction == TaxInvoiceDirections.Purchase)">Mua vào</option>
+                <option value="@TaxInvoiceDirections.Sold" selected="@(f.Direction == TaxInvoiceDirections.Sold)">Bán ra</option>
+            </select>
+        </div>
+        <label class="form-check mb-2"><input class="form-check-input" type="checkbox" name="problems" value="true" checked="@f.ProblemsOnly" /><span class="form-check-label">Chỉ hóa đơn cần xem lại</span></label>
+        <button class="btn" type="submit">@UiIcon.Render("filter")<span>Lọc</span></button>
+        @if (Model.XmlCount > 0) {<a class="btn btn-soft-primary" asp-action="TaxInvoiceXmlZip" asp-route-id="@c.Id" asp-route-from="@fromText" asp-route-to="@toText" asp-route-direction="@f.Direction">@UiIcon.Render("download")<span>Tải ZIP XML (@Model.XmlCount)</span></a>}
+        <div class="ta-search ms-auto">@UiIcon.Render("search")<input class="form-control" type="search" aria-label="Tìm hóa đơn" placeholder="Tìm theo số, ký hiệu, MST, tên…" oninput="taFilterRows(this.value,'taxInvoicesTable')" /></div>
+    </form>
+    @if (Model.Truncated)
+    {
+        <div class="ta-alert ta-alert--warning" role="note">@UiIcon.Render("info-circle")<div class="ta-alert__body">Chỉ hiển thị @CustomerTaxInvoicesVm.MaxRows hóa đơn mới nhất; chọn kỳ ngắn hơn để xem hết.</div></div>
+    }
+    @if (Model.Rows.Count == 0)
+    {
+        <div class="ta-empty" data-ta-taxinvoice-empty><span class="ta-empty__icon">@UiIcon.Render("file-invoice")</span><p class="ta-empty__title">Chưa có hóa đơn trong kỳ này</p><p class="ta-empty__text">Chọn kỳ và bấm "Tải hóa đơn" để lấy dữ liệu từ cổng thuế.</p></div>
+    }
+    else
+    {
+        <div class="ta-table-wrap">
+            <table class="ta-table ta-table-stack" id="taxInvoicesTable" data-ta-pager="20">
+                <thead><tr><th scope="col">Ngày lập</th><th scope="col">Loại</th><th scope="col">Ký hiệu / Số</th><th scope="col">Đối tác</th><th scope="col" class="text-end">Trước thuế</th><th scope="col" class="text-end">Thuế</th><th scope="col" class="text-end">Tổng tiền</th><th scope="col">Trạng thái</th><th scope="col">Kiểm tra</th><th scope="col">XML</th></tr></thead>
+                <tbody>
+                @foreach (var r in Model.Rows)
+                {
+                    var problems = TaxInvoiceCheck.Problems(r, c.TaxCode);
+                    var purchase = r.Direction == TaxInvoiceDirections.Purchase;
+                    <tr data-ta-row data-ta-taxinvoice-row="@r.Id">
+                        <td class="ta-nowrap" data-label="Ngày lập">@r.InvoiceDate.ToString("dd/MM/yyyy")</td>
+                        <td data-label="Loại"><span class="ta-badge @(purchase ? "ta-badge--info" : "ta-badge--neutral")">@TaxInvoiceDirections.Label(r.Direction)</span></td>
+                        <td class="ta-nowrap" data-label="Ký hiệu / Số"><span class="ta-code">@r.Symbol</span> <strong>@r.Number</strong></td>
+                        <td data-label="Đối tác"><div class="ta-cell-strong">@(purchase ? r.SellerName : r.BuyerName)</div><div class="text-secondary small">MST @(purchase ? r.SellerTaxCode : r.BuyerTaxCode ?? "—")</div></td>
+                        <td class="text-end ta-nowrap" data-label="Trước thuế">@Money(r.AmountBeforeTax)</td>
+                        <td class="text-end ta-nowrap" data-label="Thuế">@Money(r.TaxAmount)</td>
+                        <td class="text-end ta-nowrap" data-label="Tổng tiền">@Money(r.TotalAmount)@(r.Currency is null or "VND" ? "" : " " + r.Currency)</td>
+                        <td data-label="Trạng thái">
+                            <span class="ta-badge @(TaxInvoiceCheck.StatusProblem(r.Status) ? "ta-badge--danger" : "ta-badge--success")">@TaxInvoiceCheck.StatusLabel(r.Status)</span>
+                            <div class="text-secondary small">@TaxInvoiceCheck.ProcessLabel(r.ProcessStatus)</div>
+                        </td>
+                        <td data-label="Kiểm tra">
+                            @if (problems.Count == 0) {<span class="ta-badge ta-badge--success">Hợp lệ</span>}
+                            else { foreach (var p in problems) {<div><span class="ta-badge ta-badge--warning" data-ta-taxinvoice-problem>@p</span></div>} }
+                        </td>
+                        <td class="ta-nowrap" data-label="XML">
+                            @if (r.HasXml) {<a class="btn btn-sm btn-soft-primary" asp-action="TaxInvoiceXml" asp-route-id="@c.Id" asp-route-invoiceId="@r.Id" aria-label="Tải XML @r.Symbol @r.Number">@UiIcon.Render("download")<span>XML</span></a>}
+                            else if (r.XmlError is not null) {<span class="text-secondary small" title="@r.XmlError">Không có XML</span>}
+                            else {<span class="text-secondary small">Chưa tải</span>}
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <div class="ta-empty d-none" data-ta-no-results><span class="ta-empty__icon">@UiIcon.Render("search-off")</span><p class="ta-empty__title">Không tìm thấy kết quả phù hợp</p></div>
+        <div class="ta-table-footer" data-ta-pager-for="taxInvoicesTable" data-ta-unit="hóa đơn"></div>
+    }
+</section>
+
+@if (Model.Syncs.Count > 0)
+{
+    <section class="card mt-3" aria-labelledby="taxSyncs">
+        <div class="card-header"><h2 class="card-title" id="taxSyncs">@UiIcon.Render("history")Lịch sử tải</h2></div>
+        <div class="ta-table-wrap">
+            <table class="ta-table ta-table-stack">
+                <thead><tr><th scope="col">Lúc</th><th scope="col">Kỳ</th><th scope="col">Loại</th><th scope="col">Người tải</th><th scope="col">Kết quả</th></tr></thead>
+                <tbody>
+                @foreach (var s in Model.Syncs)
+                {
+                    <tr>
+                        <td class="ta-nowrap" data-label="Lúc">@Local(s.StartedAt)</td>
+                        <td class="ta-nowrap" data-label="Kỳ">@s.FromDate.ToString("dd/MM/yyyy") – @s.ToDate.ToString("dd/MM/yyyy")</td>
+                        <td data-label="Loại">@(s.Directions.Contains(',') ? "Cả hai" : TaxInvoiceDirections.Label(s.Directions))</td>
+                        <td data-label="Người tải">@(s.ActorName ?? "—")</td>
+                        <td data-label="Kết quả">
+                            <span class="ta-badge @(s.Status switch { "SUCCEEDED" => "ta-badge--success", "PARTIAL" => "ta-badge--warning", "RUNNING" => "ta-badge--neutral", _ => "ta-badge--danger" })">@(s.Status switch { "SUCCEEDED" => "Thành công", "PARTIAL" => "Chưa đủ", "RUNNING" => "Đang chạy / gián đoạn", _ => "Lỗi" })</span>
+                            <div class="text-secondary small">@s.Message</div>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}

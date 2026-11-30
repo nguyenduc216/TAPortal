@@ -516,3 +516,7 @@
     background: transparent; color: var(--tblr-secondary, #667382); line-height: 1; cursor: pointer; }
 .ta-oa-companies__remove:hover, .ta-oa-companies__remove:focus-visible { background: var(--ta-gold-soft, #fff4dc); color: var(--ta-text); }
 .ta-oa-companies [data-ns-companies-none] { margin: 0 0 6px; }
+
+/* Hóa đơn cổng thuế: CAPTCHA image of hoadondientu.gdt.gov.vn (SVG, dark strokes on transparent) on a white tile. */
+.ta-captcha { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.ta-captcha__img { height: 52px; width: auto; min-width: 160px; background: #fff; border: 1px solid var(--tblr-border-color, #dce1e7); border-radius: 6px; padding: 2px 6px; }

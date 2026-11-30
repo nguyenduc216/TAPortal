@@ -1,0 +1,55 @@
+@model TaxInvoiceOverviewVm
+@{
+    ViewData["Title"] = "Hóa đơn cổng thuế";
+    ViewData["Heading"] = "Hóa đơn cổng thuế";
+    ViewData["Subtitle"] = "Tải và kiểm tra hóa đơn mua vào, bán ra của từng khách hàng từ hoadondientu.gdt.gov.vn.";
+    ViewData["PageIcon"] = "file-invoice";
+    string Local(DateTime utc) => utc.AddHours(7).ToString("dd/MM/yyyy HH:mm");
+}
+@if (!Model.StoreAvailable)
+{
+    <div class="ta-alert ta-alert--danger" role="alert">@UiIcon.Render("database-off")<div class="ta-alert__body">Không đọc được bảng hóa đơn cổng thuế (dbo.CustomerTaxInvoices). Kiểm tra migration 078 và quyền cơ sở dữ liệu; chi tiết đã ghi vào nhật ký ứng dụng.</div></div>
+}
+<div class="ta-alert ta-alert--info" role="note">@UiIcon.Render("info-circle")<div class="ta-alert__body">Danh sách gồm khách hàng có tài khoản <strong>Hóa đơn điện tử (hoadondientu.gdt.gov.vn)</strong> trong tab Tài khoản hệ thống. Mở khách hàng để tải hóa đơn: nhân viên nhập mã captcha của cổng thuế, hệ thống đăng nhập bằng tài khoản của khách hàng.</div></div>
+<section class="card ta-table-card" aria-label="Khách hàng có tài khoản cổng thuế">
+    <div class="ta-table-toolbar">
+        <div class="ta-search">@UiIcon.Render("search")<input class="form-control" type="search" aria-label="Tìm khách hàng" placeholder="Tìm theo mã KH, tên, MST..." oninput="taFilterRows(this.value,'taxCustomersTable')" /></div>
+    </div>
+    @if (Model.Customers.Count == 0)
+    {
+        <div class="ta-empty" data-ta-taxinvoice-overview-empty><span class="ta-empty__icon">@UiIcon.Render("file-invoice")</span><p class="ta-empty__title">Chưa có khách hàng nào có tài khoản cổng thuế</p><p class="ta-empty__text">Thêm tài khoản "Hóa đơn điện tử (hoadondientu.gdt.gov.vn)" ở tab Tài khoản hệ thống của khách hàng.</p></div>
+    }
+    else
+    {
+        <div class="ta-table-wrap">
+            <table class="ta-table ta-table-stack" id="taxCustomersTable" data-ta-pager="20">
+                <thead><tr><th scope="col">Mã KH</th><th scope="col">Khách hàng</th><th scope="col">MST</th><th scope="col" class="text-end">Mua vào</th><th scope="col" class="text-end">Bán ra</th><th scope="col">Cần xem lại</th><th scope="col" class="text-end">Chưa có XML</th><th scope="col">Lần tải gần nhất</th><th scope="col" class="ta-col-actions">Thao tác</th></tr></thead>
+                <tbody>
+                @foreach (var x in Model.Customers)
+                {
+                    <tr data-ta-row>
+                        <td data-label="Mã KH"><span class="ta-code">@x.Code</span></td>
+                        <td class="ta-cell-strong">@x.Name @if (!x.HasPortalAccount) {<span class="ta-badge ta-badge--neutral" title="Tài khoản cổng thuế đã bị xóa">Không còn tài khoản</span>}</td>
+                        <td class="ta-nowrap" data-label="MST">@x.TaxCode</td>
+                        <td class="text-end" data-label="Mua vào">@x.PurchaseCount</td>
+                        <td class="text-end" data-label="Bán ra">@x.SoldCount</td>
+                        <td data-label="Cần xem lại">@if (x.ProblemCount > 0) {<span class="ta-badge ta-badge--warning">@x.ProblemCount</span>} else {<span class="text-secondary">0</span>}</td>
+                        <td class="text-end" data-label="Chưa có XML">@x.MissingXmlCount</td>
+                        <td class="ta-nowrap" data-label="Lần tải gần nhất">
+                            @if (x.LastSyncAt is { } at)
+                            {
+                                @Local(at)
+                                <span class="ta-badge @(x.LastSyncStatus switch { "SUCCEEDED" => "ta-badge--success", "PARTIAL" => "ta-badge--warning", "RUNNING" => "ta-badge--neutral", _ => "ta-badge--danger" })">@(x.LastSyncStatus switch { "SUCCEEDED" => "Thành công", "PARTIAL" => "Chưa đủ", "RUNNING" => "Gián đoạn", _ => "Lỗi" })</span>
+                            }
+                            else {<span class="text-secondary">Chưa tải</span>}
+                        </td>
+                        <td class="ta-col-actions"><a class="btn btn-sm btn-soft-primary" asp-controller="Customers" asp-action="TaxInvoices" asp-route-id="@x.CustomerId" aria-label="Mở hóa đơn @x.Code">@UiIcon.Render("file-invoice")<span>Hóa đơn</span></a></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <div class="ta-empty d-none" data-ta-no-results><span class="ta-empty__icon">@UiIcon.Render("search-off")</span><p class="ta-empty__title">Không tìm thấy kết quả phù hợp</p></div>
+        <div class="ta-table-footer" data-ta-pager-for="taxCustomersTable" data-ta-unit="khách hàng"></div>
+    }
+</section>

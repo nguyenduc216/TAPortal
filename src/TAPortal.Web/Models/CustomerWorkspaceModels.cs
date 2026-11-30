@@ -17,6 +17,7 @@ public static class CustomerWorkspace
     public const string Portal = "portal";
     public const string Tingee = "tingee";
     public const string ServicePackages = "service-packages";
+    public const string TaxInvoices = "tax-invoices";
 
     public static readonly IReadOnlyList<CustomerWorkspaceTab> Tabs =
     [
@@ -28,6 +29,7 @@ public static class CustomerWorkspace
         new(Portal, "Tài khoản Portal", "users-group", "PortalAccounts"),
         new(Tingee, "Thanh toán Tingee", "building-bank", "Tingee"),
         new(ServicePackages, "Gói dịch vụ", "package", "ServicePackages"),
+        new(TaxInvoices, "Hóa đơn cổng thuế", "file-invoice", "TaxInvoices"),
     ];
 }
 
