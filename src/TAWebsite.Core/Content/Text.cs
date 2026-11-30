@@ -122,7 +122,8 @@ public static class PostHtml
     /// player: a YouTube link → privacy-enhanced YouTube embed, a /media/{id} link → HTML5 video. Only those two exact URL
     /// shapes are turned into an iframe/video, so a stored article can never embed another site.
     /// </summary>
-    public static string WithMedia(string html)
+    /// <param name="poster">Image shown on a /media video before it plays (the post's cover); null = none.</param>
+    public static string WithMedia(string html, string? poster = null)
     {
         if (string.IsNullOrEmpty(html) || !html.Contains("ar-video", StringComparison.Ordinal)) return html;
         var doc = new AngleSharp.Html.Parser.HtmlParser().ParseDocument("<body>" + html + "</body>");
@@ -153,6 +154,7 @@ public static class PostHtml
                 video.SetAttribute("controls", "");
                 video.SetAttribute("preload", "metadata");
                 video.SetAttribute("playsinline", "");
+                if (!string.IsNullOrEmpty(poster)) video.SetAttribute("poster", poster);
                 player = video;
             }
             if (player is null || link is null) continue;

@@ -81,7 +81,9 @@ public sealed partial class SiteController(IWebsiteReader reader, ILogger<SiteCo
         var post = await reader.PostAsync(slug);
         if (post is null) return NotFound();
         var news = await reader.PageAsync("news");
-        var (body, toc) = PostHtml.WithToc(PostHtml.WithMedia(PostHtml.Sanitize(post.BodyHtml)));
+        // The cover image is the poster of an uploaded video (shown before it plays and while it loads).
+        var poster = post.CoverMediaId is Guid coverId ? "/media/" + coverId.ToString("N") : null;
+        var (body, toc) = PostHtml.WithToc(PostHtml.WithMedia(PostHtml.Sanitize(post.BodyHtml), poster));
         var settings = await reader.SettingsAsync();
         var global = await reader.PageAsync(SiteMap.GlobalPage);
         var baseTitle = string.IsNullOrWhiteSpace(post.SeoTitle) ? post.Title : post.SeoTitle;
