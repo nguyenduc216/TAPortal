@@ -64,7 +64,10 @@ public sealed class SafeCustomerPayPageTests
         Assert.Equal(HttpStatusCode.OK, png.StatusCode);
         Assert.Equal("image/png", png.Content.Headers.ContentType?.MediaType);
         Assert.Null(png.Content.Headers.ContentDisposition);                 // opens as a picture, not a download
-        Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, (await png.Content.ReadAsByteArrayAsync())[..4]);
+        var picture = await png.Content.ReadAsByteArrayAsync();
+        Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, picture[..4]);
+        // The full picture, not the bare QR: seller, "Kính gửi", amount and transfer details under the QR make it tall.
+        using (var bitmap = SkiaSharp.SKBitmap.Decode(picture)) { Assert.Equal(1440, bitmap.Width); Assert.True(bitmap.Height > bitmap.Width * 1.3); }
 
         var page = WebUtility.HtmlDecode(await c.GetStringAsync(link));
         Assert.Contains("Công ty A", page);                                   // seller
