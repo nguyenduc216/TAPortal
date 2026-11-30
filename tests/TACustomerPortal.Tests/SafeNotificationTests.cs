@@ -216,6 +216,8 @@ public sealed class SafeNotificationTests
         public Task RecordTestAsync(string scope, Guid? customerId, string channel, string result, CancellationToken ct = default) => Task.CompletedTask;
         public Task<NotificationRecipients> RecipientsAsync(Guid customerId, CancellationToken ct = default) => Task.FromResult(Recipients.GetValueOrDefault(customerId, NotificationRecipients.Empty));
         public Task SaveRecipientsAsync(Guid customerId, NotificationRecipients recipients, Guid actor, CancellationToken ct = default) { Recipients[customerId] = recipients; return Task.CompletedTask; }
+        public Dictionary<Guid, string> TaxCodes { get; } = [];
+        public Task<string?> CustomerTaxCodeAsync(Guid customerId, CancellationToken ct = default) => Task.FromResult(TaxCodes.TryGetValue(customerId, out var t) ? t : null);
         public Task<IReadOnlyList<NotifiableTransaction>> UnnotifiedAsync(DateTime sinceUtc, int max, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<NotifiableTransaction>>(Transactions.Where(t => !Notified.Contains(t.Id)).Take(max).ToList());
         public Task EnqueueAsync(long transactionId, IReadOnlyList<OutboxMessage> messages, CancellationToken ct = default)

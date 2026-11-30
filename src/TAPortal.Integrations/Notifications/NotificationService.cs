@@ -7,8 +7,9 @@ using Microsoft.Extensions.Logging;
 namespace TAPortal.Integrations.Notifications;
 
 /// <summary>A channel as a settings page shows it: saved values, which secrets are set (never their values), last test.</summary>
+/// <see cref="SharedOa"/>: a company's Zalo OA channel that sends through T.A's OA (only its template is set).
 public sealed record ChannelView(string Channel, string Label, string Audience, IReadOnlyList<ChannelField> Fields, bool IsEnabled, IReadOnlySet<string> Events,
-    IReadOnlyDictionary<string, string> Settings, IReadOnlySet<string> SecretKeys, DateTime? LastTestAtUtc, string? LastTestResult);
+    IReadOnlyDictionary<string, string> Settings, IReadOnlySet<string> SecretKeys, DateTime? LastTestAtUtc, string? LastTestResult, bool SharedOa = false);
 
 /// <summary>Settings pages of T.A Admin (scope SYSTEM) and of a company (scope CUSTOMER, its own id only).</summary>
 public sealed class NotificationSettings(INotificationStore store, ISecretProtector protector, INotificationTransport transport, TimeProvider clock)
@@ -24,14 +25,16 @@ public sealed class NotificationSettings(INotificationStore store, ISecretProtec
     {
         Owner(scope, customerId);
         var saved = await store.ChannelsAsync(scope, customerId, ct);
+        var sharedOa = scope == NotificationScope.Customer && await Dispatch.SharedSystemZaloAsync(store, customerId, ct) is not null;
         var views = new List<ChannelView>();
         foreach (var channel in NotificationCatalog.Channels(scope))
         {
             var c = saved.FirstOrDefault(s => s.Channel == channel);
             var secretKeys = c is null ? new HashSet<string>()
                 : protector.Unprotect((await store.SecretAsync(scope, customerId, channel, ct))?.Secret).Where(p => !string.IsNullOrEmpty(p.Value)).Select(p => p.Key).ToHashSet();
-            views.Add(new(channel, NotificationCatalog.Label(channel), NotificationCatalog.Audience(scope, channel), NotificationCatalog.Fields(channel, scope), c?.IsEnabled ?? false,
-                c?.Events ?? new HashSet<string>(NotificationEvent.All.Select(e => e.Code)), c?.Settings ?? new Dictionary<string, string>(), secretKeys, c?.LastTestAtUtc, c?.LastTestResult));
+            var shared = sharedOa && channel == NotificationChannelKind.ZaloOa;
+            views.Add(new(channel, NotificationCatalog.Label(channel), NotificationCatalog.Audience(scope, channel), NotificationCatalog.Fields(channel, scope, shared), c?.IsEnabled ?? false,
+                c?.Events ?? new HashSet<string>(NotificationEvent.All.Select(e => e.Code)), c?.Settings ?? new Dictionary<string, string>(), secretKeys, c?.LastTestAtUtc, c?.LastTestResult, shared));
         }
         return views;
     }
@@ -45,7 +48,8 @@ public sealed class NotificationSettings(INotificationStore store, ISecretProtec
     {
         Owner(scope, customerId);
         if (!NotificationCatalog.Allowed(scope, channel)) return ["Kênh không được hỗ trợ."];
-        var fields = NotificationCatalog.Fields(channel, scope);
+        var shared = scope == NotificationScope.Customer && channel == NotificationChannelKind.ZaloOa && await Dispatch.SharedSystemZaloAsync(store, customerId, ct) is not null;
+        var fields = NotificationCatalog.Fields(channel, scope, shared);
         var settings = new Dictionary<string, string>();
         var secrets = protector.Unprotect((await store.SecretAsync(scope, customerId, channel, ct))?.Secret);
         foreach (var key in clearSecrets) secrets.Remove(key);
@@ -56,7 +60,7 @@ public sealed class NotificationSettings(INotificationStore store, ISecretProtec
             if (f.Secret) { if (!string.IsNullOrEmpty(value)) secrets[f.Key] = value; }
             else if (!string.IsNullOrEmpty(value)) settings[f.Key] = value;
         }
-        var errors = NotificationCatalog.Validate(channel, settings, secrets, enabled, scope);
+        var errors = NotificationCatalog.Validate(channel, settings, secrets, enabled, scope, shared);
         if (channel == NotificationChannelKind.Smtp && scope == NotificationScope.Customer && settings.TryGetValue("host", out var host) && errors.Count == 0
             && !await PublicHost(host, ct))
             errors.Add("Máy chủ SMTP phải là địa chỉ công khai trên Internet.");
@@ -215,9 +219,29 @@ public sealed class NotificationSettings(INotificationStore store, ISecretProtec
 /// <summary>Sends through a channel with its decrypted secrets, saving refreshed tokens (optimistically, by version).</summary>
 public static class Dispatch
 {
+    /// <summary>
+    /// T.A's SYSTEM Zalo OA channel when it is on and lists the company's tax code in "Doanh nghiệp dùng chung OA" (operator
+    /// 2026-11-30: T.A's own company on Hóa đơn tự động notifies its buyers from T.A's OA); otherwise null.
+    /// </summary>
+    public static async Task<NotificationChannel?> SharedSystemZaloAsync(INotificationStore store, Guid? customerId, CancellationToken ct)
+    {
+        if (customerId is not Guid id) return null;
+        var system = (await store.ChannelsAsync(NotificationScope.System, null, ct)).FirstOrDefault(c => c.Channel == NotificationChannelKind.ZaloOa && c.IsEnabled);
+        if (system is null || NotificationCatalog.TaxCodes(system.Settings.GetValueOrDefault("sharedTaxCodes")) is not { Count: > 0 } codes) return null;
+        return await store.CustomerTaxCodeAsync(id, ct) is string tax && codes.Contains(tax) ? system : null;
+    }
+
     public static async Task<(SendResult Result, bool SecretsSaved)> SendAsync(INotificationStore store, ISecretProtector protector, INotificationTransport transport,
         NotificationChannel channel, OutboxMessage message, CancellationToken ct)
     {
+        // A company sharing T.A's OA: its own template, T.A's App ID and tokens (one token pair, refreshed and saved on the SYSTEM row only).
+        if (channel is { Scope: NotificationScope.Customer, Channel: NotificationChannelKind.ZaloOa } && await SharedSystemZaloAsync(store, channel.CustomerId, ct) is { } system)
+        {
+            var settings = new Dictionary<string, string>(system.Settings);
+            settings.Remove("templateId");
+            if (channel.Settings.GetValueOrDefault("templateId") is string templateId) settings["templateId"] = templateId;
+            channel = system with { Settings = settings };
+        }
         var secret = await store.SecretAsync(channel.Scope, channel.CustomerId, channel.Channel, ct);
         var result = await transport.SendAsync(channel, protector.Unprotect(secret?.Secret), message, ct);
         var saved = result.Secrets is { } fresh && secret is { } s && await store.ReplaceSecretAsync(channel.Scope, channel.CustomerId, channel.Channel, s.Version, protector.Protect(fresh), ct);

@@ -19,6 +19,8 @@ public interface INotificationStore
     Task RecordTestAsync(string scope, Guid? customerId, string channel, string result, CancellationToken ct = default);
 
     Task<NotificationRecipients> RecipientsAsync(Guid customerId, CancellationToken ct = default);
+    /// <summary>The company's tax code (dbo.Customers, not deleted); null when it has none.</summary>
+    Task<string?> CustomerTaxCodeAsync(Guid customerId, CancellationToken ct = default);
     Task SaveRecipientsAsync(Guid customerId, NotificationRecipients recipients, Guid actor, CancellationToken ct = default);
 
     /// <summary>Recent applied/unmatched transactions not yet planned (not older than <paramref name="sinceUtc"/>, so enabling a channel never floods old ones).</summary>
@@ -61,6 +63,13 @@ public sealed class SqlNotificationStore(IConfiguration configuration) : INotifi
                 JsonSerializer.Deserialize<Dictionary<string, string>>(r.GetString(6)) ?? [], new HashSet<string>(), r.GetInt32(8),
                 r.IsDBNull(9) ? null : DateTime.SpecifyKind(r.GetDateTime(9), DateTimeKind.Utc), r.IsDBNull(10) ? null : r.GetString(10)));
         return list;
+    }
+
+    public async Task<string?> CustomerTaxCodeAsync(Guid customerId, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, null, "SELECT TaxCode FROM dbo.Customers WHERE Id=@c AND IsDeleted=0", ("@c", customerId));
+        return await cmd.ExecuteScalarAsync(ct) is string tax && !string.IsNullOrWhiteSpace(tax) ? tax.Trim() : null;
     }
 
     public async Task<(byte[]? Secret, int Version)?> SecretAsync(string scope, Guid? customerId, string channel, CancellationToken ct = default)

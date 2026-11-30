@@ -37,7 +37,11 @@
             <div class="cp-card__body">
                 <input type="hidden" name="channel" value="@c.Channel" />
                 <p class="cp-muted">@c.Audience</p>
-                @if (c.Channel == NotificationChannelKind.ZaloOa)
+                @if (c.SharedOa)
+                {
+                    <div class="cp-note" style="margin-bottom:12px" data-cp-zalo-shared>@UiIcon.Render("info-circle")<div>Doanh nghiệp được gửi tin ZNS bằng <strong>Zalo OA của Hóa đơn tự động</strong>. Chỉ cần nhập mã mẫu ZNS (mẫu đã được duyệt trên OA này) và tham số mẫu, không cần App ID hay refresh token.</div></div>
+                }
+                else if (c.Channel == NotificationChannelKind.ZaloOa)
                 {
                     <div class="cp-note" style="margin-bottom:12px" data-cp-zalo-guide-link>@UiIcon.Render("info-circle")<div>Chưa có Zalo OA hoặc chưa biết lấy App ID, refresh token, mã mẫu ZNS? <a class="cp-link" asp-action="ZaloGuide">Xem hướng dẫn kết nối Zalo OA từng bước</a>.</div></div>
                 }

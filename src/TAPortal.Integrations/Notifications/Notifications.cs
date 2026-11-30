@@ -96,10 +96,18 @@ public static class NotificationCatalog
 
     public const string PasswordTemplateHelp = "Mẫu \"Thông tin đăng nhập tài khoản\" đã được Zalo duyệt, tham số customer_name, password, issued_time. Gửi mật khẩu tạm qua Zalo khi đăng ký Hóa đơn tự động và khi T.A đặt lại mật khẩu tài khoản khách hàng.";
 
+    public const string SharedTaxCodesHelp = "Mã số thuế các doanh nghiệp trên Hóa đơn tự động được gửi tin ZNS cho khách mua hàng của mình bằng Zalo OA này (cách nhau bởi dấu phẩy), ví dụ tài khoản của chính T.A. Doanh nghiệp đó chỉ cần nhập mã mẫu và tham số mẫu, không nhập khóa OA.";
+
     /// <summary>
     /// The form fields of a channel. T.A's SYSTEM Zalo OA also sends the account OTP (operator 2026-11-17), so there the
-    /// payment template is optional and the OTP template id is one more field.
+    /// payment template is optional and the OTP template id is one more field. A company that shares T.A's OA
+    /// (<paramref name="sharedOa"/>, operator 2026-11-30) only sets its template: the OA keys are T.A's.
     /// </summary>
+    public static IReadOnlyList<ChannelField> Fields(string channel, string? scope, bool sharedOa) =>
+        sharedOa && channel == NotificationChannelKind.ZaloOa && scope == NotificationScope.Customer
+            ? Fields(channel).Where(f => f.Key is "templateId" or "templateData").ToList()
+            : Fields(channel, scope);
+
     public static IReadOnlyList<ChannelField> Fields(string channel, string? scope) => channel == NotificationChannelKind.ZaloOa && scope == NotificationScope.System
         ?
         [
@@ -111,6 +119,7 @@ public static class NotificationCatalog
             new("passwordTemplateId", "Mã mẫu ZNS mật khẩu tạm", false, false, null, "file-text", PasswordTemplateHelp),
             new("templateId", "Mã mẫu ZNS báo thanh toán", false, false, null, "file-text", "Để trống nếu chưa gửi tin báo thanh toán qua Zalo."),
             new("templateData", "Tham số mẫu báo thanh toán (JSON)", false, false, "{\"order_code\":\"{order_no}\",\"amount\":\"{amount}\"}", "list-tree", TemplateHelp),
+            new("sharedTaxCodes", "Doanh nghiệp dùng chung OA (mã số thuế)", false, false, "0101234567, 0312345678-001", "building", SharedTaxCodesHelp),
         ]
         : Fields(channel);
 
@@ -147,12 +156,12 @@ public static class NotificationCatalog
     };
 
     /// <summary>Field checks; <paramref name="secrets"/> are the secrets after the form was merged into the saved ones.</summary>
-    public static List<string> Validate(string channel, IReadOnlyDictionary<string, string> settings, IReadOnlyDictionary<string, string> secrets, bool enabled, string? scope = null)
+    public static List<string> Validate(string channel, IReadOnlyDictionary<string, string> settings, IReadOnlyDictionary<string, string> secrets, bool enabled, string? scope = null, bool sharedOa = false)
     {
         var errors = new List<string>();
         string? V(string key) => settings.TryGetValue(key, out var v) && !string.IsNullOrWhiteSpace(v) ? v.Trim() : secrets.TryGetValue(key, out var s) && !string.IsNullOrWhiteSpace(s) ? s : null;
         if (enabled)
-            foreach (var f in Fields(channel, scope).Where(f => f.Required && V(f.Key) is null)) errors.Add($"Vui lòng nhập {f.Label.ToLowerInvariant()}.");
+            foreach (var f in Fields(channel, scope, sharedOa).Where(f => f.Required && V(f.Key) is null)) errors.Add($"Vui lòng nhập {f.Label.ToLowerInvariant()}.");
         if (channel == NotificationChannelKind.ZaloOa && scope == NotificationScope.System)
         {
             if (enabled && V("otpTemplateId") is null && V("passwordTemplateId") is null && V("templateId") is null) errors.Add("Vui lòng nhập mã mẫu ZNS OTP hoặc mã mẫu báo thanh toán.");
@@ -167,8 +176,21 @@ public static class NotificationCatalog
         if (V("chatId") is string chat && !TelegramChat(chat)) errors.Add("Chat ID Telegram không đúng định dạng (ví dụ -1001234567890 hoặc @tennhom).");
         if (V("appId") is string app && !Regex.IsMatch(app, "^[0-9]{5,30}$")) errors.Add("App ID Zalo chỉ gồm chữ số.");
         if (V("templateId") is string tpl && !TemplateId(tpl)) errors.Add("Mã mẫu ZNS chỉ gồm chữ và số.");
+        if (V("sharedTaxCodes") is string shared && TaxCodes(shared) is null) errors.Add("Mã số thuế dùng chung OA: 10 chữ số, hoặc 10 chữ số kèm -001 cho chi nhánh, cách nhau bởi dấu phẩy.");
         if (V("templateData") is string data && TemplateData(data) is null) errors.Add("Tham số mẫu ZNS phải là JSON dạng {\"tên_tham_số\":\"giá trị\"}.");
         return errors;
+    }
+
+    /// <summary>The tax codes of a comma/space/newline separated list (10 digits, optionally "-" and 3 digits); null when one is not a tax code.</summary>
+    public static IReadOnlySet<string>? TaxCodes(string? value)
+    {
+        var codes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var part in (value ?? "").Split([',', ';', ' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!Regex.IsMatch(part, "^[0-9]{10}(-[0-9]{3})?$")) return null;
+            codes.Add(part);
+        }
+        return codes;
     }
 
     /// <summary>A ZNS template id: Zalo gives numbers (e.g. 31239) and, in its documentation, hex strings.</summary>
