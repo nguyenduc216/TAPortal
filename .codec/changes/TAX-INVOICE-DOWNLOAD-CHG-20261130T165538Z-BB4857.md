@@ -46,7 +46,7 @@
 - Source commit: 1d2eab602be2aaaf9e35564cfaae05665b625e3a
 - Artifact manifest SHA256: d4431bd51095102558aec9bbe99b19e9c97a5a97f451cbd7d3df8b0519fbdb4e (131 files)
 - Package SHA256: 32C896BB9B4003983EF1AB205F77AA771F17D126B327AF68ADEDF8509E68F743
-- Server: backup C:\TADeployackups\portal-20261201-001820, health HTTP 200
+- Server: backup `C:\TADeployackups\portal-20261201-001820`, health HTTP 200
 - Smoke: từ máy chủ production gọi https://hoadondientu.gdt.gov.vn/api/captcha → HTTP 200, có key và SVG (không đăng nhập).
 
 ## Git
