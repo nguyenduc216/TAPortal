@@ -53,6 +53,10 @@ public sealed class SafeCustomerPayPageTests
         Assert.Contains("data-cp-qr-share", details);
         Assert.Contains("data-cp-qr-copy", details);
         Assert.Contains("data-cp-qr-download", details);
+        // The QR frame styles only the QR itself, not the button icons under it (operator 2026-11-30: icons blew up).
+        var css = await c.GetStringAsync("/css/customer.css");
+        Assert.Contains(".cp-qr > svg {", css);
+        Assert.DoesNotContain(".cp-qr svg {", css);
         Assert.Contains($"data-cp-qr-link=\"{link}/qr.png\"", details);
         Assert.Contains("\"Nội dung chuyển khoản\",\"DH2611060001\"", Regex.Unescape(details));
         Assert.Contains("\"seller\":\"Công ty A\",\"buyer\":\"Nhà hàng Sen\"", Regex.Unescape(details));   // "Kính gửi" on the picture

@@ -815,7 +815,7 @@ window.cpQrCanvas = async (info, source) => {
     const say = (box, text) => { const s = box.querySelector("[data-cp-qr-status]"); if (s) s.textContent = text; };
     const info = box => JSON.parse(box.querySelector("[data-cp-qr-info]").textContent);
     const blob = async box => {
-        const canvas = await window.cpQrCanvas(info(box), box.closest("[data-cp-qr]").querySelector("svg"));
+        const canvas = await window.cpQrCanvas(info(box), box.closest("[data-cp-qr]").querySelector(":scope > svg"));
         return new Promise((ok, fail) => canvas.toBlob(b => b ? ok(b) : fail(new Error("png")), "image/png"));
     };
     const download = async box => {
