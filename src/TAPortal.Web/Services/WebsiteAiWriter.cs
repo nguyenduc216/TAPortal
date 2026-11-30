@@ -86,13 +86,21 @@ public sealed record WebsiteAiUsage(string Provider, string Model, bool Ok, long
 
 public sealed class WebsiteAiException(string message, Exception? inner = null) : Exception(message, inner);
 
-/// <summary>One AI provider. Returns the raw JSON text of the article plus the usage of the call (also on failure).</summary>
+/// <summary>One prompt for a provider: the JSON schema of the answer and how many web searches/fetches the provider may make.</summary>
+public sealed record WebsiteAiCall(string System, string User, Dictionary<string, JsonElement> Schema, int MaxSearches = 8, int MaxFetches = 6);
+
+/// <summary>One AI provider. Returns the raw JSON text of the answer plus the usage of the call (also on failure).</summary>
 public interface IWebsiteAiProvider
 {
     string Name { get; }
     bool IsConfigured { get; }
-    Task<(string Json, WebsiteAiUsage Usage)> WriteAsync(string system, string user, CancellationToken ct);
+    /// <summary>True when the provider can search and read the web itself (needed to find news).</summary>
+    bool CanBrowse { get; }
+    Task<(string Json, WebsiteAiUsage Usage)> WriteAsync(WebsiteAiCall call, CancellationToken ct);
 }
+
+/// <summary>A topic picked from recent news for the post library. Kind = PostSource.Own or PostSource.Summary (of SourceUrl).</summary>
+public sealed record LibraryTopic(byte Kind, string Topic, string? SourceUrl, string? SourceName, DateTime? SourcePublishedOn, string Category, string? Angle);
 
 // Prompt, JSON schema and answer validation shared by every provider.
 public static partial class WebsiteAiPrompt
@@ -155,6 +163,96 @@ sources (mảng "Tên văn bản/bài – URL" đã đọc), uncertain (mảng �
             sb.AppendLine(">>>");
         }
         return sb.ToString();
+    }
+
+    // "Soạn thêm bài từ tin tức" (Bài soạn sẵn): the AI looks for recent news and picks topics that the library and the website
+    // do not cover yet; each topic is then written with System()/User() like a single article.
+    public static string PlanSystem(DateTime todayVn) => $$"""
+Bạn là biên tập viên chuyên mục kế toán – thuế của website Công ty TNHH Tư vấn Giải pháp T.A (Nha Trang, Khánh Hòa; dịch vụ kế toán – thuế,
+thành lập doanh nghiệp, hộ kinh doanh, hóa đơn điện tử). Người đọc: chủ doanh nghiệp nhỏ và vừa, hộ kinh doanh, kế toán.
+Hôm nay là {{todayVn:dd/MM/yyyy}}.
+
+Nhiệm vụ: dùng công cụ tìm kiếm/đọc web để tổng hợp tin tức MỚI (ưu tiên 30 ngày gần đây, tối đa 60 ngày) về kế toán, thuế, hóa đơn điện tử,
+hộ kinh doanh, thành lập doanh nghiệp tại Việt Nam: văn bản mới ban hành hoặc sắp có hiệu lực, hướng dẫn và công văn của cơ quan thuế,
+thời hạn kê khai – nộp thuế sắp tới, thay đổi thủ tục. Rồi chọn chủ đề cho các bài mới của T.A.
+
+Nguyên tắc:
+1. Chỉ dùng nguồn uy tín: chinhphu.vn, baochinhphu.vn, mof.gov.vn, gdt.gov.vn, các Cục Thuế, thuvienphapluat.vn, luatvietnam.vn,
+   thoibaotaichinhvietnam.vn, tapchitaichinh.vn, vneconomy.vn, các hãng kiểm toán lớn. Không dùng trang bán hàng, diễn đàn, mạng xã hội.
+2. Mỗi chủ đề phải KHÁC các bài T.A đã có (danh sách người dùng gửi) và khác nhau; không chọn tin đã cũ hoặc đã hết hiệu lực.
+3. kind = "summary" khi có một bài báo/thông cáo cụ thể đáng tóm tắt: sourceUrl là đường dẫn đúng của bài đó (đã mở được),
+   sourceName là tên nơi đăng, sourcePublishedOn là ngày đăng (YYYY-MM-DD). kind = "own" cho bài T.A tự biên soạn giải thích quy định mới
+   hoặc việc cần làm sắp tới (sourceUrl có thể để trống hoặc là văn bản chính).
+4. Khoảng một nửa là "summary", còn lại là "own". Chia đều các chuyên mục khi có thể.
+5. topic: tiêu đề làm việc tiếng Việt rõ ràng (≤ 120 ký tự); angle: 1–2 câu nói bài cần làm rõ điều gì cho doanh nghiệp/hộ kinh doanh.
+6. Không bịa đường dẫn: chỉ ghi URL bạn đã thấy trong kết quả tìm kiếm hoặc đã đọc.
+
+Trả lời DUY NHẤT một đối tượng JSON: {"topics": [{kind, topic, angle, category (một trong: {{string.Join(", ", Categories)}}),
+sourceUrl, sourceName, sourcePublishedOn}]} — chuỗi rỗng cho trường không có.
+""";
+
+    public static string PlanUser(int count, IEnumerable<string> existingTitles)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"Chọn đúng {count} chủ đề mới.");
+        sb.AppendLine();
+        sb.AppendLine("CÁC BÀI T.A ĐÃ CÓ (không chọn lại chủ đề trùng hoặc gần trùng):");
+        foreach (var title in existingTitles.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim()).Distinct().Take(200)) sb.AppendLine("- " + title);
+        return sb.ToString();
+    }
+
+    public static Dictionary<string, JsonElement> PlanSchema()
+    {
+        object Str() => new { type = "string" };
+        var item = new
+        {
+            type = "object", additionalProperties = false,
+            properties = new
+            {
+                kind = new { type = "string", @enum = new[] { "summary", "own" } }, topic = Str(), angle = Str(),
+                category = new { type = "string", @enum = Categories }, sourceUrl = Str(), sourceName = Str(), sourcePublishedOn = Str()
+            },
+            required = new[] { "kind", "topic", "angle", "category", "sourceUrl", "sourceName", "sourcePublishedOn" }
+        };
+        return new()
+        {
+            ["type"] = JsonSerializer.SerializeToElement("object"),
+            ["additionalProperties"] = JsonSerializer.SerializeToElement(false),
+            ["properties"] = JsonSerializer.SerializeToElement(new { topics = new { type = "array", items = item } }),
+            ["required"] = JsonSerializer.SerializeToElement(new[] { "topics" })
+        };
+    }
+
+    /// <summary>Topics of the plan; a summary without a usable http(s) link becomes an own article on the same topic.</summary>
+    public static IReadOnlyList<LibraryTopic> ParsePlan(string text)
+    {
+        var start = text.IndexOf('{');
+        var end = text.LastIndexOf('}');
+        if (start < 0 || end <= start) throw new WebsiteAiException("AI không trả về danh sách chủ đề theo định dạng JSON.");
+        JsonDocument doc;
+        try { doc = JsonDocument.Parse(text[start..(end + 1)]); }
+        catch (JsonException ex) { throw new WebsiteAiException("AI trả về danh sách chủ đề không đúng định dạng JSON.", ex); }
+        using (doc)
+        {
+            if (!doc.RootElement.TryGetProperty("topics", out var topics) || topics.ValueKind != JsonValueKind.Array)
+                throw new WebsiteAiException("AI không trả về danh sách chủ đề.");
+            var list = new List<LibraryTopic>();
+            foreach (var t in topics.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object))
+            {
+                string S(string name) => t.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? (v.GetString() ?? "").Trim() : "";
+                var topic = S("topic");
+                if (topic.Length == 0) continue;
+                if (topic.Length > 300) topic = topic[..300];
+                var rawUrl = S("sourceUrl");
+                var url = rawUrl.Length <= 500 && PostSource.IsHttpUrl(rawUrl) ? rawUrl : null;
+                var kind = S("kind") == "summary" && url is not null ? PostSource.Summary : PostSource.Own;
+                var category = Categories.Contains(S("category")) ? S("category") : Categories[0];
+                DateTime? published = DateTime.TryParseExact(S("sourcePublishedOn"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+                var angle = S("angle");
+                list.Add(new(kind, topic, url, Blank(S("sourceName")), published, category, angle.Length == 0 ? null : angle.Length > 600 ? angle[..600] : angle));
+            }
+            return list;
+        }
     }
 
     public static Dictionary<string, JsonElement> Schema()
@@ -228,8 +326,9 @@ public sealed class AnthropicWebsiteAiProvider(WebsiteAiOptions options) : IWebs
 {
     public string Name => "claude";
     public bool IsConfigured => options.HasAnthropic;
+    public bool CanBrowse => true;
 
-    public async Task<(string Json, WebsiteAiUsage Usage)> WriteAsync(string system, string user, CancellationToken ct)
+    public async Task<(string Json, WebsiteAiUsage Usage)> WriteAsync(WebsiteAiCall call, CancellationToken ct)
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var client = new AnthropicClient { ApiKey = options.AnthropicApiKey, Timeout = TimeSpan.FromMinutes(15) };
@@ -237,18 +336,18 @@ public sealed class AnthropicWebsiteAiProvider(WebsiteAiOptions options) : IWebs
         {
             Model = options.Model,
             MaxTokens = options.MaxOutputTokens,
-            System = new List<TextBlockParam> { new() { Text = system, CacheControl = new CacheControlEphemeral() } },
+            System = new List<TextBlockParam> { new() { Text = call.System, CacheControl = new CacheControlEphemeral() } },
             Tools =
             [
-                new ToolUnion(new WebSearchTool20260209 { MaxUses = 8 }),
-                new ToolUnion(new WebFetchTool20260209 { MaxUses = 6 })
+                new ToolUnion(new WebSearchTool20260209 { MaxUses = call.MaxSearches }),
+                new ToolUnion(new WebFetchTool20260209 { MaxUses = call.MaxFetches })
             ],
             OutputConfig = new OutputConfig
             {
                 Effort = options.Effort switch { "low" => Effort.Low, "medium" => Effort.Medium, _ => Effort.High },
-                Format = new JsonOutputFormat { Schema = WebsiteAiPrompt.Schema() }
+                Format = new JsonOutputFormat { Schema = call.Schema }
             },
-            Messages = [new UserMessageParam { Content = user }]
+            Messages = [new UserMessageParam { Content = call.User }]
         };
         // The answer is the text written after the last tool call; text before a tool call is the model's working notes.
         var answer = new StringBuilder();
@@ -308,11 +407,12 @@ public sealed class GommoWebsiteAiProvider(WebsiteAiOptions options, IHttpClient
 {
     public string Name => "79ai";
     public bool IsConfigured => options.HasFallback;
+    public bool CanBrowse => false;
 
-    public async Task<(string Json, WebsiteAiUsage Usage)> WriteAsync(string system, string user, CancellationToken ct)
+    public async Task<(string Json, WebsiteAiUsage Usage)> WriteAsync(WebsiteAiCall call, CancellationToken ct)
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        var prompt = system + "\n\n" + user;
+        var prompt = call.System + "\n\n" + call.User;
         var body = new JsonObject
         {
             ["action"] = "chat",
@@ -465,29 +565,7 @@ public sealed class WebsiteAiWriter(IEnumerable<IWebsiteAiProvider> providers, W
                 sourceText = await FetchSourceAsync(job.Request.SourceUrl!, ct);
             }
             job.State = WebsiteAiJobState.Writing;
-            var today = clock.GetUtcNow().UtcDateTime.AddHours(7);
-            var system = WebsiteAiPrompt.System(today);
-            var user = WebsiteAiPrompt.User(job.Request, sourceText);
-            WebsiteAiArticle? article = null;
-            string? lastError = null;
-            foreach (var provider in providers.Where(p => p.IsConfigured))
-            {
-                try
-                {
-                    var (json, usage) = await provider.WriteAsync(system, user, ct);
-                    try { article = WebsiteAiPrompt.Parse(json); }
-                    catch (WebsiteAiException ex) { usage = usage with { Ok = false, Error = ex.Message }; lastError = ex.Message; }
-                    await usageLog.WriteAsync(job.Id, job.Actor, usage, null);
-                    if (article is not null) break;
-                }
-                catch (WebsiteAiProviderException ex)
-                {
-                    lastError = ex.Message;
-                    logger.LogWarning(ex.InnerException ?? ex, "WEBSITE_AI_PROVIDER_FAILED {Provider}", provider.Name);
-                    await usageLog.WriteAsync(job.Id, job.Actor, ex.Usage, null);
-                }
-            }
-            if (article is null) throw new WebsiteAiException(lastError ?? "Chưa cấu hình AI để soạn bài.");
+            var article = await WriteArticleAsync(job.Id, job.Actor, job.Request, sourceText, false, ct);
             job.State = WebsiteAiJobState.Saving;
             job.PostId = await SaveDraftAsync(job, article, store);
             job.Title = article.Title;
@@ -502,6 +580,127 @@ public sealed class WebsiteAiWriter(IEnumerable<IWebsiteAiProvider> providers, W
             job.Error = ex is WebsiteAiException ? ex.Message : "Không soạn được bài, hãy thử lại sau.";
             job.State = WebsiteAiJobState.Failed;
         }
+    }
+
+    private DateTime TodayVn => clock.GetUtcNow().UtcDateTime.AddHours(7);
+
+    /// <summary>Asks the providers in order until one answers with a valid article. browseOnly = skip providers that cannot read the web.</summary>
+    private Task<WebsiteAiArticle> WriteArticleAsync(Guid jobId, Guid actor, WebsiteAiRequest request, string? sourceText, bool browseOnly, CancellationToken ct) =>
+        AskAsync(jobId, actor, new WebsiteAiCall(WebsiteAiPrompt.System(TodayVn), WebsiteAiPrompt.User(request, sourceText), WebsiteAiPrompt.Schema()),
+            WebsiteAiPrompt.Parse, browseOnly, "Chưa cấu hình AI để soạn bài.", ct);
+
+    private async Task<T> AskAsync<T>(Guid jobId, Guid actor, WebsiteAiCall call, Func<string, T> parse, bool browseOnly, string notConfigured, CancellationToken ct)
+        where T : class
+    {
+        string? lastError = null;
+        foreach (var provider in providers.Where(p => p.IsConfigured && (!browseOnly || p.CanBrowse)))
+        {
+            try
+            {
+                var (json, usage) = await provider.WriteAsync(call, ct);
+                T? answer = null;
+                try { answer = parse(json); }
+                catch (WebsiteAiException ex) { usage = usage with { Ok = false, Error = ex.Message }; lastError = ex.Message; }
+                await usageLog.WriteAsync(jobId, actor, usage, null);
+                if (answer is not null) return answer;
+            }
+            catch (WebsiteAiProviderException ex)
+            {
+                lastError = ex.Message;
+                logger.LogWarning(ex.InnerException ?? ex, "WEBSITE_AI_PROVIDER_FAILED {Provider}", provider.Name);
+                await usageLog.WriteAsync(jobId, actor, ex.Usage, null);
+            }
+        }
+        throw new WebsiteAiException(lastError ?? notConfigured);
+    }
+
+    /// <summary>
+    /// "Soạn thêm bài từ tin tức": finds recent news, picks topics the library and the website do not cover yet, writes each one and
+    /// adds it to the post library (App_Data). Nothing is saved to the website: staff add the articles as drafts from the library.
+    /// </summary>
+    public async Task RunLibraryAsync(PostLibraryAiJob job, IWebsiteAdminStore store, CancellationToken ct)
+    {
+        try
+        {
+            job.State = PostLibraryAiJobState.Planning;
+            var sitePosts = await store.PostsAsync(null, null, null);
+            var titles = PostLibrary.All.Select(p => p.Title).Concat(sitePosts.Select(p => p.Title)).ToList();
+            var usedUrls = PostLibrary.All.Select(p => p.SourceUrl)
+                .Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u!.TrimEnd('/')).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var plan = new WebsiteAiCall(WebsiteAiPrompt.PlanSystem(TodayVn), WebsiteAiPrompt.PlanUser(job.Count, titles), WebsiteAiPrompt.PlanSchema(),
+                MaxSearches: 15, MaxFetches: 8);
+            var topics = (await AskAsync(job.Id, job.Actor, plan, WebsiteAiPrompt.ParsePlan, true,
+                    "Cần khóa Claude API trên máy chủ để tìm tin tức (AI dự phòng không tra cứu được web).", ct))
+                .Where(t => t.SourceUrl is null || !usedUrls.Contains(t.SourceUrl.TrimEnd('/')))
+                .DistinctBy(t => t.Topic, StringComparer.OrdinalIgnoreCase)
+                .Take(job.Count).ToList();
+            if (topics.Count == 0) throw new WebsiteAiException("AI chưa tìm được tin mới khác các bài đã có. Thử lại sau vài ngày.");
+            job.Items = topics.Select(t => new PostLibraryAiItem(t)).ToList();
+            job.State = PostLibraryAiJobState.Writing;
+            var siteSlugs = sitePosts.Select(p => p.Slug).ToHashSet(StringComparer.Ordinal);
+            foreach (var item in job.Items)
+            {
+                ct.ThrowIfCancellationRequested();
+                item.State = PostLibraryAiItemState.Writing;
+                try
+                {
+                    var t = item.Topic;
+                    string? sourceText = null;
+                    if (t.Kind == PostSource.Summary)
+                    {
+                        try { sourceText = await FetchSourceAsync(t.SourceUrl!, ct); }
+                        catch (WebsiteAiException ex) { logger.LogInformation("POST_LIBRARY_AI_SOURCE_NOT_FETCHED {Url} {Reason}", t.SourceUrl, ex.Message); }
+                    }
+                    var notes = "Bài cho mục Bài soạn sẵn của T.A, viết từ tin tức gần đây." + (t.Angle is null ? "" : " Cần làm rõ: " + t.Angle)
+                        + (t.Kind == PostSource.Own && t.SourceUrl is not null ? " Văn bản/bài tham khảo chính: " + t.SourceUrl : "")
+                        + (t.Kind == PostSource.Summary && sourceText is null ? " Portal không tải được bài gốc: hãy dùng công cụ đọc web để đọc đường dẫn bài gốc." : "");
+                    var request = new WebsiteAiRequest(t.Kind, t.Topic, t.SourceUrl, notes, t.Category);
+                    // A summary whose original the Portal could not download needs a provider that reads the web itself.
+                    var article = await WriteArticleAsync(job.Id, job.Actor, request, sourceText, t.Kind == PostSource.Summary && sourceText is null, ct);
+                    var post = ToLibraryPost(article, t, PostLibrary.NextOrder, PostLibrary.All.Select(p => p.Slug).Concat(siteSlugs), DateTime.UtcNow);
+                    PostLibrary.SaveGenerated(post);
+                    item.Slug = post.Slug;
+                    item.Title = post.Title;
+                    item.State = PostLibraryAiItemState.Done;
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "POST_LIBRARY_AI_ITEM_FAILED {Job}", job.Id);
+                    item.Error = ex is WebsiteAiException ? ex.Message : "Không soạn được bài này.";
+                    item.State = PostLibraryAiItemState.Failed;
+                }
+            }
+            if (job.Items.All(i => i.State != PostLibraryAiItemState.Done)) { job.Error = "Chưa soạn được bài nào, hãy thử lại sau."; job.State = PostLibraryAiJobState.Failed; }
+            else job.State = PostLibraryAiJobState.Done;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { job.Error = "Portal khởi động lại khi đang soạn, hãy thử lại."; job.State = PostLibraryAiJobState.Failed; }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "POST_LIBRARY_AI_JOB_FAILED {Job}", job.Id);
+            job.Error = ex is WebsiteAiException ? ex.Message : "Không tổng hợp được tin tức, hãy thử lại sau.";
+            job.State = PostLibraryAiJobState.Failed;
+        }
+    }
+
+    /// <summary>The library entry for an AI article: a slug not in <paramref name="takenSlugs"/>, the source of a summary (its link is the one the plan picked).</summary>
+    public static LibraryPost ToLibraryPost(WebsiteAiArticle a, LibraryTopic topic, int order, IEnumerable<string> takenSlugs, DateTime generatedAtUtc)
+    {
+        var taken = takenSlugs.ToHashSet(StringComparer.Ordinal);
+        var baseSlug = TAWebsite.Core.Content.Slug.From(string.IsNullOrWhiteSpace(a.Slug) ? a.Title : a.Slug);
+        if (baseSlug.Length > 70) baseSlug = baseSlug[..70].TrimEnd('-');
+        if (baseSlug.Length == 0) baseSlug = "bai-viet";
+        var slug = baseSlug;
+        for (var n = 2; taken.Contains(slug); n++) slug = $"{baseSlug}-{n}";
+        var summary = topic.Kind == PostSource.Summary;
+        return new LibraryPost(order, slug, Cut(a.Title, 300), Cut(a.Summary, 1000), a.Category, Cut(a.Tags, 500), Cut(a.SeoTitle, 200),
+            Cut(a.SeoDescription, 400), a.BodyHtml, a.Sources, a.Uncertain,
+            summary ? PostSource.Summary : PostSource.Own,
+            summary ? Cut(a.SourceName ?? topic.SourceName ?? PostLibrary.Host(topic.SourceUrl), 200) : null,
+            summary ? topic.SourceUrl : null,
+            summary && a.SourceAuthor is not null ? Cut(a.SourceAuthor, 200) : null,
+            summary ? a.SourcePublishedOn ?? topic.SourcePublishedOn : null,
+            generatedAtUtc);
     }
 
     private async Task<Guid> SaveDraftAsync(WebsiteAiJob job, WebsiteAiArticle a, IWebsiteAdminStore store)
@@ -538,7 +737,7 @@ public sealed class WebsiteAiWriter(IEnumerable<IWebsiteAiProvider> providers, W
     private static string Cut(string s, int max) => s.Length > max ? s[..max] : s;
 
     // Downloads the original article (public http/https addresses only) and keeps its readable text.
-    private async Task<string> FetchSourceAsync(string url, CancellationToken ct)
+    public async Task<string> FetchSourceAsync(string url, CancellationToken ct)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || !PostSource.IsHttpUrl(url)) throw new WebsiteAiException("Đường dẫn bài gốc không hợp lệ.");
         var addresses = await Dns.GetHostAddressesAsync(uri.Host, ct);
@@ -565,6 +764,70 @@ public sealed class WebsiteAiWriter(IEnumerable<IWebsiteAiProvider> providers, W
         if (ip.AddressFamily == AddressFamily.InterNetworkV6) return ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6UniqueLocal;
         var b = ip.GetAddressBytes();
         return b[0] is 10 or 127 or 0 || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254) || (b[0] == 100 && b[1] is >= 64 and <= 127);
+    }
+}
+
+public enum PostLibraryAiJobState { Queued, Planning, Writing, Done, Failed }
+public enum PostLibraryAiItemState { Waiting, Writing, Done, Failed }
+
+public sealed class PostLibraryAiItem(LibraryTopic topic)
+{
+    public LibraryTopic Topic { get; } = topic;
+    public volatile PostLibraryAiItemState State = PostLibraryAiItemState.Waiting;
+    public string? Slug { get; set; }
+    public string? Title { get; set; }
+    public string? Error { get; set; }
+}
+
+public sealed class PostLibraryAiJob
+{
+    public Guid Id { get; } = Guid.NewGuid();
+    public required Guid Actor { get; init; }
+    public required int Count { get; init; }
+    public DateTime CreatedAtUtc { get; } = DateTime.UtcNow;
+    public volatile PostLibraryAiJobState State = PostLibraryAiJobState.Queued;
+    public string? Error { get; set; }
+    public IReadOnlyList<PostLibraryAiItem> Items { get; set; } = [];
+    public bool Running => State is not (PostLibraryAiJobState.Done or PostLibraryAiJobState.Failed);
+}
+
+/// <summary>"Soạn thêm bài từ tin tức" batches in memory, one at a time: a request while one runs returns the running one.</summary>
+public sealed class PostLibraryAiJobs
+{
+    public static readonly int[] Counts = [3, 5, 10];
+    private readonly object gate = new();
+    private readonly ConcurrentDictionary<Guid, PostLibraryAiJob> jobs = new();
+    private readonly Channel<PostLibraryAiJob> queue = Channel.CreateUnbounded<PostLibraryAiJob>();
+
+    public ChannelReader<PostLibraryAiJob> Reader => queue.Reader;
+
+    public PostLibraryAiJob? Running => jobs.Values.Where(j => j.Running).OrderBy(j => j.CreatedAtUtc).FirstOrDefault();
+
+    public PostLibraryAiJob Enqueue(Guid actor, int count)
+    {
+        lock (gate)
+        {
+            if (Running is { } running) return running;
+            foreach (var old in jobs.Values.Where(j => j.CreatedAtUtc < DateTime.UtcNow.AddDays(-2)).ToList()) jobs.TryRemove(old.Id, out _);
+            var job = new PostLibraryAiJob { Actor = actor, Count = Counts.Contains(count) ? count : 5 };
+            jobs[job.Id] = job;
+            queue.Writer.TryWrite(job);
+            return job;
+        }
+    }
+
+    public PostLibraryAiJob? Find(Guid id) => jobs.TryGetValue(id, out var job) ? job : null;
+}
+
+public sealed class PostLibraryAiWorker(PostLibraryAiJobs jobs, WebsiteAiWriter writer, IServiceScopeFactory scopes) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        await foreach (var job in jobs.Reader.ReadAllAsync(stoppingToken))
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            await writer.RunLibraryAsync(job, scope.ServiceProvider.GetRequiredService<IWebsiteAdminStore>(), stoppingToken);
+        }
     }
 }
 

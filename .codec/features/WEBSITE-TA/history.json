@@ -50,5 +50,15 @@
     "migration_status": "NOT_EXECUTED",
     "publish_status": "NOT_PUBLISHED",
     "merge_status": "PENDING_APPROVAL"
+  },
+  {
+    "change_id": "WEBSITE-TA-CHG-20261130T093159Z-5C14BF",
+    "created_at": "2026-11-30T09:31:59.245020+00:00",
+    "title": "Bai soan san: soan them bai tu tin tuc bang AI",
+    "status": "DEPLOYED",
+    "commit_sha": "e834ca1",
+    "migration_status": "NOT_APPLICABLE",
+    "publish_status": "DEPLOYED portal 1885546",
+    "merge_status": "MERGED"
   }
 ]

@@ -1,0 +1,69 @@
+@model PostLibraryAiJob
+@{
+    var running = Model.Running;
+    var done = Model.Items.Count(i => i.State == PostLibraryAiItemState.Done);
+    ViewData["ParentTitle"] = "Bài soạn sẵn";
+    ViewData["ParentController"] = "WebsitePosts";
+    ViewData["ParentAction"] = "Library";
+    ViewData["Title"] = "Soạn thêm bài từ tin tức";
+    ViewData["Heading"] = running ? "Đang soạn thêm bài…" : Model.State == PostLibraryAiJobState.Done ? $"Đã soạn xong {done} bài" : "Chưa soạn được bài";
+    ViewData["Subtitle"] = $"AI tổng hợp tin tức kế toán – thuế gần đây và soạn {Model.Count} bài mới cho mục Bài soạn sẵn.";
+    ViewData["PageIcon"] = "file-text";
+    var step = Model.State switch
+    {
+        PostLibraryAiJobState.Queued => "Đang chờ đến lượt.",
+        PostLibraryAiJobState.Planning => "AI đang tìm tin tức mới và chọn chủ đề chưa có (thường 2–5 phút).",
+        PostLibraryAiJobState.Writing => $"AI đang soạn từng bài: xong {done}/{Model.Items.Count}. Mỗi bài thường 1–4 phút.",
+        _ => null
+    };
+}
+@section PageActions {
+    <a class="btn" asp-action="Library">@UiIcon.Render("arrow-left")<span>Về Bài soạn sẵn</span></a>
+}
+@if (running)
+{
+    <meta http-equiv="refresh" content="10" />
+    <div class="ta-alert ta-alert--info" role="status">@UiIcon.Render("info-circle")<div class="ta-alert__body">@step Có thể rời trang này; bài xong được thêm dần vào danh sách Bài soạn sẵn.</div></div>
+}
+else if (Model.State == PostLibraryAiJobState.Failed)
+{
+    <div class="ta-alert ta-alert--danger" role="alert">@UiIcon.Render("alert-circle")<div class="ta-alert__body">@Model.Error</div></div>
+}
+else
+{
+    <div class="ta-alert ta-alert--success" role="status">@UiIcon.Render("info-circle")<div class="ta-alert__body">Đã thêm <b>@done bài</b> vào Bài soạn sẵn (nhãn "AI soạn"). Bấm "Xem thử" để đọc, xem nguồn và các điểm "Cần T.A rà lại"; bài chưa lên website cho tới khi chuyên viên thêm và xuất bản.</div></div>
+}
+@if (Model.Items.Count > 0)
+{
+    <section class="card ta-table-card" aria-label="Các bài đang soạn">
+        <div class="ta-table-wrap">
+            <table class="ta-table ta-table-stack">
+                <thead><tr><th scope="col">#</th><th scope="col">Chủ đề</th><th scope="col">Nguồn tin</th><th scope="col">Trạng thái</th></tr></thead>
+                <tbody>
+                @for (var i = 0; i < Model.Items.Count; i++)
+                {
+                    var item = Model.Items[i];
+                    var t = item.Topic;
+                    <tr>
+                        <td>@(i + 1)</td>
+                        <td class="ta-cell-strong">@if (t.Kind == TAWebsite.Core.Data.PostSource.Summary) {<span class="ta-badge ta-badge--info me-1">Tóm tắt</span>}@(item.Title ?? t.Topic)
+                            @if (t.Angle is not null) {<span class="ta-cell-sub d-block">@t.Angle</span>}
+                            <span class="ta-cell-sub d-block">@PostLibrary.CategoryName(t.Category)</span>
+                        </td>
+                        <td data-label="Nguồn tin">@if (PostLibrary.Host(t.SourceUrl) is { Length: > 0 } host) {<a href="@t.SourceUrl" target="_blank" rel="noopener noreferrer">@(t.SourceName ?? host)</a>@if (t.SourcePublishedOn is DateTime d) {<span class="ta-cell-sub d-block">@d.ToString("dd/MM/yyyy")</span>}} else {<span class="ta-cell-sub">AI tự tra cứu</span>}</td>
+                        <td data-label="Trạng thái">
+                            @switch (item.State)
+                            {
+                                case PostLibraryAiItemState.Waiting: <span class="ta-badge ta-badge--neutral">Chờ soạn</span>; break;
+                                case PostLibraryAiItemState.Writing: <span class="ta-badge ta-badge--warning">Đang soạn…</span>; break;
+                                case PostLibraryAiItemState.Done: <a class="btn btn-sm" asp-action="LibraryPreview" asp-route-slug="@item.Slug" target="_blank" rel="noopener">@UiIcon.Render("eye")<span>Xem thử</span></a>; break;
+                                default: <span class="ta-badge ta-badge--danger" title="@item.Error">Chưa soạn được</span><span class="ta-cell-sub d-block">@item.Error</span>; break;
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}

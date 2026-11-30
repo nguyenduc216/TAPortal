@@ -44,7 +44,7 @@ public sealed class WebsiteAiForm
 }
 
 public sealed record WebsitePostLibraryVm(IReadOnlyList<LibraryPost> Posts, IReadOnlyDictionary<string, Guid> Existing, string? Error,
-    IReadOnlySet<string>? Drafts = null)
+    IReadOnlySet<string>? Drafts = null, bool CanGenerate = false, PostLibraryAiJob? Running = null)
 {
     public int Missing => Posts.Count(p => !Existing.ContainsKey(p.Slug));
     public bool IsDraft(string slug) => Drafts?.Contains(slug) == true;

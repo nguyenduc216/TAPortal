@@ -8,10 +8,27 @@
     ViewData["PageIcon"] = "file-text";
 }
 @section PageActions {
+    @if (Model.CanGenerate && Model.Running is null)
+    {
+        <form method="post" asp-action="GenerateLibrary" class="d-flex flex-wrap gap-2 align-items-center" onsubmit="return confirm('AI sẽ tổng hợp tin tức kế toán – thuế mới nhất và soạn thêm bài (mất vài phút mỗi bài, có tính phí AI). Tiếp tục?')">
+            <label class="visually-hidden" for="lib-ai-count">Số bài</label>
+            <select class="form-select" id="lib-ai-count" name="count" style="width:auto">@foreach (var n in PostLibraryAiJobs.Counts) {<option value="@n" selected="@(n == 5)">@n bài</option>}</select>
+            <button class="btn btn-ta-gold" type="submit">@UiIcon.Render("plus")<span>Soạn thêm bài từ tin tức</span></button>
+        </form>
+    }
     <a class="btn" asp-action="Index">@UiIcon.Render("arrow-left")<span>Về danh sách bài viết</span></a>
 }
 @if (Model.Error is not null) {<div class="ta-alert ta-alert--danger" role="alert">@UiIcon.Render("alert-circle")<div class="ta-alert__body">@Model.Error</div></div>}
-<div class="ta-alert ta-alert--info" role="note">@UiIcon.Render("info-circle")<div class="ta-alert__body">Bài được soạn theo quy định đến tháng 11/2026. Trước khi xuất bản, chuyên viên T.A nên đối chiếu lại số liệu, thời hạn và văn bản pháp luật được dẫn trong bài. Bấm "Xem thử" để đọc bài như trên website, kèm danh sách nguồn đã tham khảo.</div></div>
+@if (Model.Running is { } running)
+{
+    var done = running.Items.Count(i => i.State == PostLibraryAiItemState.Done);
+    <div class="ta-alert ta-alert--warning" role="status">@UiIcon.Render("info-circle")<div class="ta-alert__body">AI đang tổng hợp tin tức và soạn thêm @running.Count bài@(running.Items.Count > 0 ? $" (xong {done}/{running.Items.Count})" : "")… <a asp-action="LibraryAiStatus" asp-route-id="@running.Id">Xem tiến độ</a></div></div>
+}
+else if (!Model.CanGenerate)
+{
+    <div class="ta-alert ta-alert--warning" role="note">@UiIcon.Render("alert-circle")<div class="ta-alert__body">Chưa cấu hình khóa Claude API trên máy chủ nên chưa soạn thêm bài từ tin tức được. Liên hệ quản trị hệ thống.</div></div>
+}
+<div class="ta-alert ta-alert--info" role="note">@UiIcon.Render("info-circle")<div class="ta-alert__body">Bấm "Soạn thêm bài từ tin tức" để AI tổng hợp tin mới và soạn thêm bài vào danh sách này (nhãn "AI soạn"). 30 bài đầu được soạn theo quy định đến tháng 11/2026. Trước khi xuất bản, chuyên viên T.A nên đối chiếu lại số liệu, thời hạn và văn bản pháp luật được dẫn trong bài. Bấm "Xem thử" để đọc bài như trên website, kèm danh sách nguồn đã tham khảo.</div></div>
 <section class="card ta-table-card" aria-label="Danh sách bài soạn sẵn">
     <form method="post" asp-action="ImportLibrary">
         <div class="ta-table-toolbar d-flex flex-wrap gap-2 align-items-center justify-content-between">
@@ -33,7 +50,7 @@
                     var hosts = (p.Sources ?? []).Select(s => PostLibrary.Host(PostLibrary.SplitSource(s).Url)).Where(h => h.Length > 0).Distinct().ToList();
                     <tr>
                         <td>@p.Order</td>
-                        <td class="ta-cell-strong">@if (p.Origin is { } origin) {<span class="ta-badge ta-badge--info me-1">@origin.Label</span>}@p.Title<span class="ta-cell-sub d-block">@p.Summary</span>
+                        <td class="ta-cell-strong">@if (p.GeneratedAtUtc is DateTime gen) {<span class="ta-badge ta-badge--warning me-1" title="AI soạn từ tin tức">AI soạn @WebsiteUi.Local(gen).ToString("dd/MM")</span>}@if (p.Origin is { } origin) {<span class="ta-badge ta-badge--info me-1">@origin.Label</span>}@p.Title<span class="ta-cell-sub d-block">@p.Summary</span>
                             @if (p.Origin is { } o) {<span class="ta-cell-sub d-block">Bài gốc: @if (o.SafeUrl is not null) {<a href="@o.SafeUrl" target="_blank" rel="noopener noreferrer">@o.Name</a>} else {@o.Name}@if (o.PublishedOn is DateTime d) {<text>, @d.ToString("dd/MM/yyyy")</text>}</span>}
                             @if (p.Uncertain is { Count: > 0 })
                             {
@@ -53,7 +70,8 @@
                             else {<span class="ta-cell-sub">Chưa ghi nguồn</span>}
                         </td>
                         <td data-label="Chuyên mục">@PostLibrary.CategoryName(p.Category)</td>
-                        <td data-label="Trạng thái">@if (has && Model.IsDraft(p.Slug)) {<a class="ta-badge ta-badge--warning" asp-action="Edit" asp-route-id="@id">Bản nháp – mở bài</a>} else if (has) {<a class="ta-badge ta-badge--success" asp-action="Edit" asp-route-id="@id">Đã đăng – mở bài</a>} else {<span class="ta-badge ta-badge--neutral">Chưa thêm</span>}</td>
+                        <td data-label="Trạng thái">@if (has && Model.IsDraft(p.Slug)) {<a class="ta-badge ta-badge--warning" asp-action="Edit" asp-route-id="@id">Bản nháp – mở bài</a>} else if (has) {<a class="ta-badge ta-badge--success" asp-action="Edit" asp-route-id="@id">Đã đăng – mở bài</a>} else {<span class="ta-badge ta-badge--neutral">Chưa thêm</span>}
+                            @if (!has && p.IsGenerated) {<button class="btn btn-sm btn-link text-danger p-0 d-block mt-1" type="submit" formaction="@Url.Action("DiscardLibraryPost")" name="discard" value="@p.Slug" onclick="return confirm('Bỏ bài này khỏi danh sách bài soạn sẵn? Không khôi phục lại được.')">Bỏ bài này</button>}</td>
                         <td><a class="btn btn-sm" asp-action="LibraryPreview" asp-route-slug="@p.Slug" target="_blank" rel="noopener">@UiIcon.Render("eye")<span>Xem thử</span></a></td>
                     </tr>
                 }

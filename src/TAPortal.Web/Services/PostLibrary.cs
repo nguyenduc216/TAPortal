@@ -6,10 +6,16 @@ namespace TAPortal.Web.Services;
 // Ready-written articles shipped with the Portal (Content/post-library/*.json, embedded). Staff add them to the website as
 // drafts from "Bài viết → Bài soạn sẵn", review, then publish; nothing reaches the public site without that review.
 // Sources and Uncertain are for the reviewer only (shown on the library page, never saved to the article).
+// "Soạn thêm bài từ tin tức" adds AI-written articles at run time; they are JSON files in <content root>/App_Data/post-library
+// (kept by the deploy) with GeneratedAtUtc set, and appear in the same list after the shipped ones.
 public sealed record LibraryPost(int Order, string Slug, string Title, string Summary, string Category, string Tags, string SeoTitle, string SeoDescription,
     string BodyHtml, IReadOnlyList<string>? Sources = null, IReadOnlyList<string>? Uncertain = null,
-    byte SourceKind = 0, string? SourceName = null, string? SourceUrl = null, string? SourceAuthor = null, DateTime? SourcePublishedOn = null)
+    byte SourceKind = 0, string? SourceName = null, string? SourceUrl = null, string? SourceAuthor = null, DateTime? SourcePublishedOn = null,
+    DateTime? GeneratedAtUtc = null)
 {
+    /// <summary>Written by "Soạn thêm bài từ tin tức" (stored in App_Data), not shipped with the Portal.</summary>
+    public bool IsGenerated => GeneratedAtUtc is not null;
+
     /// <summary>The source shown on the website ("Tổng hợp từ …"); null for T.A's own articles.</summary>
     public TAWebsite.Core.Data.PostSource? Origin => TAWebsite.Core.Data.PostSource.From(SourceKind, SourceName, SourceUrl, SourceAuthor, SourcePublishedOn);
 }
@@ -28,9 +34,61 @@ public static class PostLibrary
         ("doanh-nghiep-moi", "Doanh nghiệp mới")
     ];
 
-    private static readonly Lazy<IReadOnlyList<LibraryPost>> Posts = new(Load);
+    private static readonly Lazy<IReadOnlyList<LibraryPost>> Shipped = new(Load);
+    private static readonly object GeneratedGate = new();
+    private static PostLibraryFolder? generatedFolder;
+    private static IReadOnlyList<LibraryPost>? generated;
 
-    public static IReadOnlyList<LibraryPost> All => Posts.Value;
+    /// <summary>Shipped articles followed by the generated ones, by Order.</summary>
+    public static IReadOnlyList<LibraryPost> All
+    {
+        get
+        {
+            var extra = Generated();
+            return extra.Count == 0 ? Shipped.Value : Shipped.Value.Concat(extra).OrderBy(p => p.Order).ToList();
+        }
+    }
+
+    /// <summary>Folder of the generated articles (set once at startup); null = none are loaded or saved.</summary>
+    public static void UseGeneratedFolder(string? folder)
+    {
+        lock (GeneratedGate) { generatedFolder = string.IsNullOrWhiteSpace(folder) ? null : new PostLibraryFolder(folder); generated = null; }
+    }
+
+    public static int NextOrder => All.Count == 0 ? 1 : All.Max(p => p.Order) + 1;
+
+    /// <summary>Stores a generated article. Order and Slug must be unique in the library.</summary>
+    public static void SaveGenerated(LibraryPost post)
+    {
+        lock (GeneratedGate)
+        {
+            var folder = generatedFolder ?? throw new InvalidOperationException("Chưa cấu hình thư mục lưu bài soạn sẵn.");
+            folder.Save(post, All);
+            generated = null;
+        }
+    }
+
+    /// <summary>Removes a generated article from the library (the website post, if it was added, is not touched).</summary>
+    public static bool DeleteGenerated(string slug)
+    {
+        lock (GeneratedGate)
+        {
+            if (generatedFolder?.Delete(slug) != true) return false;
+            generated = null;
+            return true;
+        }
+    }
+
+    private static IReadOnlyList<LibraryPost> Generated()
+    {
+        lock (GeneratedGate)
+        {
+            if (generated is not null) return generated;
+            if (generatedFolder is null) return generated = [];
+            var shipped = Shipped.Value.Select(p => p.Slug).ToHashSet(StringComparer.Ordinal);
+            return generated = generatedFolder.Load().Where(p => !shipped.Contains(p.Slug)).ToList();
+        }
+    }
 
     public static string CategoryName(string slug) => Categories.FirstOrDefault(c => c.Slug == slug).Name ?? slug;
 
@@ -114,5 +172,56 @@ public static class PostLibrary
             list.Add(JsonSerializer.Deserialize<LibraryPost>(stream, options) ?? throw new InvalidDataException(name));
         }
         return list.OrderBy(p => p.Order).ToList();
+    }
+}
+
+/// <summary>Generated library articles as JSON files in one folder (one file per article, written atomically).</summary>
+public sealed class PostLibraryFolder(string path)
+{
+    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true, WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    public string Path { get; } = path;
+
+    /// <summary>The articles by Order; unreadable files and repeated slugs are skipped.</summary>
+    public IReadOnlyList<LibraryPost> Load()
+    {
+        if (!Directory.Exists(Path)) return [];
+        var list = new List<LibraryPost>();
+        foreach (var file in Directory.GetFiles(Path, "*.json").Order(StringComparer.Ordinal))
+            if (Read(file) is { } post && list.All(p => p.Slug != post.Slug))
+                list.Add(post.GeneratedAtUtc is null ? post with { GeneratedAtUtc = File.GetLastWriteTimeUtc(file) } : post);
+        return list.OrderBy(p => p.Order).ToList();
+    }
+
+    /// <summary>Writes the article; refuses an Order or Slug already in <paramref name="library"/>.</summary>
+    public void Save(LibraryPost post, IEnumerable<LibraryPost> library)
+    {
+        if (post.Slug.Length == 0 || post.Slug.Any(c => !(char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-')))
+            throw new InvalidOperationException("Đường dẫn bài soạn sẵn không hợp lệ.");
+        if (library.Any(p => p.Slug == post.Slug || p.Order == post.Order)) throw new InvalidOperationException("Bài soạn sẵn đã có đường dẫn hoặc số thứ tự này.");
+        Directory.CreateDirectory(Path);
+        var file = System.IO.Path.Combine(Path, $"{post.Order:000}-{post.Slug}.json");
+        var temp = file + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(post with { GeneratedAtUtc = post.GeneratedAtUtc ?? DateTime.UtcNow }, Json));
+        File.Move(temp, file, true);
+    }
+
+    public bool Delete(string slug)
+    {
+        if (!Directory.Exists(Path)) return false;
+        foreach (var file in Directory.GetFiles(Path, "*.json"))
+        {
+            if (Read(file)?.Slug != slug) continue;
+            File.Delete(file);
+            return true;
+        }
+        return false;
+    }
+
+    private static LibraryPost? Read(string file)
+    {
+        try { return JsonSerializer.Deserialize<LibraryPost>(File.ReadAllText(file), Json); }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return null; }
     }
 }
