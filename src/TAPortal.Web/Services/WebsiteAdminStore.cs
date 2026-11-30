@@ -229,9 +229,19 @@ WHERE p.IsDeleted=0 AND (@category IS NULL OR p.CategoryId=@category)
 ORDER BY p.UpdatedAt DESC;
 """;
 
-    public const string PostDetail = """
+    // Edit-form concurrency stamp: a hash of everything an editor can change plus UpdatedAt, not RowVersion. The public site
+    // bumps ViewCount on every visit, which changes RowVersion; with RowVersion as the stamp, a visitor reading the article
+    // while it was open in the editor made the save fail with a false "updated by someone else" conflict.
+    public const string PostStamp = """
+HASHBYTES('SHA2_256', CONCAT(Slug, NCHAR(31), Title, NCHAR(31), Summary, NCHAR(31), BodyHtml, NCHAR(31), CoverMediaId, NCHAR(31), CategoryId, NCHAR(31),
+ AuthorName, NCHAR(31), Tags, NCHAR(31), Status, NCHAR(31), PublishedAt, NCHAR(31), IsFeatured, NCHAR(31), SeoTitle, NCHAR(31), SeoDescription, NCHAR(31),
+ SourceKind, NCHAR(31), SourceName, NCHAR(31), SourceUrl, NCHAR(31), SourceAuthor, NCHAR(31), SourcePublishedOn, NCHAR(31),
+ VideoFullscreen, NCHAR(31), VideoSound, NCHAR(31), UpdatedAt))
+""";
+
+    public const string PostDetail = $"""
 SELECT Id, Slug, Title, Summary, BodyHtml, CoverMediaId, CategoryId, AuthorName, Tags, Status, PublishedAt, IsFeatured, SeoTitle, SeoDescription,
- ViewCount, CreatedAt, UpdatedAt, RowVersion, SourceKind, SourceName, SourceUrl, SourceAuthor, SourcePublishedOn, VideoFullscreen, VideoSound FROM dbo.WebsitePosts WHERE Id=@id AND IsDeleted=0;
+ ViewCount, CreatedAt, UpdatedAt, {PostStamp}, SourceKind, SourceName, SourceUrl, SourceAuthor, SourcePublishedOn, VideoFullscreen, VideoSound FROM dbo.WebsitePosts WHERE Id=@id AND IsDeleted=0;
 """;
 
     public const string PostInsert = """
@@ -241,12 +251,12 @@ VALUES(@id, @slug, @title, @summary, @body, @cover, @category, @author, @tags, @
  @sourceKind, @sourceName, @sourceUrl, @sourceAuthor, @sourceOn, @videoFull, @videoSound);
 """;
 
-    public const string PostUpdate = """
+    public const string PostUpdate = $"""
 UPDATE dbo.WebsitePosts SET Slug=@slug, Title=@title, Summary=@summary, BodyHtml=@body, CoverMediaId=@cover, CategoryId=@category, AuthorName=@author,
  Tags=@tags, Status=@status, PublishedAt=@published, IsFeatured=@featured, SeoTitle=@seoTitle, SeoDescription=@seoDescription,
  SourceKind=@sourceKind, SourceName=@sourceName, SourceUrl=@sourceUrl, SourceAuthor=@sourceAuthor, SourcePublishedOn=@sourceOn,
  VideoFullscreen=@videoFull, VideoSound=@videoSound, UpdatedAt=SYSUTCDATETIME(), UpdatedBy=@by
-WHERE Id=@id AND IsDeleted=0 AND RowVersion=@stamp;
+WHERE Id=@id AND IsDeleted=0 AND {PostStamp}=@stamp;
 """;
 
     public const string LeadColumns = "Id, CreatedAt, FullName, Phone, Email, CompanyName, Services, CompanyType, Scale, ContactTime, Message, SourcePage, Status, Note, UpdatedAt, RowVersion";

@@ -351,6 +351,17 @@ public sealed class SafeCustomerPaymentsTests
         Assert.Contains("href=\"/Banks/Add\"", html, StringComparison.OrdinalIgnoreCase);
     }
 
+    // Operator 2026-11-30: the overview lists every live service as a link; no "Sắp ra mắt" placeholders.
+    [Fact]
+    public async Task OverviewLinksEveryLiveServiceAndNothingIsComingSoon()
+    {
+        using var f = Factory("OWNER", out _, out _);
+        var html = WebUtility.HtmlDecode(await Client(f).GetStringAsync("/"));
+        Assert.DoesNotContain("Sắp ra mắt", html);
+        foreach (var controller in new[] { "Orders", "Collections", "Transactions", "Contacts", "Products", "Banks", "EInvoice", "Notifications" })
+            Assert.Contains($"data-cp-service=\"{controller}\"", html);
+    }
+
     // Rule: customers never see partner names (PartnerText), in fixed texts or in errors relayed from the partner.
     [Fact]
     public async Task PaymentPagesNeverNamePartners()
