@@ -58,6 +58,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="ta-build" content="@TAPortal.Shared.BuildInfo.Id" data-url="@Url.Content("~" + TAPortal.Shared.BuildInfo.Path)" data-logo="@Url.Content("~/images/ta-logo.png")" />
     <title>@ViewData["Title"] - T.A Portal</title>
+    @{
+        // Link previews (Zalo, Facebook, Messenger...): a short description and a 1200x630 image (operator 2026-11-30).
+        var shareOrigin = $"{Context.Request.Scheme}://{Context.Request.Host}{Context.Request.PathBase}";
+        var shareDescription = ViewData["Description"] as string
+            ?? "Hệ thống quản trị nội bộ của Tư vấn giải pháp T.A: công việc, khách hàng, hợp đồng, hóa đơn và thông báo nội bộ.";
+    }
+    <meta name="description" content="@shareDescription" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="T.A Portal" />
+    <meta property="og:locale" content="vi_VN" />
+    <meta property="og:title" content="@ViewData["Title"] - T.A Portal" />
+    <meta property="og:description" content="@shareDescription" />
+    <meta property="og:url" content="@(shareOrigin + Context.Request.Path)" />
+    <meta property="og:image" content="@(shareOrigin + "/images/og-share.png")" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="T.A Portal - Tư vấn giải pháp T.A" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/png" sizes="32x32" href="~/images/favicon-32x32.png" asp-append-version="true" />
     <link rel="icon" type="image/png" sizes="192x192" href="~/images/favicon-192x192.png" asp-append-version="true" />
     <link rel="shortcut icon" href="~/favicon.ico" asp-append-version="true" />
