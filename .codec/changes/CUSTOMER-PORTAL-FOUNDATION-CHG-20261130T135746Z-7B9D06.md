@@ -29,7 +29,7 @@ Operator (2026-11-30), sau audit cấu hình hóa đơn của chính T.A: mẫu 
 ## Publish
 - Project: TACustomerPortal.Web
 - Destination (chỉ từ config): invoice (TA.Invoice)
-- Trạng thái: DEPLOYED 2026-11-30 14:04Z, source commit 7747efc, `Deploy-TARemote.ps1 -Target invoice`, backup `C:\TADeployackups\invoice-20261130-210440`
+- Trạng thái: DEPLOYED 2026-11-30 14:04Z, source commit 7747efc, `Deploy-TARemote.ps1 -Target invoice`, backup `C:\TADeploy\backups\invoice-20261130-210440`
 - Artifact SHA256: f3f746368ee77a69ef340b038065d99b5206344b7f419fb7d8bfd25cf9b29e92 (80 files); package E7798407FB71DAB5A964ACB752C2715472053AC472F17B33EFC5BD77B2AECB79
 - Smoke test: health HTTP 200.
 
