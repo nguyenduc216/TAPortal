@@ -302,7 +302,7 @@ public sealed class SafeCustomerEInvoiceTests
         Assert.Contains("(qua phiếu thu TT-261128-0001)", page);
         Assert.Contains("data-cp-step=\"paid\" data-cp-step-state=\"Done\"", page);
         Assert.Contains("data-cp-step=\"matched\" data-cp-step-state=\"Done\"", page);
-        Assert.Contains("data-cp-step=\"notified\" data-cp-step-state=\"Warn\"", page);   // the Zalo message failed
+        Assert.Contains("data-cp-step=\"notified\" data-cp-step-state=\"Stopped\"", page);   // the Zalo message failed
         Assert.Contains("data-cp-step=\"invoice\" data-cp-step-state=\"Done\"", page);
         Assert.Contains("data-cp-step=\"invoice-email\" data-cp-step-state=\"Done\"", page);
         Assert.Contains("id=\"noticeDialog\"", page);
@@ -314,7 +314,7 @@ public sealed class SafeCustomerEInvoiceTests
         page = WebUtility.HtmlDecode(await Client(f).GetStringAsync($"/orders/details/{unpaid.Id}"));
         Assert.DoesNotContain("data-cp-qr-paid", page);
         Assert.Contains("data-cp-step=\"paid\" data-cp-step-state=\"Todo\"", page);
-        Assert.Contains("data-cp-step=\"invoice\" data-cp-step-state=\"Off\"", page);
+        Assert.Contains("data-cp-step=\"invoice\" data-cp-step-state=\"Skipped\"", page);
         Assert.DoesNotContain("data-cp-step=\"invoice-email\"", page);
     }
 

@@ -16,6 +16,31 @@
     var draft = o.InvoiceStatus == OrderInvoiceStatus.Draft;
     var canInvoice = Model.CanManage && Model.InvoiceReady && o.Status == OrderStatus.Paid && !issued;
 }
+@* Tiến độ đơn hàng on top, left to right (operator 2026-11-30): green done, red stopped, yellow skipped, grey not yet. *@
+<section class="cp-card cp-flow-card" aria-label="Tiến độ đơn hàng" data-cp-timeline>
+    <ol class="cp-flow">
+        @foreach (var step in Model.Timeline)
+        {
+            var (stateCss, stateText) = step.State switch
+            {
+                TimelineState.Done => ("is-done", "Đã xong"),
+                TimelineState.Stopped => ("is-stopped", "Dừng"),
+                TimelineState.Skipped => ("is-skipped", "Bỏ qua"),
+                _ => ("is-todo", "Chưa làm"),
+            };
+            <li class="cp-flow__step @stateCss" data-cp-step="@step.Key" data-cp-step-state="@step.State">
+                <span class="cp-flow__dot" title="@stateText">@UiIcon.Render(step.State switch { TimelineState.Done => "check", TimelineState.Stopped => "alert-triangle", _ => step.Icon })</span>
+                <div class="cp-flow__body">
+                    <strong>@step.Title</strong>
+                    <span class="cp-flow__summary">@step.Summary</span>
+                    @foreach (var line in step.Lines) {<span class="cp-flow__line">@line</span>}
+                    @if (step.Dialog is string dlg) {<button type="button" class="cp-linkbtn" data-cp-show-dialog="@dlg">@step.DialogLabel</button>}
+                    <span class="cp-sr-only">@stateText</span>
+                </div>
+            </li>
+        }
+    </ol>
+</section>
 <div class="cp-grid cp-grid--2">
     <div>
         <section class="cp-card" style="margin-bottom:14px">
@@ -132,24 +157,6 @@
             </div>
         }
     </section>
-        <section class="cp-card" style="margin-top:14px" aria-label="Tiến độ đơn hàng" data-cp-timeline>
-            <div class="cp-card__head"><span class="cp-blob">@UiIcon.Render("list-tree")</span><h2>Tiến độ đơn hàng</h2></div>
-            <ol class="cp-timeline">
-                @foreach (var step in Model.Timeline)
-                {
-                    var stateCss = step.State switch { TimelineState.Done => "is-done", TimelineState.Warn => "is-warn", TimelineState.Off => "is-off", _ => "is-todo" };
-                    <li class="cp-timeline__step @stateCss" data-cp-step="@step.Key" data-cp-step-state="@step.State">
-                        <span class="cp-timeline__dot">@UiIcon.Render(step.State == TimelineState.Done ? "check" : step.State == TimelineState.Warn ? "alert-triangle" : step.Icon)</span>
-                        <div class="cp-timeline__body">
-                            <strong>@step.Title</strong>
-                            <span class="cp-timeline__summary">@step.Summary</span>
-                            @foreach (var line in step.Lines) {<span class="cp-timeline__line">@line</span>}
-                            @if (step.Dialog is string dlg) {<button type="button" class="cp-linkbtn" data-cp-show-dialog="@dlg">@step.DialogLabel</button>}
-                        </div>
-                    </li>
-                }
-            </ol>
-        </section>
     </div>
 </div>
 @if (Model.Activity is { BuyerNotices.Count: > 0 } act)
