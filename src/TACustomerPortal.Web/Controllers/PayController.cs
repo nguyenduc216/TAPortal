@@ -41,9 +41,26 @@ public sealed class PayController(IOrderPageStore pages, ILogoStore logos, IPaym
         // Every opening checks the QR at the bank (no 5-minute pause): a picture is a snapshot, so it must carry a live code.
         order = await payments.EnsureLiveQrAsync(page.CustomerId, order, QrLiveness.SystemActor, always: true);
         var status = OrderMath.EffectiveStatus(order, clock.GetUtcNow().UtcDateTime);
-        if (status is not (OrderStatus.Awaiting or OrderStatus.Partial) || order.QrPayload is null) return NotFound();
+        // No open QR (expired, paid, cancelled): a card that says so instead of a code (operator 2026-12-01).
+        if (status is not (OrderStatus.Awaiting or OrderStatus.Partial) || order.QrPayload is null)
+            return File(QrPicture.Card(null, QrPictureInfo.From(await Vm(token, page, order, null)), QrPicture.StateText(status)), "image/png");
         // The full picture (seller, "Kính gửi", amount, transfer details), as the payment page's "Tải ảnh mã QR"; inline.
         return File(QrPicture.Png(order.QrPayload, QrPictureInfo.From(await Vm(token, page, order, null))), "image/png");
+    }
+
+    /// <summary>
+    /// The link-preview picture (og:image, operator 2026-12-01): the current QR as a 1200 × 630 card, or what replaced it.
+    /// Zalo shows a picture with a VietQR with "Chuyển khoản"; ?v= changes with each new QR so its cache is refreshed.
+    /// </summary>
+    [HttpGet("card.png")]
+    public async Task<IActionResult> CardPng(string token)
+    {
+        if (await Find(token) is not { } page || await store.OrderAsync(page.CustomerId, page.OrderId) is not { } order) return NotFound();
+        order = await payments.EnsureLiveQrAsync(page.CustomerId, order, QrLiveness.SystemActor, always: true);
+        var status = OrderMath.EffectiveStatus(order, clock.GetUtcNow().UtcDateTime);
+        var open = status is OrderStatus.Awaiting or OrderStatus.Partial && order.QrPayload is not null;
+        var info = QrPictureInfo.From(await Vm(token, page, order, null));
+        return File(QrPicture.Card(open ? order.QrPayload : null, info, open ? null : QrPicture.StateText(status)), "image/png");
     }
 
     /// <summary>Polled by the page while the QR is open (same shape as the portal's order status).</summary>

@@ -147,7 +147,8 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         var banks = (await store.BankAccountsAsync(m.CustomerId)).Where(x => x.IsActive && x.ReceiveAccount is not null).ToList();
         // The public payment page (/pay/{token}) the customer's own customer scans; the token is created the first time.
         var token = await pages.TokenAsync(m.CustomerId, order.Id);
-        var payUrl = token is null ? null : Url.Action("Index", "Pay", new { token }, Request.Scheme);
+        // ?v= follows the QR (operator 2026-12-01): a new QR gives a new link, so Zalo shows the new picture, not its cached one.
+        var payUrl = token is null ? null : Url.Action("Index", "Pay", new { token, v = QrPicture.Version(order.QrPayload, status) }, Request.Scheme);
         var invoiceSettings = await invoices.SettingsAsync(m.CustomerId);
         return View(new OrderDetailsVm(m, CanManage(m), order, status, bank, contact, qr, now, banks, invoiceSettings.IsReady,
             payUrl, await pages.InvoiceBuyerAsync(m.CustomerId, order.Id),

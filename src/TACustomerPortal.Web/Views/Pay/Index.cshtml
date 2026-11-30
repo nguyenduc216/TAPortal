@@ -14,7 +14,8 @@
     // Operator 2026-11-30: Zalo shows the title in two lines, so the seller comes first; the description carries the
     // transfer content (and the customer), the things the payer checks.
     var shareTitle = Model.SellerName + " · " + Model.Title;
-    var shareText = "Nội dung chuyển khoản: " + transfer + (Model.BuyerName is string shareBuyer ? " · Khách hàng: " + shareBuyer : "");
+    var shareText = "Nội dung chuyển khoản: " + transfer + (Model.BuyerName is string shareBuyer ? " · Khách hàng: " + shareBuyer : "")
+        + (Model.Open && o.ExpiresAt is DateTime shareUntil ? " · QR hết hạn lúc " + PaymentText.VietnamTime(shareUntil) : Model.Open ? "" : " · " + QrPicture.StateText(Model.Status).ToLowerInvariant());
     var message = Model.Status switch
     {
         OrderStatus.Paid => "Đơn hàng đã được thanh toán đủ.",
@@ -40,10 +41,11 @@
     <meta property="og:title" content="@shareTitle" />
     <meta property="og:description" content="@shareText" />
     <meta property="og:url" content="@(origin + pay)" />
-    <meta property="og:image" content="@(origin + "/images/og-share.png")" />
+    @* Operator 2026-12-01: the preview is the order's QR card (Zalo offers "Chuyển khoản" on it); ?v= follows the QR. *@
+    <meta property="og:image" content="@(origin + pay + "/card.png?v=" + QrPicture.Version(o.QrPayload, Model.Status))" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Hóa đơn tự động" />
+    <meta property="og:image:alt" content="Mã QR thanh toán @o.OrderNo" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="stylesheet" href="~/css/customer.css" asp-append-version="true" />
 </head>
