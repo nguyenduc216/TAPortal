@@ -21,4 +21,5 @@
         <div class="cp-card__body"><p class="cp-hint" style="margin:0">Mật khẩu dùng chung với TAPortal. Nên đổi định kỳ và không chia sẻ cho người khác.</p></div>
         <div class="cp-card__foot"><a class="cp-btn cp-btn--primary cp-btn--block" asp-controller="Account" asp-action="ChangePassword">@UiIcon.Render("key")<span>Đổi mật khẩu</span></a><a class="cp-btn cp-btn--block" asp-controller="Zalo" asp-action="Index" style="margin-top:8px">@UiIcon.Render("qrcode")<span>Ứng dụng trên Zalo</span></a></div>
     </section>
+    <section class="cp-card cp-span-2" data-cp-app-settings><partial name="_AppInstall" model="@("settings")" /></section>
 </div>

@@ -10,6 +10,7 @@
 {
     <div class="cp-error" role="alert" style="margin-bottom:14px" data-cp-notify-errors>@foreach (var e in Model.Errors) {<div>@e</div>}</div>
 }
+<section class="cp-card" style="margin-bottom:14px" data-cp-app-settings><partial name="_AppInstall" model="@("settings")" /></section>
 <form class="cp-card" method="post" asp-action="Recipients" style="margin-bottom:14px" data-cp-recipients>
     <div class="cp-card__head"><span class="cp-blob">@UiIcon.Render("bell")</span><h2>Nhận thông báo từ Hóa đơn tự động</h2></div>
     <div class="cp-card__body">

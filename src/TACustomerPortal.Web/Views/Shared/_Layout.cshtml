@@ -59,6 +59,10 @@
     <link rel="icon" type="image/png" href="~/images/favicon-32x32.png" />
     <link rel="apple-touch-icon" href="~/images/apple-touch-icon.png" />
     <meta name="theme-color" content="#A16207" />
+    @* Installable app (operator 2026-11-30): manifest + service worker (customer.js registers /sw.js). *@
+    <link rel="manifest" href="~/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Hóa đơn TĐ" />
     <title>@ViewData["Title"] · Hóa đơn tự động</title>
     <link rel="stylesheet" href="~/css/customer.css" asp-append-version="true" />
 </head>

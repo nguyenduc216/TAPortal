@@ -1,0 +1,39 @@
+@model string
+@* "Tải ứng dụng" (operator 2026-11-30): install the portal as an app (Chrome / Android: the browser's install prompt; iPhone /
+   iPad: Safari → Chia sẻ → Thêm vào MH chính) and, signed in ("settings"), turn on push notifications for this device.
+   customer.js shows the parts that apply to the browser. Model: "login" or "settings". *@
+@{ var settings = Model == "settings"; }
+<div class="cp-app @(settings ? "cp-app--card" : "cp-app--login")" data-cp-app>
+    @if (settings)
+    {
+        <div class="cp-card__head"><span class="cp-blob cp-blob--gold">@UiIcon.Render("device-mobile")</span><h2>Ứng dụng trên thiết bị</h2></div>
+    }
+    <div class="@(settings ? "cp-card__body" : "") cp-app__body">
+        <div class="cp-app__row">
+            <img src="~/images/app-192.png" alt="" width="40" height="40" class="cp-app__icon" />
+            <div class="cp-app__text"><strong>Ứng dụng Hóa đơn tự động</strong><span class="cp-muted">Mở nhanh từ màn hình chính trên máy tính và điện thoại@(settings ? ", nhận thông báo khi có tiền về." : ".")</span></div>
+        </div>
+        <div class="cp-app__actions">
+            <button type="button" class="cp-btn cp-btn--primary cp-btn--sm" data-cp-app-install hidden>@UiIcon.Render("download")<span>Tải ứng dụng</span></button>
+            <span class="cp-badge cp-badge--green" data-cp-app-installed hidden>@UiIcon.Render("circle-check")Đã cài trên thiết bị này</span>
+        </div>
+        <p class="cp-hint cp-app__guide" data-cp-app-ios hidden>Trên iPhone / iPad: mở trang này bằng <strong>Safari</strong>, bấm nút <strong>Chia sẻ</strong> rồi chọn <strong>Thêm vào MH chính</strong>.</p>
+        <p class="cp-hint cp-app__guide" data-cp-app-manual hidden>Trình duyệt này chưa hỗ trợ nút cài: dùng Chrome hoặc Edge, mở menu trình duyệt và chọn <strong>Cài đặt ứng dụng</strong> / <strong>Thêm vào màn hình chính</strong>.</p>
+        @if (settings)
+        {
+            <div class="cp-app__push" data-cp-push data-key-url="@Url.Action("PushKey", "App")" data-subscribe-url="@Url.Action("Subscribe", "App")" data-unsubscribe-url="@Url.Action("Unsubscribe", "App")" data-test-url="@Url.Action("TestPush", "App")">
+                @Html.AntiForgeryToken()
+                <div class="cp-app__row">
+                    <span class="cp-blob">@UiIcon.Render("bell")</span>
+                    <div class="cp-app__text"><strong>Thông báo đẩy</strong><span class="cp-muted">Hiện thông báo của hệ thống trên thiết bị này khi đơn hàng nhận tiền hoặc có giao dịch cần xử lý.</span></div>
+                </div>
+                <div class="cp-app__actions">
+                    <button type="button" class="cp-btn cp-btn--primary cp-btn--sm" data-cp-push-on hidden>@UiIcon.Render("bell")<span>Bật thông báo</span></button>
+                    <button type="button" class="cp-btn cp-btn--ghost cp-btn--sm" data-cp-push-test hidden>@UiIcon.Render("send")<span>Gửi thử</span></button>
+                    <button type="button" class="cp-btn cp-btn--ghost cp-btn--sm" data-cp-push-off hidden>@UiIcon.Render("bell-off")<span>Tắt trên thiết bị này</span></button>
+                </div>
+                <span class="cp-hint cp-app__status" data-cp-push-status role="status"></span>
+            </div>
+        }
+    </div>
+</div>

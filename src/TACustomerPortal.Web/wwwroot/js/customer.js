@@ -857,3 +857,98 @@ window.cpQrCanvas = async (info, source) => {
         }
     });
 })();
+// Installable app and push notifications (operator 2026-11-30): /sw.js, the "Tải ứng dụng" button (login page and settings)
+// and "Thông báo đẩy" for this device (settings). The browser's install prompt is kept for the button; iPhone / iPad have
+// none, so a short guide is shown instead (push on iOS needs the app on the home screen first).
+(() => {
+    if (!document.querySelector('link[rel="manifest"]')) return;   // public payment pages are not the app
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => { });
+    let prompt = null;
+    const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+    const ios = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const pushable = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+    const show = (box, sel, on) => box.querySelectorAll(sel).forEach(e => { e.hidden = !on; });
+
+    const renderApp = () => document.querySelectorAll("[data-cp-app]").forEach(box => {
+        const installed = standalone();
+        show(box, "[data-cp-app-installed]", installed);
+        show(box, "[data-cp-app-install]", !installed && !!prompt);
+        show(box, "[data-cp-app-ios]", !installed && !prompt && ios());
+        show(box, "[data-cp-app-manual]", !installed && !prompt && !ios() && box.classList.contains("cp-app--card"));
+        // The login page shows the box only when there is something to do (install button or iPhone guide).
+        box.classList.toggle("is-ready", !installed && (!!prompt || ios()));
+    });
+
+    const say = (box, text) => { const s = box.querySelector("[data-cp-push-status]"); if (s) s.textContent = text; };
+    const post = (box, url, data) => {
+        const body = new URLSearchParams(data);
+        body.set("__RequestVerificationToken", box.querySelector('input[name="__RequestVerificationToken"]')?.value || "");
+        return fetch(url, { method: "POST", body, credentials: "same-origin", headers: { "X-Requested-With": "fetch" } });
+    };
+    const key = b64 => {
+        const text = atob(b64.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((b64.length + 3) % 4));
+        return Uint8Array.from(text, c => c.charCodeAt(0));
+    };
+    const subscription = async () => (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    const send = (box, sub) => { const j = sub.toJSON(); return post(box, box.dataset.subscribeUrl, { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }); };
+    const all = "[data-cp-push-on], [data-cp-push-off], [data-cp-push-test]";
+
+    const renderPush = async box => {
+        if (!pushable()) {
+            show(box, all, false);
+            say(box, ios() && !standalone() ? "Trên iPhone / iPad: cài ứng dụng vào màn hình chính, mở ứng dụng rồi bật thông báo tại đây." : "Trình duyệt này không hỗ trợ thông báo đẩy.");
+            return;
+        }
+        if (Notification.permission === "denied") {
+            show(box, all, false);
+            say(box, "Thông báo đang bị chặn: mở cài đặt trang web của trình duyệt và cho phép Thông báo.");
+            return;
+        }
+        const sub = await subscription().catch(() => null);
+        show(box, "[data-cp-push-on]", !sub);
+        show(box, "[data-cp-push-off], [data-cp-push-test]", !!sub);
+        if (sub) { send(box, sub).catch(() => { }); say(box, "Đã bật trên thiết bị này."); }   // keeps this company's record current
+        else say(box, "");
+    };
+
+    const init = () => { renderApp(); document.querySelectorAll("[data-cp-push]").forEach(renderPush); };
+    window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); prompt = e; renderApp(); });
+    window.addEventListener("appinstalled", () => { prompt = null; renderApp(); });
+    document.addEventListener("ta:load", init);
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+
+    document.addEventListener("click", async event => {
+        if (event.target.closest("[data-cp-app-install]") && prompt) {
+            const p = prompt; prompt = null;
+            await p.prompt();
+            await p.userChoice.catch(() => null);
+            renderApp();
+            return;
+        }
+        const button = event.target.closest(all);
+        const box = button?.closest("[data-cp-push]");
+        if (!box) return;
+        button.disabled = true;
+        try {
+            if (button.matches("[data-cp-push-on]")) {
+                if (await Notification.requestPermission() !== "granted") { say(box, "Chưa được phép hiện thông báo trên thiết bị này."); return; }
+                const { key: publicKey } = await (await fetch(box.dataset.keyUrl, { credentials: "same-origin" })).json();
+                const reg = await navigator.serviceWorker.ready;
+                const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key(publicKey) });
+                if (!(await send(box, sub)).ok) throw new Error("subscribe");
+                await renderPush(box);
+                say(box, "Đã bật thông báo. Bấm Gửi thử để kiểm tra.");
+            } else if (button.matches("[data-cp-push-off]")) {
+                const sub = await subscription();
+                if (sub) { await post(box, box.dataset.unsubscribeUrl, { endpoint: sub.endpoint }); await sub.unsubscribe(); }
+                await renderPush(box);
+                say(box, "Đã tắt thông báo trên thiết bị này.");
+            } else {
+                const r = await post(box, box.dataset.testUrl, {});
+                const { sent } = r.ok ? await r.json() : { sent: 0 };
+                say(box, sent > 0 ? "Đã gửi thông báo thử, xem trên thiết bị." : "Chưa gửi được: thử Tắt rồi Bật lại thông báo.");
+            }
+        } catch { say(box, "Không thực hiện được, vui lòng thử lại."); }
+        finally { button.disabled = false; }
+    });
+})();

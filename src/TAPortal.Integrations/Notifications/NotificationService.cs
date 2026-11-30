@@ -253,7 +253,8 @@ public static class Dispatch
 /// Runs in the webhook site: plans messages for new transactions (outbox, idempotent by EventKey) and sends due messages,
 /// retrying a failed one up to <see cref="MaxAttempts"/> times with a growing delay.
 /// </summary>
-public sealed class NotificationDispatcher(INotificationStore store, ISecretProtector protector, INotificationTransport transport, TimeProvider clock, ILogger<NotificationDispatcher> logger)
+public sealed class NotificationDispatcher(INotificationStore store, ISecretProtector protector, INotificationTransport transport, TimeProvider clock, ILogger<NotificationDispatcher> logger,
+    CustomerPushSender? push = null)
 {
     public const int MaxAttempts = 5;
     /// <summary>Transactions older than this are never notified (no flood when a channel is switched on).</summary>
@@ -280,6 +281,12 @@ public sealed class NotificationDispatcher(INotificationStore store, ISecretProt
             var messages = NotificationPlanner.Build(t, system, company, recipients);
             await store.EnqueueAsync(t.Id, messages, ct);
             queued += messages.Count;
+            // Web push to the company's devices (operator 2026-11-30): once, when the transaction is planned; never blocks the outbox.
+            if (push is not null && t.CustomerId is Guid owner && CustomerPushSender.For(t) is { } note)
+            {
+                try { await push.SendAsync(owner, note, ct: ct); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "WEBPUSH_PLAN_FAILED tx={Id}", t.Id); }
+            }
         }
         return queued;
     }
@@ -340,6 +347,9 @@ public static class NotificationServiceCollectionExtensions
         services.AddScoped<INotificationStore, SqlNotificationStore>();
         services.AddScoped<INotificationTransport, NotificationTransport>();
         services.AddScoped<NotificationSettings>();
+        services.AddHttpClient(CustomerPushSender.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15)).RemoveAllLoggers();   // endpoints carry device tokens
+        services.AddScoped<ICustomerPushStore, SqlCustomerPushStore>();
+        services.AddScoped<CustomerPushSender>();
         if (worker)
         {
             services.AddScoped<NotificationDispatcher>();

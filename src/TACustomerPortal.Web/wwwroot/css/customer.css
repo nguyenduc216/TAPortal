@@ -1049,3 +1049,17 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 /* Drawing in a guide step that happens outside the page (inside the bank app). */
 .cp-tour__figure { display: block; width: 100%; max-height: 210px; margin: 6px 0 8px; border-radius: 12px; background: var(--cp-surface-2); border: 1px solid var(--cp-line); object-fit: contain; }
 .cp-tour__figure[hidden] { display: none; }
+
+/* Installable app and push notifications (operator 2026-11-30, _AppInstall.cshtml). */
+.cp-span-2 { grid-column: 1 / -1; }
+.cp-app__body { display: grid; gap: 12px; }
+.cp-app__row { display: flex; align-items: center; gap: 12px; }
+.cp-app__icon { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--cp-line); flex: 0 0 auto; }
+.cp-app__text { display: grid; gap: 2px; min-width: 0; }
+.cp-app__text .cp-muted { font-size: 13px; }
+.cp-app__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cp-app__status:empty { display: none; }
+.cp-app__guide { margin: 0; }
+.cp-app__push { display: grid; gap: 10px; padding-top: 12px; border-top: 1px dashed var(--cp-line); }
+.cp-app--login { width: min(100%, 440px); margin: 16px auto 0; padding: 14px 16px; border: 1px solid var(--cp-line); border-radius: var(--cp-radius-sm); background: var(--cp-surface); position: relative; z-index: 1; }
+.cp-app--login:not(.is-ready) { display: none; }
