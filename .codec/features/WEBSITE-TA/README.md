@@ -62,3 +62,4 @@ Quyền mới (module `WEBSITE`): `WEBSITE.VIEW`, `WEBSITE.CONTENT.EDIT`, `WEBSI
 | `WEBSITE-TA-CHG-20261111T163408Z-D94863` | 2026-11-11 | Giai đoạn 1 – nền tảng CMS + frontend | d0cc5c5, c7e97d1 | EXECUTED | DEPLOYED portal | main |
 | `WEBSITE-TA-CHG-20261115T224441Z-96F704` | 2026-11-15 | Footer: email/hotline cùng hàng với nhãn | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `WEBSITE-TA-CHG-20261129T063517Z-E4072D` | 2026-11-29 | Trang chính sách cho thông báo website với Bộ Công Thương | 973079d | NOT_APPLICABLE | DEPLOYED website 973079d | MERGED |
+| `WEBSITE-TA-CHG-20261130T055247Z-9BCA25` | 2026-11-30 | Video TVC phu kin man hinh, nut bat tieng noi tren video | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |

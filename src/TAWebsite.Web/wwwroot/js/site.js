@@ -271,45 +271,65 @@
     }
   }
   if (!body.hasAttribute('data-video-full')) return;
+  // Full screen on load (operator 2026-11-30): the video fills the whole screen at once (page overlay); the first tap also
+  // asks the browser for real fullscreen (it needs a tap). While the sound is off, "Chạm để bật tiếng" floats on the video.
   const home = document.createComment('video');
   video.before(home);
   const box = document.createElement('div');
   box.className = 'vd-overlay';
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-label', 'Xem video');
-  box.innerHTML = '<div class="vd-overlay-bar"><button type="button" data-vd="sound">🔇 Chạm để bật tiếng</button>' +
-    '<button type="button" data-vd="fs">⛶ Toàn màn hình</button><button type="button" data-vd="close" aria-label="Đóng video">✕ Đóng</button></div>';
-  box.prepend(video);
+  box.innerHTML = '<div class="vd-stage"><button type="button" class="vd-sound" data-vd="sound">🔇 Chạm để bật tiếng</button>' +
+    '<div class="vd-overlay-bar"><button type="button" data-vd="fs" aria-label="Toàn màn hình">⛶</button>' +
+    '<button type="button" data-vd="close" aria-label="Đóng video">✕ Đóng</button></div></div>';
+  const stage = box.firstElementChild;
+  stage.prepend(video);
   const strip = body.querySelector('.vd-strip');
   const stripHome = document.createComment('strip');
   if (strip) { strip.before(stripHome); box.classList.add('has-strip'); box.append(strip); }
   document.body.append(box);
   document.documentElement.classList.add('vd-locked');
   const sound = box.querySelector('[data-vd="sound"]');
+  const fsButton = box.querySelector('[data-vd="fs"]');
   const syncSound = () => { sound.hidden = !video.muted; };
   syncSound();
   video.addEventListener('volumechange', syncSound);
-  sound.addEventListener('click', () => { video.muted = false; video.play().catch(() => {}); });
-  box.querySelector('[data-vd="fs"]').addEventListener('click', () => {
-    video.muted = false;
-    const req = video.requestFullscreen || video.webkitRequestFullscreen || video.webkitEnterFullscreen;
-    if (req) Promise.resolve(req.call(video)).catch(() => {});
-    video.play().catch(() => {});
+  const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  // The overlay itself goes fullscreen, so the floating sound button and the bar stay on top of the video. iPhones only
+  // let the <video> go fullscreen: there the page overlay already fills the screen, so it is not forced.
+  const goFull = () => {
+    if (isFull() || !box.isConnected) return;
+    const req = box.requestFullscreen || box.webkitRequestFullscreen;
+    if (req) Promise.resolve(req.call(box)).catch(() => {});
+  };
+  const syncFs = () => { fsButton.textContent = isFull() ? '🗗' : '⛶'; fsButton.setAttribute('aria-label', isFull() ? 'Thoát toàn màn hình' : 'Toàn màn hình'); };
+  document.addEventListener('fullscreenchange', syncFs);
+  document.addEventListener('webkitfullscreenchange', syncFs);
+  const unmute = () => { video.muted = false; video.play().catch(() => {}); };
+  sound.addEventListener('click', () => { unmute(); goFull(); });
+  fsButton.addEventListener('click', () => {
+    if (isFull()) { (document.exitFullscreen || document.webkitExitFullscreen)?.call(document); return; }
+    unmute();
+    if (box.requestFullscreen || box.webkitRequestFullscreen) goFull();
+    else video.webkitEnterFullscreen?.();
   });
   const close = () => {
     if (!box.isConnected) return;
+    if (isFull()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {});
     home.replaceWith(video);
     if (strip) stripHome.replaceWith(strip);
     box.remove();
     document.documentElement.classList.remove('vd-locked');
     removeEventListener('keydown', onKey);
+    document.removeEventListener('fullscreenchange', syncFs);
+    document.removeEventListener('webkitfullscreenchange', syncFs);
   };
-  const onKey = e => { if (e.key === 'Escape') close(); };
+  const onKey = e => { if (e.key === 'Escape' && !isFull()) close(); };
   addEventListener('keydown', onKey);
   box.querySelector('[data-vd="close"]').addEventListener('click', close);
-  box.addEventListener('click', e => { if (e.target === box) close(); });
+  // The first tap on the video (not on Đóng / the other videos) also takes the real fullscreen.
+  stage.addEventListener('click', e => { if (!e.target.closest('[data-vd="close"], [data-vd="fs"]')) goFull(); });
   // With the slider the overlay stays open at the end so the next video can be picked.
-  if (!strip) video.addEventListener('ended', close);
 })();
 
 // Article videos: many clips end on black frames (fade-out). When a video ends, step back to the last frame that is not
