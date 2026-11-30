@@ -1,13 +1,43 @@
 using Microsoft.AspNetCore.Mvc;
+using TACustomerPortal.Web.Models;
 using TACustomerPortal.Web.Security;
+using TACustomerPortal.Web.Services;
+using TAPortal.Integrations.Branding;
+using TAPortal.Integrations.Tingee;
 
 namespace TACustomerPortal.Web.Controllers;
 [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
-public sealed class DashboardController(ICurrentCustomerContext customer) : Controller
+public sealed class DashboardController(ICurrentCustomerContext customer, IPaymentStore payments, ILogoStore logos, IOrderInvoiceStore invoices,
+    ILogger<DashboardController> logger) : Controller
 {
     public async Task<IActionResult> Index()
     {
         var current = await customer.Get();
-        return current is null ? RedirectToAction("SelectCustomer", "Account") : View(current);
+        if (current is null) return RedirectToAction("SelectCustomer", "Account");
+        // The first-setup timeline is for the people who can do the steps (OWNER / ADMIN).
+        if (CustomerAreaController.CanManage(current)) ViewData["Setup"] = await SetupAsync(current);
+        return View(current);
+    }
+
+    /// <summary>Where the company stands in its first setup; a part that cannot be read counts as not done yet.</summary>
+    private async Task<SetupProgress> SetupAsync(CustomerMembership m)
+    {
+        async Task<T> Try<T>(Func<Task<T>> read, T fallback)
+        {
+            try { return await read(); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Setup progress: one part could not be read.");
+                return fallback;
+            }
+        }
+        var hasLogo = await Try(async () => await logos.LogoVersionAsync(m.CustomerId, null) is not null, false);
+        var hasBank = await Try(async () => (await payments.BankAccountsAsync(m.CustomerId)).Any(b => b.IsActive && b.ReceiveAccount is not null), false);
+        var invoice = await Try(async () => (CustomerInvoiceSettings?)await invoices.SettingsAsync(m.CustomerId, HttpContext.RequestAborted), null);
+        var hasOrder = await Try(async () => (await payments.OrdersAsync(m.CustomerId)).Count > 0, false);
+        // A temporary password is changed before any page opens (MustChangePasswordGate): reaching the overview means done.
+        var ownPassword = !User.HasClaim(CustomerIdentity.MustChangePasswordClaim, "1");
+        return SetupProgress.Build(!string.IsNullOrWhiteSpace(m.Name), !string.IsNullOrWhiteSpace(m.TaxCode), hasLogo, ownPassword, hasBank,
+            invoice?.IsConnected == true, invoice?.HasTemplate == true, hasOrder);
     }
 }

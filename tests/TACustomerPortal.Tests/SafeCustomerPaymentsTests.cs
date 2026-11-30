@@ -351,6 +351,33 @@ public sealed class SafeCustomerPaymentsTests
         Assert.Contains("href=\"/Banks/Add\"", html, StringComparison.OrdinalIgnoreCase);
     }
 
+    // Operator 2026-11-30: "Cài đặt ban đầu" on the overview until the company details, bank account, e-invoice account and
+    // first order are done; each step links to its page; the next step to do is highlighted; viewers do not see it.
+    [Fact]
+    public async Task OverviewShowsTheFirstSetupUntilEveryStepIsDone()
+    {
+        using var f = Factory("OWNER", out var store, out _);
+        var c = Client(f);
+        var html = WebUtility.HtmlDecode(await c.GetStringAsync("/"));
+        Assert.Contains("data-cp-setup", html);
+        foreach (var key in new[] { "company", "bank", "einvoice", "order" }) Assert.Contains($"data-cp-setup-step=\"{key}\"", html);
+        Assert.Matches("data-cp-setup-step=\"bank\" data-cp-setup-state=\"(next|todo)\"", html);
+        Assert.Contains("data-cp-setup-step=\"order\" data-cp-setup-state=\"todo\"", html);
+        Assert.Contains("href=\"/Banks\"", html);
+        Assert.Contains("href=\"/Orders/Create\"", html);
+
+        // A bank account and a first order: those two steps turn green.
+        store.Merchants[A] = 9001;
+        store.Banks.Add((A, Bank("970422", BankStatus.Active) with { VaAccountNumber = "VQR1" }));
+        store.Orders.Add((A, Order(OrderStatus.Draft, 10_000, 0)));
+        html = WebUtility.HtmlDecode(await c.GetStringAsync("/"));
+        Assert.Contains("data-cp-setup-step=\"bank\" data-cp-setup-state=\"done\"", html);
+        Assert.Contains("data-cp-setup-step=\"order\" data-cp-setup-state=\"done\"", html);
+
+        using var viewer = Factory("VIEWER", out _, out _);
+        Assert.DoesNotContain("data-cp-setup", WebUtility.HtmlDecode(await Client(viewer).GetStringAsync("/")));
+    }
+
     // Operator 2026-11-30: the overview lists every live service as a link; no "Sắp ra mắt" placeholders.
     [Fact]
     public async Task OverviewLinksEveryLiveServiceAndNothingIsComingSoon()

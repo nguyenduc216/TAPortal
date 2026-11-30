@@ -1007,3 +1007,27 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-tour-help svg { width: 18px; height: 18px; }
 @keyframes cp-tour-in { from { opacity: 0; translate: 0 6px; } to { opacity: 1; translate: 0 0; } }
 @media (prefers-reduced-motion: reduce) { .cp-tour__spot { transition: none; } .cp-tour__pop { animation: none; } }
+
+/* Cài đặt ban đầu on the overview (operator 2026-11-30): the order timeline's look (cp-flow); each step is a link to its
+   page. Green done, blue the step to do now, grey later. */
+.cp-setup { margin-bottom: 18px; }
+.cp-setup .cp-card__head > div h2 { margin: 0; }
+.cp-setup__bar { height: 6px; margin: 0 18px; border-radius: 999px; background: #EEF1F6; overflow: hidden; }
+.cp-setup__bar span { display: block; height: 100%; background: linear-gradient(90deg, var(--cp-blue-500), var(--cp-green-500)); }
+.cp-setup__flow { padding-top: 20px; }
+.cp-setup__link { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; padding: 4px 6px 10px; border-radius: 12px; color: inherit; text-decoration: none; transition: background .15s var(--cp-ease); }
+.cp-setup__link:hover { background: var(--cp-hover-bg); }
+.cp-setup__link:focus-visible { outline: none; box-shadow: var(--cp-ring); }
+.cp-setup__num { font-weight: 800; font-size: 14px; }
+.cp-flow__step.is-next .cp-flow__dot { border-color: var(--cp-blue-600); background: var(--cp-blue-600); color: #fff; box-shadow: 0 0 0 5px var(--cp-blue-100); }
+.cp-flow__step.is-next .cp-flow__summary { color: var(--cp-blue-700); }
+.cp-setup__checks { display: flex; flex-direction: column; gap: 1px; margin-top: 4px; font-size: 12px; color: var(--cp-ink-3); text-align: left; }
+.cp-setup__checks .is-ok { color: #15803D; }
+.cp-setup__go { margin-top: 6px; font-size: 12.5px; font-weight: 700; color: var(--cp-blue-700); }
+.cp-flow__step.is-next .cp-setup__go { display: inline-block; padding: 5px 12px; border-radius: 999px; background: var(--cp-blue-600); color: #fff; }
+@media (max-width: 760px) {
+    .cp-setup__link { flex-direction: row; align-items: flex-start; padding: 6px 8px; }
+    .cp-setup__checks { text-align: left; }
+}
+.cp-setup__flow .cp-flow__step:not(:last-child)::after { top: 21px; }
+@media (max-width: 760px) { .cp-setup__flow .cp-flow__step:not(:last-child)::after { top: 46px; left: 25px; } }

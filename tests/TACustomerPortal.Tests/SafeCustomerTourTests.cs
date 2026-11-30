@@ -21,7 +21,10 @@ public sealed class SafeCustomerTourTests
     }
 
     [Theory]
-    [InlineData("dashboard", "Dashboard", "Index.cshtml", new[] { "cp-hero" })]
+    [InlineData("dashboard", "Dashboard", "Index.cshtml", new[] { "cp-hero", "data-cp-setup" })]
+    [InlineData("company", "Profile", "Company.cshtml", new[] { "id=\"companyInfo\"", "data-cp-company-logo", "id=\"yourRole\"" })]
+    [InlineData("password", "Account", "ChangePassword.cshtml", new[] { "asp-for=\"CurrentPassword\"", "asp-for=\"NewPassword\"", "type=\"submit\"" })]
+    [InlineData("banks", "Banks", "Index.cshtml", new[] { "asp-action=\"Add\"", "asp-action=\"Sync\"", "data-cp-empty", "cp-table-wrap" })]
     [InlineData("orders", "Orders", "Index.cshtml", new[] { "data-cp-order-cards", "cp-search", "id=\"ordersTable\"", "data-cp-empty" })]
     [InlineData("order-create", "Orders", "Create.cshtml", new[] { "id=\"ContactId\"", "id=\"BankAccountId\"", "_QrLifetime", "id=\"orderLines\"", "name=\"AutoIssueInvoice\"", "data-cp-order-total" })]
     [InlineData("payment-settings", "PaymentSettings", "Index.cshtml", new[] { "name=\"AutoIssueInvoiceDefault\"", "data-cp-vat-default", "_QrLifetime", "cp-note" })]

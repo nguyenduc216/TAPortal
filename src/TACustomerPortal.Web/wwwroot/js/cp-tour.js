@@ -16,9 +16,10 @@
     const side = 'right';
     const tours = {
         dashboard: {
-            version: 1,
+            version: 2,
             steps: [
                 { title: 'Chào mừng đến Hóa đơn tự động', text: 'Hướng dẫn nhanh này giúp bạn làm quen trong khoảng một phút. Bấm Tiếp hoặc phím Enter để xem từng bước.' },
+                { target: '[data-cp-setup]', title: 'Cài đặt ban đầu', text: 'Làm lần lượt từng bước: thông tin doanh nghiệp, tài khoản ngân hàng, tài khoản hóa đơn điện tử và đơn hàng đầu tiên. Bấm vào một bước để mở trang thực hiện; mỗi trang có hướng dẫn riêng ở lần đầu. Bước xong tự chuyển xanh.' },
                 { target: '.cp-hero', title: 'Doanh nghiệp đang làm việc', text: 'Tên, mã và mã số thuế của doanh nghiệp bạn đang thao tác. Đơn hàng, giao dịch và hóa đơn đều thuộc doanh nghiệp này.' },
                 { target: '#cpWorkspace .cp-workspace', side, title: 'Đổi doanh nghiệp', text: 'Bạn quản lý nhiều doanh nghiệp? Bấm vào đây để chuyển sang doanh nghiệp khác.' },
                 { target: nav('/Banks'), side, title: 'Bước 1: Tài khoản nhận tiền', text: 'Liên kết tài khoản ngân hàng của doanh nghiệp. Tiền khách trả qua mã QR chuyển thẳng vào tài khoản này.' },
@@ -26,6 +27,31 @@
                 { target: nav('/EInvoice'), side, title: 'Bước 3: Hóa đơn điện tử', text: 'Kết nối phần mềm hóa đơn của doanh nghiệp để hóa đơn tự xuất ngay khi đơn được thanh toán đủ.' },
                 { target: nav('/Transactions'), side, title: 'Đối soát giao dịch', text: 'Xem mọi khoản tiền đã về, đơn nào đã đủ, đơn nào còn thiếu hoặc trả dư.' },
                 { target: '[data-cp-tour-help]', title: 'Xem lại hướng dẫn', text: 'Mỗi trang chính đều có hướng dẫn riêng. Bấm nút này bất cứ lúc nào để xem lại.' },
+            ],
+        },
+        company: {
+            version: 1,
+            steps: [
+                { target: '#companyInfo', up: '.cp-card', title: 'Thông tin doanh nghiệp', text: 'Tên, mã số thuế và địa chỉ dùng trên đơn hàng và hóa đơn. Thông tin chưa đúng? Liên hệ bộ phận hỗ trợ Hóa đơn tự động để cập nhật.' },
+                { target: '[data-cp-company-logo]', title: 'Logo doanh nghiệp', text: 'Tải logo lên (PNG, JPG hoặc WEBP, tối đa 1 MB) rồi bấm "Lưu logo". Logo hiện trên trang thanh toán mà khách mở từ mã QR.' },
+                { target: '#yourRole', up: '.cp-card', title: 'Quyền của bạn', text: 'Chủ sở hữu và quản trị được cài đặt và tạo đơn; người xem chỉ xem được.' },
+                { target: nav('/Account/ChangePassword'), side, title: 'Mật khẩu riêng', text: 'Đổi mật khẩu bất cứ lúc nào ở mục Bảo mật & mật khẩu. Mật khẩu tạm được yêu cầu đổi ngay lần đăng nhập đầu.' },
+            ],
+        },
+        password: {
+            version: 1,
+            steps: [
+                { target: '#CurrentPassword', up: '.cp-field', title: 'Mật khẩu hiện tại', text: 'Nhập mật khẩu đang dùng, hoặc mật khẩu tạm được gửi khi tạo tài khoản.' },
+                { target: '#NewPassword', up: '.cp-field', title: 'Mật khẩu mới', text: 'Ít nhất 8 ký tự, có chữ và số. Các điều kiện bên dưới chuyển xanh khi đạt.' },
+                { target: 'main button[type="submit"]', title: 'Cập nhật mật khẩu', text: 'Bấm để lưu. Bạn sẽ đăng nhập lại bằng mật khẩu mới.' },
+            ],
+        },
+        banks: {
+            version: 1,
+            steps: [
+                { target: 'main a[href$="/Banks/Add" i], main .cp-toolbar__end button[disabled]', title: 'Liên kết tài khoản', text: 'Bấm "Liên kết tài khoản", chọn ngân hàng và loại tài khoản (doanh nghiệp hoặc cá nhân) rồi nhập số tài khoản. Tiền khách trả qua mã QR chuyển thẳng vào tài khoản này.' },
+                { target: '[data-cp-empty], main .cp-table-wrap', title: 'Tài khoản đã liên kết', text: 'Tài khoản đang hoạt động dùng được để nhận tiền. Nhiều tài khoản thì chọn một tài khoản làm mặc định cho đơn hàng mới.' },
+                { target: 'main form[action$="/Banks/Sync" i] button', title: 'Đồng bộ trạng thái', text: 'Ngân hàng xác nhận liên kết xong thì bấm để cập nhật trạng thái mới nhất.' },
             ],
         },
         orders: {
