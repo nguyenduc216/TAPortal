@@ -18,8 +18,8 @@ IF COL_LENGTH(N'dbo.CustomerBankStandees', N'DisplayName') IS NOT NULL AND COL_L
     PRINT N'PASS: columns'; ELSE BEGIN PRINT N'FAIL: columns missing'; SET @fail += 1; END
 IF OBJECT_ID(N'dbo.PK_CustomerBankStandees', N'PK') IS NOT NULL
     PRINT N'PASS: primary key'; ELSE BEGIN PRINT N'FAIL: primary key missing'; SET @fail += 1; END
-IF OBJECT_ID(N'dbo.FK_CBS_Customer', N'F') IS NOT NULL AND OBJECT_ID(N'dbo.FK_CBS_BankAccount', N'F') IS NOT NULL
+IF OBJECT_ID(N'dbo.FK_CBSTD_Customer', N'F') IS NOT NULL AND OBJECT_ID(N'dbo.FK_CBSTD_BankAccount', N'F') IS NOT NULL
     PRINT N'PASS: foreign keys'; ELSE BEGIN PRINT N'FAIL: foreign keys missing'; SET @fail += 1; END
-IF OBJECT_ID(N'dbo.CK_CBS_Colors', N'C') IS NOT NULL
-    PRINT N'PASS: colour check'; ELSE BEGIN PRINT N'FAIL: CK_CBS_Colors missing'; SET @fail += 1; END
+IF OBJECT_ID(N'dbo.CK_CBSTD_Colors', N'C') IS NOT NULL
+    PRINT N'PASS: colour check'; ELSE BEGIN PRINT N'FAIL: CK_CBSTD_Colors missing'; SET @fail += 1; END
 PRINT N'VERIFY_STATUS=' + CASE WHEN @fail = 0 THEN N'PASS' ELSE N'FAIL' END;

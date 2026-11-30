@@ -19,21 +19,21 @@ IF OBJECT_ID(N'dbo.CustomerBankStandees', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.CustomerBankStandees
     (
-        CustomerId uniqueidentifier NOT NULL CONSTRAINT FK_CBS_Customer REFERENCES dbo.Customers(Id),
-        BankAccountId uniqueidentifier NOT NULL CONSTRAINT FK_CBS_BankAccount REFERENCES dbo.CustomerBankAccounts(Id),
+        CustomerId uniqueidentifier NOT NULL CONSTRAINT FK_CBSTD_Customer REFERENCES dbo.Customers(Id),
+        BankAccountId uniqueidentifier NOT NULL CONSTRAINT FK_CBSTD_BankAccount REFERENCES dbo.CustomerBankAccounts(Id),
         DisplayName nvarchar(200) NULL,
         Address nvarchar(300) NULL,
         Hotline nvarchar(60) NULL,
         Tagline nvarchar(200) NULL,
-        AccentColor char(7) NOT NULL CONSTRAINT DF_CBS_Accent DEFAULT '#1d4ed8',
-        BackgroundColor char(7) NOT NULL CONSTRAINT DF_CBS_Background DEFAULT '#ffffff',
+        AccentColor char(7) NOT NULL CONSTRAINT DF_CBSTD_Accent DEFAULT '#1d4ed8',
+        BackgroundColor char(7) NOT NULL CONSTRAINT DF_CBSTD_Background DEFAULT '#ffffff',
         BannerContentType varchar(20) NULL,
         BannerData varbinary(max) NULL,
         BannerUpdatedAt datetime2(3) NULL,
-        UpdatedAt datetime2(3) NOT NULL CONSTRAINT DF_CBS_UpdatedAt DEFAULT SYSUTCDATETIME(),
+        UpdatedAt datetime2(3) NOT NULL CONSTRAINT DF_CBSTD_UpdatedAt DEFAULT SYSUTCDATETIME(),
         UpdatedBy uniqueidentifier NULL,
         CONSTRAINT PK_CustomerBankStandees PRIMARY KEY (CustomerId, BankAccountId),
-        CONSTRAINT CK_CBS_Colors CHECK (AccentColor LIKE '#[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]'
+        CONSTRAINT CK_CBSTD_Colors CHECK (AccentColor LIKE '#[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]'
             AND BackgroundColor LIKE '#[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]')
     );
     PRINT N'dbo.CustomerBankStandees created';
