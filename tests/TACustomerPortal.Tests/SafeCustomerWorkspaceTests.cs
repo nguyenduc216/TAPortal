@@ -394,6 +394,8 @@ public sealed class SafeCustomerWorkspaceTests
         foreach (var channel in new[] { "ZALO_OA", "TELEGRAM_BOT", "SMTP" }) Assert.Contains($"data-ns-channel=\"{channel}\" data-ns-scope=\"SYSTEM\"", invoice);
         Assert.DoesNotContain("data-ns-channel=\"TELEGRAM_GROUP\"", invoice);
         Assert.Contains("data-ta-tab=\"invoice\" aria-current=\"page\"", invoice);
+        // Operator 2026-11-30: "Doanh nghiệp dùng chung OA" suggests the companies of Hóa đơn tự động by name (encoded).
+        Assert.Contains("data-tax=\"0101234567\" data-name=\"Công ty A <b>\"", invoice);
         var portal = WebUtility.HtmlDecode(await Client(f).GetStringAsync("/notificationsettings?tab=portal"));
         Assert.Contains("data-ns-channel=\"SMTP\" data-ns-scope=\"PORTAL\"", portal);
         Assert.Contains("data-ns-channel=\"TELEGRAM_GROUP\" data-ns-scope=\"SYSTEM\"", portal);
@@ -422,9 +424,17 @@ public sealed class SafeCustomerWorkspaceTests
                 s.AddSingleton<TAPortal.Integrations.Notifications.ISecretProtector>(new SafeNotificationTests.PlainProtector());
                 s.RemoveAll<TAPortal.Integrations.Notifications.INotificationTransport>();
                 s.AddSingleton<TAPortal.Integrations.Notifications.INotificationTransport>(new SafeNotificationTests.FakeTransport());
+                s.RemoveAll<AdminServices.ISharedOaCompanyStore>();
+                s.AddSingleton<AdminServices.ISharedOaCompanyStore>(new FakeOaCompanies());
                 s.AddAuthentication().AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestScheme, _ => { });
                 s.PostConfigure<AuthenticationOptions>(o => { o.DefaultScheme = TestScheme; o.DefaultAuthenticateScheme = TestScheme; o.DefaultChallengeScheme = TestScheme; o.DefaultForbidScheme = TestScheme; });
             }));
+    }
+
+    private sealed class FakeOaCompanies : AdminServices.ISharedOaCompanyStore
+    {
+        public Task<IReadOnlyList<AdminServices.SharedOaCompany>> ListAsync(CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AdminServices.SharedOaCompany>>([new("0101234567", "Công ty A <b>")]);
     }
 
     private sealed class FakeCustomers : AdminServices.ICustomerAdminStore
