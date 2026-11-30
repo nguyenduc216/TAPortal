@@ -530,6 +530,7 @@ public sealed class SafeCustomerPaymentsTests
 
         var details = WebUtility.HtmlDecode(await c.GetStringAsync(response.Headers.Location!.OriginalString));
         Assert.DoesNotContain("data-cp-edit-order", details);   // the QR fixes the amount: no more editing
+        Assert.Contains("data-cp-paylink", details);   // the payment link appears once the QR exists
         Assert.Contains("<svg", details);
         Assert.Contains("data-cp-poll=", details);
         Assert.Contains("220.000 ₫", details);

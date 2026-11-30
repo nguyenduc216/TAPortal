@@ -324,6 +324,15 @@ public sealed class SafeCustomerEInvoiceTests
         page = WebUtility.HtmlDecode(await Client(f).GetStringAsync($"/orders/details/{draft.Id}"));
         Assert.Contains("data-cp-step=\"created\" data-cp-step-state=\"Todo\"", page);
         Assert.Contains("Đã lưu, chưa tạo QR", page);
+        // Operator 2026-11-30: the step links to the confirmation; the panel is folded with "Tạo QR" on its title row; the
+        // confirmation says the order can then only be cancelled; no payment link before the QR.
+        Assert.Contains("class=\"cp-linkbtn cp-flow__summary\" data-cp-show-dialog=\"issueQrDialog\"", page);
+        Assert.Contains("<details class=\"cp-card__foot cp-reissue\" data-cp-reissue>", page);
+        Assert.Contains("data-cp-show-dialog=\"issueQrDialog\" data-cp-issue-qr", page);
+        Assert.Contains("id=\"issueQrDialog\"", page);
+        Assert.Contains("không sửa được nữa", page);
+        Assert.Contains("form=\"issueQrForm\"", page);
+        Assert.DoesNotContain("data-cp-paylink", page);
     }
 
     [Fact]

@@ -977,3 +977,9 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-select__option[aria-disabled="true"] { color: var(--cp-ink-3); cursor: not-allowed; background: none; }
 .cp-select__group { padding: 10px 10px 4px; color: var(--cp-ink-3); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
 .cp-select__empty { padding: 10px; color: var(--cp-ink-3); }
+/* "Tạo QR" on the collapsed panel's title row; warning note in the confirmation (operator 2026-11-30). */
+.cp-reissue__quick { margin-left: auto; }
+.cp-reissue > summary:has(.cp-reissue__quick)::after { margin-left: 4px; }
+.cp-alert--warn { background: #FFFBEB; border-color: #FCD34D; color: #92400E; margin-bottom: 0; }
+.cp-alert--warn .ta-icon { flex: none; width: 18px; height: 18px; }
+button.cp-flow__summary { font-weight: 600; }

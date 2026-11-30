@@ -15,6 +15,10 @@
     var issued = o.InvoiceStatus == OrderInvoiceStatus.Issued;
     var draft = o.InvoiceStatus == OrderInvoiceStatus.Draft;
     var canInvoice = Model.CanManage && Model.InvoiceReady && o.Status == OrderStatus.Paid && !issued;
+    // Operator 2026-11-30: the first QR is created after a confirmation (the order can no longer be edited, only cancelled);
+    // the payment link is shown only once a QR exists.
+    var hasQr = o.QrPayload is not null || o.PaidAmount > 0;
+    var askFirstQr = canIssue && firstQr;
 }
 @* Tiến độ đơn hàng on top, left to right (operator 2026-11-30): green done, red stopped, yellow skipped, grey not yet. *@
 <section class="cp-card cp-flow-card" aria-label="Tiến độ đơn hàng" data-cp-timeline>
@@ -32,7 +36,9 @@
                 <span class="cp-flow__dot" title="@stateText">@UiIcon.Render(step.State switch { TimelineState.Done => "check", TimelineState.Stopped => "alert-triangle", _ => step.Icon })</span>
                 <div class="cp-flow__body">
                     <strong>@step.Title</strong>
-                    <span class="cp-flow__summary">@step.Summary</span>
+                    @if (step.Key == "created" && step.State == TimelineState.Todo && askFirstQr)
+                    {<button type="button" class="cp-linkbtn cp-flow__summary" data-cp-show-dialog="issueQrDialog" title="Tạo QR thanh toán">@step.Summary — Tạo QR</button>}
+                    else {<span class="cp-flow__summary">@step.Summary</span>}
                     @foreach (var line in step.Lines) {<span class="cp-flow__line">@line</span>}
                     @if (step.Dialog is string dlg) {<button type="button" class="cp-linkbtn" data-cp-show-dialog="@dlg">@step.DialogLabel</button>}
                     <span class="cp-sr-only">@stateText</span>
@@ -129,10 +135,11 @@
         }
         @if (canIssue)
         {
-            <details class="cp-card__foot cp-reissue" data-cp-reissue open="@firstQr">
-                <summary>@UiIcon.Render(firstQr ? "qrcode" : "refresh")<span>@(firstQr ? "Tạo QR thanh toán" : "Đổi thời hạn / tạo lại QR")</span></summary>
-                <form method="post" asp-action="IssueQr" asp-route-id="@o.Id" class="cp-reissue__form" onsubmit="@(firstQr ? null : "return confirm('Tạo QR mới cho đơn " + o.OrderNo + "? Mã QR hiện tại sẽ được thay bằng mã mới; link QR cho khách hàng giữ nguyên.')")">
-                    <p class="cp-muted">@(firstQr ? "QR cho số tiền còn phải thu, hiệu lực tính từ lúc tạo." : "QR mới thay QR hiện tại, cho số tiền còn phải thu; hiệu lực tính từ lúc tạo. Link QR cho khách hàng giữ nguyên.")</p>
+            <details class="cp-card__foot cp-reissue" data-cp-reissue>
+                <summary>@UiIcon.Render(firstQr ? "qrcode" : "refresh")<span>@(firstQr ? "Tạo QR thanh toán" : "Đổi thời hạn / tạo lại QR")</span>
+                    @if (firstQr) {<button type="button" class="cp-btn cp-btn--primary cp-btn--sm cp-reissue__quick" data-cp-show-dialog="issueQrDialog" data-cp-issue-qr>@UiIcon.Render("qrcode")<span>Tạo QR</span></button>}</summary>
+                <form method="post" asp-action="IssueQr" asp-route-id="@o.Id" id="issueQrForm" class="cp-reissue__form" onsubmit="@(firstQr ? null : "return confirm('Tạo QR mới cho đơn " + o.OrderNo + "? Mã QR hiện tại sẽ được thay bằng mã mới; link QR cho khách hàng giữ nguyên.')")">
+                    <p class="cp-muted">@(firstQr ? "Đổi thời hạn hoặc tài khoản nhận tiền trước khi tạo QR nếu cần. QR cho số tiền còn phải thu, hiệu lực tính từ lúc tạo." : "QR mới thay QR hiện tại, cho số tiền còn phải thu; hiệu lực tính từ lúc tạo. Link QR cho khách hàng giữ nguyên.")</p>
                     @await Html.PartialAsync("_QrLifetime", new QrLifetimeField("QrExpire", firstQr ? "Thời hạn QR" : "Thời hạn QR mới", o.QrExpireMinutes, Last: true))
                     @if (Model.Banks.Count > 1)
                     {
@@ -141,11 +148,12 @@
                             <select class="cp-input cp-input--plain" id="reissue-bank" name="bankAccountId" data-cp-issue-bank>@foreach (var b in Model.Banks) {<option value="@b.Id" selected="@(b.Id == (Model.Bank is { IsActive: true } cur ? cur.Id : Model.Banks[0].Id))">@PaymentText.BankOption(b)</option>}</select>
                         </div>
                     }
-                    <button class="cp-btn cp-btn--primary" type="submit">@UiIcon.Render("qrcode")<span>@(firstQr ? "Tạo QR" + (o.PaidAmount > 0 ? " cho số còn lại" : "") : "Tạo QR mới")</span></button>
+                    @if (firstQr) {<button class="cp-btn cp-btn--primary" type="button" data-cp-show-dialog="issueQrDialog">@UiIcon.Render("qrcode")<span>@("Tạo QR" + (o.PaidAmount > 0 ? " cho số còn lại" : ""))</span></button>}
+                    else {<button class="cp-btn cp-btn--primary" type="submit">@UiIcon.Render("qrcode")<span>Tạo QR mới</span></button>}
                 </form>
             </details>
         }
-        @if (Model.PayUrl is string payUrl)
+        @if (hasQr && Model.PayUrl is string payUrl)
         {
             <div class="cp-card__foot cp-paylink" data-cp-paylink>
                 <div class="cp-paylink__text"><strong>Link QR cho khách hàng</strong><span class="cp-muted">Gửi link để khách quét QR, xem đơn và cập nhật thông tin xuất hóa đơn.</span></div>
@@ -159,6 +167,18 @@
     </section>
     </div>
 </div>
+@if (askFirstQr)
+{
+    <dialog class="cp-dialog" id="issueQrDialog" aria-labelledby="issueQrDialogTitle" data-cp-issue-qr-dialog>
+        <div class="cp-dialog__head"><strong id="issueQrDialogTitle">Tạo QR thanh toán cho đơn @o.OrderNo?</strong><button type="button" class="cp-dialog__close" data-cp-dialog-close aria-label="Đóng">×</button></div>
+        <p style="margin:0 0 10px">QR cho số tiền @PaymentText.Money(o.Remaining), hiệu lực @QrLifetime.Text(o.QrExpireMinutes) tính từ lúc tạo, nhận tiền vào @(Model.Bank is { } qb ? $"{qb.BankName} — {qb.ReceiveAccount}" : "tài khoản đã chọn").</p>
+        <div class="cp-alert cp-alert--warn" role="note">@UiIcon.Render("alert-triangle")<span><strong>Lưu ý:</strong> sau khi tạo QR, đơn hàng <strong>không sửa được nữa</strong>, chỉ có thể hủy đơn. Kiểm tra lại khách hàng, hàng hóa và số tiền trước khi tạo.</span></div>
+        <div class="cp-dialog__foot">
+            <button type="button" class="cp-btn cp-btn--ghost" data-cp-dialog-close>Để sau</button>
+            <button type="submit" class="cp-btn cp-btn--primary" form="issueQrForm" data-cp-issue-qr-confirm>@UiIcon.Render("qrcode")<span>Tạo QR</span></button>
+        </div>
+    </dialog>
+}
 @if (Model.Activity is { BuyerNotices.Count: > 0 } act)
 {
     <dialog class="cp-dialog cp-dialog--wide" id="noticeDialog" aria-labelledby="noticeDialogTitle" data-cp-notice-dialog>
