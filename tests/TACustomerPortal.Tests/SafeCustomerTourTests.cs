@@ -37,6 +37,27 @@ public sealed class SafeCustomerTourTests
         foreach (var anchor in anchors) Assert.Contains(anchor, view);
     }
 
+    // Operator 2026-11-30: the public payment pages offer "Hướng dẫn sử dụng" for the transfer steps (started by hand).
+    [Theory]
+    [InlineData("Index.cshtml")]
+    [InlineData("Collection.cshtml")]
+    public void PaymentPagesOfferTheTransferGuide(string file)
+    {
+        var view = View("Pay", file);
+        Assert.Contains("<script src=\"~/js/cp-tour.js\" asp-append-version=\"true\"></script>", view);
+        Assert.Contains("data-cp-tour-start=\"pay-transfer\"", view);
+        Assert.Contains("Hướng dẫn sử dụng", view);
+        foreach (var anchor in new[] { "data-cp-apps-fill", "data-cp-apps-open", "data-cp-save-qr", "id=\"bankApps\"" }) Assert.Contains(anchor, view);
+        Assert.Matches(new Regex(@"'pay-transfer': \{\s*version: \d+,"), Script);
+        Assert.Contains("document.querySelector('dialog[open]') || document.body", Script);   // drawn above the open bank list
+        // Steps inside the bank app show a drawing (operator 2026-11-30); the files ship with the app.
+        foreach (var image in new[] { "scan-from-photo.svg", "confirm-transfer.svg" })
+        {
+            Assert.Contains($"image: '/img/tour/{image}'", Script);
+            Assert.True(File.Exists(Path.Combine(Web, "wwwroot", "img", "tour", image)), image);
+        }
+    }
+
     [Fact]
     public void TourOffersBackNextAndMarkAsRead()
     {
