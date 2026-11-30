@@ -141,6 +141,10 @@ public sealed class SafeCustomerPayPageTests
         Assert.Contains("\"000111222888\"", info);
         // Operator 2026-11-30: the VA the QR pays is listed under the root account, on the page and on the saved image.
         Assert.Contains("data-cp-pay-va", page);
+        Assert.Contains($"data-cp-copy-text=\"{order.OrderNo}\"", page);   // order number and VA can be copied too
+        var va = Regex.Match(page, "data-cp-pay-va><dt>Số tài khoản VA</dt><dd class=\"cp-pay__copy\"><span class=\"cp-code\">([^<]+)</span>").Groups[1].Value;
+        Assert.NotEmpty(va);
+        Assert.Contains($"data-cp-copy-text=\"{va}\"", page);
         var rows = Regex.Unescape(info);   // the JSON escapes Vietnamese letters (ố…)
         Assert.Contains("\"Số tài khoản VA\"", rows);
         Assert.True(rows.IndexOf("\"Số tài khoản VA\"", StringComparison.Ordinal) > rows.IndexOf("\"000111222888\"", StringComparison.Ordinal));
