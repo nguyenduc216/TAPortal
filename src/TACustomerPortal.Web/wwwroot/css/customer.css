@@ -1083,9 +1083,9 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-standee-print { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
 .cp-standee-stage { display: flex; justify-content: center; }
 .cp-standee { --sd-accent: #1d4ed8; --sd-bg: #ffffff; --sd-on: #ffffff;
-    width: 100%; max-width: 440px; aspect-ratio: 148 / 210; background: var(--sd-bg); color: #0f172a; border-radius: 18px; overflow: hidden;
+    width: 100%; max-width: 440px; aspect-ratio: 148 / 210; background: var(--sd-bg); color: #0f172a; border-radius: 18px; overflow: visible; /* grows with long texts instead of cutting them */
     box-shadow: 0 10px 30px rgba(15, 23, 42, .15); display: flex; flex-direction: column; align-items: center; text-align: center; position: relative; }
-.cp-standee__banner { width: 100%; aspect-ratio: 3 / 1; background: var(--sd-accent); color: var(--sd-on); position: relative; display: flex;
+.cp-standee__banner { width: 100%; aspect-ratio: 3 / 1; border-radius: 18px 18px 0 0; overflow: hidden; background: var(--sd-accent); color: var(--sd-on); position: relative; display: flex;
     align-items: center; justify-content: center; flex: none; }
 .cp-standee__banner img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .cp-standee__banner-name { display: none; font-weight: 800; font-size: 22px; padding: 0 20px 18px; line-height: 1.2; }
@@ -1101,7 +1101,7 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-standee__line svg { width: 14px; height: 14px; flex: none; margin-top: 2px; color: var(--sd-accent); }
 .cp-standee__cta { margin: 12px 0 8px; background: var(--sd-accent); color: var(--sd-on); font-weight: 800; letter-spacing: .04em; font-size: 14px;
     padding: 7px 18px; border-radius: 999px; }
-.cp-standee__qr { width: 52%; background: #fff; padding: 8px; border-radius: 14px; border: 3px solid var(--sd-accent); flex: none; }
+.cp-standee__qr { width: 42%; background: #fff; padding: 8px; border-radius: 14px; border: 3px solid var(--sd-accent); flex: none; }
 .cp-standee__qr > svg { display: block; width: 100%; height: auto; }
 .cp-standee__qr.is-missing { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #64748b; }
 .cp-standee__account { margin: 10px 0 0; padding: 0 20px; display: grid; gap: 2px; font-size: 13px; }
@@ -1124,6 +1124,8 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
     .cp-standee__head h2 { font-size: 28px; }
     .cp-standee__tagline, .cp-standee__line, .cp-standee__account { font-size: 16px; }
     .cp-standee__cta { font-size: 20px; }
+    .cp-standee__qr { width: 40%; }
+    .cp-standee__banner { border-radius: 0; }   /* A5: about 59 mm, leaves room for the texts on 210 mm */
     .cp-standee__number { font-size: 20px; }
     .cp-standee__hint { font-size: 14px; }
     .cp-standee__credit { font-size: 11px; }
