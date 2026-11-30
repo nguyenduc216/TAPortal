@@ -1,0 +1,68 @@
+@using TAPortal.Integrations.Tingee
+@* "Ngân hàng nào phù hợp?" (operator 2026-12-01): a header that opens a detailed guide on the bank-link page: which banks link
+   on the spot, which need a preparation (by T.A or at the bank), which receive on the root account, which give a VA and QR. *@
+@{
+    var rows = BankLinkGuide.Rows();
+    string Names(Func<BankLinkCell, bool> where, params string[] types) =>
+        string.Join(", ", rows.Where(r => r.Cells.Any(c => types.Contains(c.AccountType) && where(c))).Select(r => r.Bank.Name));
+    var business = new[] { TingeeAccountTypes.Business };
+}
+<details class="cp-card cp-bankguide" data-cp-bankguide>
+    <summary class="cp-bankguide__head">
+        <span class="cp-blob cp-blob--gold">@UiIcon.Render("info-circle")</span>
+        <span class="cp-bankguide__title"><strong>Ngân hàng nào phù hợp với doanh nghiệp của bạn?</strong><small>Bấm để xem ngân hàng nào tự liên kết ngay, ngân hàng nào cần cấu hình trước, nhận tiền trên tài khoản gốc hay tài khoản ảo (VA).</small></span>
+        <span class="cp-bankguide__chev">@UiIcon.Render("chevron-down")</span>
+    </summary>
+    <div class="cp-bankguide__body">
+        <div class="cp-bankguide__cases">
+            <section class="cp-bankguide__case" data-cp-guide-case="direct">
+                <h3>@UiIcon.Render("circle-check") Muốn liên kết ngay hôm nay</h3>
+                <p>Bấm logo ngân hàng, nhập thông tin và mã OTP ngay trong cửa sổ liên kết, xong là dùng được.<br />Cá nhân: <strong data-cp-guide-list>@Names(c => c.Setup == BankLinkSetup.Direct, TingeeAccountTypes.Personal)</strong>.<br />Hộ kinh doanh: <strong>@Names(c => c.Setup == BankLinkSetup.Direct, TingeeAccountTypes.Household)</strong>.</p>
+            </section>
+            <section class="cp-bankguide__case" data-cp-guide-case="business">
+                <h3>@UiIcon.Render("building") Tài khoản doanh nghiệp</h3>
+                <p>Phần lớn ngân hàng cần <strong>cấu hình trước</strong> (@Names(c => c.Setup == BankLinkSetup.ByTA, business)): liên hệ bộ phận hỗ trợ Hóa đơn tự động để được cấu hình, sau đó liên kết như bình thường.
+                    Tự liên kết được: @Names(c => c.Setup == BankLinkSetup.Direct, business). TPBank: xác nhận qua TPBank BIZ. MSB: khai báo tài khoản ảo tại MSB trước.</p>
+            </section>
+            <section class="cp-bankguide__case" data-cp-guide-case="root">
+                <h3>@UiIcon.Render("building-bank") Muốn nhận tiền trên số tài khoản gốc</h3>
+                <p>Cá nhân: <strong>@Names(c => c.Root, TingeeAccountTypes.Personal)</strong>. Hộ kinh doanh: <strong>@Names(c => c.Root, TingeeAccountTypes.Household)</strong>. Doanh nghiệp: <strong>@Names(c => c.Root, business)</strong>.
+                    Các ngân hàng khác chỉ nhận qua <strong>tài khoản ảo (VA)</strong>: người mua phải chuyển vào số VA (quét QR là đúng); chuyển thẳng vào tài khoản gốc thì hệ thống không nhận được báo tiền về.</p>
+            </section>
+            <section class="cp-bankguide__case" data-cp-guide-case="qr">
+                <h3>@UiIcon.Render("qrcode") Cần QR động cho từng đơn</h3>
+                <p>QR có sẵn số tiền, nội dung và thời hạn cho từng đơn hàng: <strong>@Names(c => c.DynamicQr, TingeeAccountTypes.All.ToArray())</strong> (tùy loại tài khoản, xem bảng). Ngân hàng khác dùng QR tĩnh kèm số tiền và nội dung.</p>
+            </section>
+        </div>
+        <div class="cp-table-wrap cp-bankguide__table">
+            <table class="cp-table">
+                <thead><tr><th>Ngân hàng</th>@foreach (var t in TingeeAccountTypes.All) {<th>@TingeeAccountTypes.Label(t)</th>}<th>Lưu ý</th></tr></thead>
+                <tbody>
+                    @foreach (var r in rows)
+                    {
+                        <tr data-cp-guide-bank="@r.Bank.Code">
+                            <th scope="row"><img src="~/images/banks/@(r.Bank.Code.ToLowerInvariant()).png" alt="@r.Bank.Name" width="84" height="32" loading="lazy" /></th>
+                            @foreach (var c in r.Cells)
+                            {
+                                var (label, css) = BankLinkGuide.Label(c.Setup);
+                                <td data-cp-guide-setup="@c.Setup">
+                                    <span class="cp-badge @css">@label</span>
+                                    @if (c.Setup != BankLinkSetup.NotSupported)
+                                    {
+                                        <span class="cp-bankguide__flags">
+                                            <span class="@(c.Root ? "is-on" : "")">@(c.Root ? "✓" : "–") TK gốc</span>
+                                            <span class="@(c.Va ? "is-on" : "")">@(c.Va ? "✓" : "–") VA</span>
+                                            <span class="@(c.DynamicQr ? "is-on" : "")">@(c.DynamicQr ? "✓" : "–") QR động</span>
+                                        </span>
+                                    }
+                                </td>
+                            }
+                            <td class="cp-bankguide__note">@BankLinkGuide.Note(r.Bank)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <p class="cp-hint cp-bankguide__foot">"TK gốc": nhận báo tiền về trên số tài khoản ngân hàng. "VA": tài khoản ảo do ngân hàng cấp, gắn với tài khoản gốc. "Cần cấu hình trước": liên hệ bộ phận hỗ trợ Hóa đơn tự động.</p>
+    </div>
+</details>

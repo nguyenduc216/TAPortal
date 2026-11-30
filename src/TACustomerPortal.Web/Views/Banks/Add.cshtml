@@ -19,6 +19,7 @@
             : Microsoft.AspNetCore.Html.HtmlString.Empty;
 }
 @if (!Model.Linked) { <partial name="_PaymentsNotLinked" /> }
+<partial name="_BankLinkGuide" />
 <section class="cp-card" style="margin-bottom:14px">
     <div class="cp-card__head"><span class="cp-blob">@UiIcon.Render("building-bank")</span><h2>1. Ngân hàng</h2></div>
     <div class="cp-card__body">
