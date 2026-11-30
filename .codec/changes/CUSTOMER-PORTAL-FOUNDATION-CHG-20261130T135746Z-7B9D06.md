@@ -32,13 +32,14 @@ Operator (2026-11-30), sau audit cấu hình hóa đơn của chính T.A: mẫu 
 - Trạng thái: DEPLOYED 2026-11-30 14:04Z, source commit 7747efc, `Deploy-TARemote.ps1 -Target invoice`, backup `C:\TADeploy\backups\invoice-20261130-210440`
 - Artifact SHA256: f3f746368ee77a69ef340b038065d99b5206344b7f419fb7d8bfd25cf9b29e92 (80 files); package E7798407FB71DAB5A964ACB752C2715472053AC472F17B33EFC5BD77B2AECB79
 - Smoke test: health HTTP 200.
+- Redeploy 2026-11-30 ~14:10Z, commit 980474e (merge origin/main 7ae1ebd), artifact 26e355a5a8099d7eac0c19663768f1202f502f31a27bf49116affb433f758c0f, package F29E04EAAF4BD40803F37F525D91EF9C6C90E7E39BBCDCB3FD62829A27462CB3, DEPLOYED. Lý do: lần deploy 7747efc (14:04Z) đã thay bản 7ae1ebd (QR picture link) của phiên khác deploy lúc 14:03Z; bản 980474e chứa cả hai.
 
 ## Git
 - Branch: feature/einvoice-template-check (cắt từ origin/main ff327b6)
 - Commit SHA: 7747efc (code)
 - PR:
 - Merge: fast-forward vào main
-- Merge SHA:
+- Merge SHA: 980474e (merge origin/main vào nhánh), main fast-forward tới commit record
 
 ## Rủi ro, quyết định và việc còn lại
 - Không có migration, không đổi Integrations/Webhooks: chỉ deploy `invoice`.
