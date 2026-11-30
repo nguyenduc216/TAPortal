@@ -160,6 +160,7 @@
                         new[] { "Ngân hàng nhận", Model.BankName ?? "" },
                         new[] { "Tài khoản thụ hưởng", Model.AccountName ?? "" },
                         new[] { "Số tài khoản", Model.Account ?? Model.Transfer?.Account ?? "" },
+                        new[] { "Số tài khoản VA", Model.QrOnly ? Model.Transfer?.Account ?? "" : "" },
                         new[] { "Nội dung chuyển khoản", Model.Transfer?.Content ?? transfer },
                         new[] { "Mã đơn hàng", o.OrderNo },
                         new[] { "Hết hạn lúc", o.ExpiresAt is null ? "" : PaymentText.VietnamTime(o.ExpiresAt) },
@@ -188,6 +189,8 @@
             @if (Model.Open && Model.BankName is string bankName) {<div><dt>Ngân hàng nhận</dt><dd>@bankName</dd></div>}
             @if (Model.Open && Model.AccountName is string holder) {<div><dt>Tài khoản thụ hưởng</dt><dd>@holder</dd></div>}
             @if (Model.Open && (Model.Account ?? Model.Transfer?.Account) is string acc) {<div><dt>Số tài khoản</dt><dd class="cp-pay__copy"><span>@acc</span><button type="button" data-cp-copy-text="@acc" title="Sao chép số tài khoản" aria-label="Sao chép số tài khoản">@UiIcon.Render("copy")</button></dd></div>}
+            @* Operator 2026-11-30: the virtual account (VA) the QR pays, under the root account; shown, not for typing in a transfer. *@
+            @if (Model.Open && Model.QrOnly && Model.Transfer?.Account is string va && va != Model.Account) {<div data-cp-pay-va><dt>Số tài khoản VA</dt><dd><span class="cp-code">@va</span></dd></div>}
             @if (Model.Open) {<div><dt>Số tiền</dt><dd class="cp-pay__copy"><span>@PaymentText.Money(o.Remaining)</span><button type="button" data-cp-copy-text="@o.Remaining.ToString("0", System.Globalization.CultureInfo.InvariantCulture)" title="Sao chép số tiền" aria-label="Sao chép số tiền">@UiIcon.Render("copy")</button></dd></div>}
             @if (Model.Open) {<div><dt>Nội dung chuyển khoản</dt><dd class="cp-pay__copy"><span class="cp-code">@(Model.Transfer?.Content ?? transfer)</span><button type="button" data-cp-copy-text="@(Model.Transfer?.Content ?? transfer)" title="Sao chép nội dung" aria-label="Sao chép nội dung chuyển khoản">@UiIcon.Render("copy")</button></dd></div>}
             <div><dt>Ngày tạo</dt><dd>@PaymentText.VietnamTime(o.CreatedAt)</dd></div>

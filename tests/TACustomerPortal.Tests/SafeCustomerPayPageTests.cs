@@ -139,6 +139,11 @@ public sealed class SafeCustomerPayPageTests
         var info = Regex.Match(page, "data-cp-qr-info>(.*?)</script>", RegexOptions.Singleline).Groups[1].Value;
         Assert.Contains("\"CONG TY TNHH A\"", info);                          // drawn under the saved QR image too
         Assert.Contains("\"000111222888\"", info);
+        // Operator 2026-11-30: the VA the QR pays is listed under the root account, on the page and on the saved image.
+        Assert.Contains("data-cp-pay-va", page);
+        var rows = Regex.Unescape(info);   // the JSON escapes Vietnamese letters (ố…)
+        Assert.Contains("\"Số tài khoản VA\"", rows);
+        Assert.True(rows.IndexOf("\"Số tài khoản VA\"", StringComparison.Ordinal) > rows.IndexOf("\"000111222888\"", StringComparison.Ordinal));
     }
 
     [Fact]
