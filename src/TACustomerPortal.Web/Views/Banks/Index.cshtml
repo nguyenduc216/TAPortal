@@ -2,6 +2,7 @@
 @using TAPortal.Integrations.Tingee
 @{
     ViewData["Title"] = "Tài khoản ngân hàng";
+    ViewData["Tour"] = "banks";
     ViewData["Eyebrow"] = "Thanh toán";
     ViewData["Subtitle"] = "Tài khoản nhận tiền của doanh nghiệp, liên kết để nhận thông báo giao dịch và tạo QR.";
     var canLink = Model.CanManage && Model.Linked && Model.ApiConfigured;

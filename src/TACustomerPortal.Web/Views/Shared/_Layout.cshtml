@@ -103,6 +103,8 @@
             <button type="button" class="cp-icon-btn" data-ta-sidebar-toggle aria-controls="taSidebar" aria-expanded="true" aria-label="Thu gọn/mở rộng menu">@UiIcon.Render("menu-2")</button>
             <div class="cp-crumbs" id="cpCrumbs" data-ta-swap>@UiIcon.Render("home")<span>@(current?.Code ?? "Hóa đơn tự động")</span>@UiIcon.Render("chevron-right")<strong>@ViewData["Title"]</strong></div>
             <div class="cp-topbar__end">
+                @* Replays the step-by-step guide of the current page (cp-tour.js shows it only on pages that have one). *@
+                <button type="button" class="cp-icon-btn cp-tour-help" data-cp-tour-help hidden title="Hướng dẫn sử dụng trang này" aria-label="Hướng dẫn sử dụng trang này"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M12 17l0 .01"/><path d="M12 13.5a1.5 1.5 0 0 1 1 -1.5a2.6 2.6 0 1 0 -3 -4"/></svg></button>
                 <a class="cp-chip" asp-controller="Account" asp-action="SelectCustomer" title="Đổi doanh nghiệp">@UiIcon.Render("switch-horizontal")<span>Đổi doanh nghiệp</span></a>
                 <details class="cp-user" data-cp-menu>
                     <summary aria-label="Tài khoản: @displayName"><span class="cp-avatar" aria-hidden="true">@Initials(displayName)</span><span class="cp-user__name">@displayName<small>@User.Identity?.Name</small></span>@UiIcon.Render("chevron-down")</summary>
@@ -117,7 +119,7 @@
                 </details>
             </div>
         </header>
-        <main id="cpMain" class="cp-main cp-enter" tabindex="-1" data-ta-swap>
+        <main id="cpMain" class="cp-main cp-enter" tabindex="-1" data-ta-swap data-cp-tour="@(ViewData["Tour"] as string)" data-cp-tour-user="@User.Identity?.Name">
             @if (!hideHeader)
             {
                 <div class="cp-head">
@@ -141,5 +143,6 @@ else
 <script src="~/js/ta-update.js" asp-append-version="true"></script>
 <script src="~/js/ta-shell.js" asp-append-version="true"></script>
 <script src="~/js/customer.js" asp-append-version="true"></script>
+@if (authenticated) {<script src="~/js/cp-tour.js" asp-append-version="true"></script>}
 </body>
 </html>
