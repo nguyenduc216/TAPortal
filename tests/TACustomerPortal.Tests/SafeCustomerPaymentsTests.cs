@@ -722,8 +722,11 @@ public sealed class SafeCustomerPaymentsTests
         var bank = Bank("970422", BankStatus.Active) with { VaAccountNumber = "VQR1" };
         store.Banks.Add((A, bank));
         var c = Client(f);
+        // The order form carries its own antiforgery token (2026-11-30: the shared create/edit form lost it and every save got 400).
+        Assert.Matches("__RequestVerificationToken", OrderForm(await c.GetStringAsync("/orders/create")));
         await Post(c, "/orders/create", await Token(c, "/orders/create"), Lines(bank.Id, "100000"));
         var id = store.Orders.Single().Order.Id;
+        Assert.Matches("__RequestVerificationToken", OrderForm(await c.GetStringAsync($"/orders/edit/{id}")));
         var form = WebUtility.HtmlDecode(await c.GetStringAsync($"/orders/edit/{id}"));
         Assert.Contains("Lưu thay đổi", form);
         Assert.Contains("value=\"100000\"", form);
@@ -874,6 +877,8 @@ public sealed class SafeCustomerPaymentsTests
     private static Order Order(string status, decimal amount, decimal paid) =>
         new(Guid.NewGuid(), "DH261030-0001", null, null, null, null, amount, paid, status, null, null, null, null, 1440, null, true, "NONE", null, DateTime.UtcNow,
             [OrderMath.Line(1, "Hàng", null, 1, amount, "0")]);
+
+    private static string OrderForm(string html) => Regex.Match(html, @"<form[^>]*data-cp-order-form[\s\S]*?</form>").Value;
 
     internal static async Task<string> Token(HttpClient c, string path) =>
         WebUtility.HtmlDecode(Regex.Match(await c.GetStringAsync(path), "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value);

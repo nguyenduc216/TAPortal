@@ -85,3 +85,4 @@ CHECKPOINT_4A: PASS (existing artifact integrity, isolated localhost startup and
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261128T153944Z-583C84` | 2026-11-28 | Paged lists without a pager bar get one: customers, orders, products, collections | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261129T060915Z-A60944` | 2026-11-29 | Orders: save first then Create QR as its own step; prices before or including VAT per order with a company default | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261129T170834Z-B6C719` | 2026-11-29 | Danh sach chon co o tim kiem tu dong | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `CUSTOMER-PORTAL-FOUNDATION-CHG-20261130T021827Z-8D97D1` | 2026-11-30 | Sua loi luu don hang bi tu choi 400 | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |

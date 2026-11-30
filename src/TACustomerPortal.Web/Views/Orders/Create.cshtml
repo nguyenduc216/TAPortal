@@ -28,7 +28,8 @@ else if (Model.Banks.Count == 0)
 {
     <aside class="cp-note" style="margin-bottom:14px">@UiIcon.Render("info-circle")<div>Chưa có tài khoản ngân hàng nào đang hoạt động. <a class="cp-link" asp-controller="Banks" asp-action="Index">Liên kết tài khoản ngân hàng</a> trước khi tạo đơn.</div></aside>
 }
-<form method="post" action="@(editing is null ? Url.Action("Create") : Url.Action("Edit", new { id = editing.Id }))" data-cp-order-form data-cp-prices-url="@Url.Action("BuyerPrices")">
+@* asp-action (not a raw action=""), so the form tag helper adds the antiforgery token: without it every save was refused (400). *@
+<form method="post" asp-action="@(editing is null ? "Create" : "Edit")" asp-route-id="@editing?.Id" data-cp-order-form data-cp-prices-url="@Url.Action("BuyerPrices")">
     <div asp-validation-summary="ModelOnly" class="cp-alert" role="alert"></div>
     <script type="application/json" data-cp-products>@Html.Raw(productJson)</script>
     <script type="application/json" data-cp-buyer-prices>@Html.Raw(pricesJson)</script>
