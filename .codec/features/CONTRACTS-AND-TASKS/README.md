@@ -33,5 +33,5 @@
 | `CONTRACTS-AND-TASKS-CHG-20261116T152855Z-678CFB` | 2026-11-16 | Service catalogue: service groups, services with scope, fee rules and pricing tiers; industries on customers | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `CONTRACTS-AND-TASKS-CHG-20261116T165132Z-A6E1C4` | 2026-11-16 | Measure codes in service tiers; unit and fee measure code on work catalogue entries | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `CONTRACTS-AND-TASKS-CHG-20261116T182219Z-63F8D7` | 2026-11-16 | Service task lists, services by customer and month (Danh sách dịch vụ), quantities with history on tasks | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
-| `CONTRACTS-AND-TASKS-CHG-20261130T074355Z-3A56AF` | 2026-11-30 | Trang đăng nhập mobile: header navy, thẻ form nổi; mô tả và ảnh khi chia sẻ link | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
-| `CONTRACTS-AND-TASKS-CHG-20261130T091304Z-19EE45` | 2026-11-30 | Trang đăng nhập vỡ trên điện thoại khi tabler.min.css không tải được: CSS dự phòng, nén và cache file tĩnh | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `CONTRACTS-AND-TASKS-CHG-20261130T074355Z-3A56AF` | 2026-11-30 | Trang đăng nhập mobile: header navy, thẻ form nổi; mô tả và ảnh khi chia sẻ link | 80ddfb0 | NOT_APPLICABLE | DEPLOYED | MERGED |
+| `CONTRACTS-AND-TASKS-CHG-20261130T091304Z-19EE45` | 2026-11-30 | Trang đăng nhập vỡ trên điện thoại khi tabler.min.css không tải được: CSS dự phòng, nén và cache file tĩnh | f8130b6 | NOT_APPLICABLE | DEPLOYED | MERGED |

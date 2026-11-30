@@ -223,10 +223,10 @@
     "change_id": "CONTRACTS-AND-TASKS-CHG-20261130T091304Z-19EE45",
     "created_at": "2026-11-30T09:13:04.687408+00:00",
     "title": "Trang đăng nhập vỡ trên điện thoại khi tabler.min.css không tải được: CSS dự phòng, nén và cache file tĩnh",
-    "status": "PLANNED",
-    "commit_sha": null,
-    "migration_status": "NOT_EXECUTED",
-    "publish_status": "NOT_PUBLISHED",
-    "merge_status": "PENDING_APPROVAL"
+    "status": "DEPLOYED",
+    "commit_sha": "f8130b6",
+    "migration_status": "NOT_APPLICABLE",
+    "publish_status": "DEPLOYED portal 4603a39 artifact c554328b3c63be339e168f7533b4bc3169297cd66d0166810f88bc9e9d15ce40 2026-11-30T09:21:18Z health 200",
+    "merge_status": "MERGED (fast-forward main)"
   }
 ]
