@@ -208,5 +208,15 @@
     "migration_status": "NOT_EXECUTED",
     "publish_status": "NOT_PUBLISHED",
     "merge_status": "PENDING_APPROVAL"
+  },
+  {
+    "change_id": "CONTRACTS-AND-TASKS-CHG-20261130T074355Z-3A56AF",
+    "created_at": "2026-11-30T07:43:55.010504+00:00",
+    "title": "Trang đăng nhập mobile: header navy, thẻ form nổi; mô tả và ảnh khi chia sẻ link",
+    "status": "PLANNED",
+    "commit_sha": null,
+    "migration_status": "NOT_EXECUTED",
+    "publish_status": "NOT_PUBLISHED",
+    "merge_status": "PENDING_APPROVAL"
   }
 ]

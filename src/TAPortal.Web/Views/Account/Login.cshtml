@@ -14,9 +14,12 @@
         </div>
     </section>
     <main class="ta-auth-form">
-        @* Phones and tablets: the brand panel is hidden, so the T.A logo sits above the form (operator 2026-11-16). *@
+        @* Phones and tablets: the brand panel is hidden, so a navy header with the T.A logo sits above the form
+           (operator 2026-11-16; navy header and raised card 2026-11-30). *@
         <div class="ta-auth-mobile-brand">
-            <img src="~/images/ta-logo-wide.png" alt="T.A - Tư vấn giải pháp" class="ta-auth-mobile-brand__logo" width="720" height="481" />
+            <span class="ta-auth-mobile-brand__mark"><img src="~/images/ta-logo.png" alt="T.A - Tư vấn giải pháp" class="ta-auth-mobile-brand__logo" width="96" height="96" /></span>
+            <strong class="ta-auth-mobile-brand__name">T.A Portal</strong>
+            <span class="ta-auth-mobile-brand__tag">Tư vấn giải pháp · Quản trị doanh nghiệp</span>
         </div>
         <div class="card ta-login-card @(ViewData.ModelState.ErrorCount > 0 ? "ta-shake" : "")">
             <div class="card-body">
@@ -77,6 +80,11 @@
         <div class="ta-login-app" data-ta-app-login>
             <button type="button" class="ta-login-app__btn" data-ta-app-get title="Tải ứng dụng T.A Portal">@UiIcon.Render("download")<span>Tải ứng dụng</span></button>
             <p class="ta-login-app__hint" data-ta-app-hint role="status" hidden></p>
+        </div>
+        <div class="ta-auth-mobile-benefits" aria-hidden="true">
+            <span>@UiIcon.Render("shield-check")Tin cậy</span>
+            <span>@UiIcon.Render("chart-bar")Hiệu quả</span>
+            <span>@UiIcon.Render("users-group")Đồng hành</span>
         </div>
     </main>
 </div>

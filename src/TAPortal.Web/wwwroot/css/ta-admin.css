@@ -378,14 +378,31 @@
 .ta-login-app__btn .ta-icon,.ta-login-app__btn svg{width:18px;height:18px}
 .ta-login-app__hint{margin:0;text-align:center;font-size:.8125rem;color:var(--ta-text-2,#475569)}
 /* Trang đăng nhập trên điện thoại / máy tính bảng: logo T.A phía trên form (khối thương hiệu bên trái bị ẩn ở cỡ này). */
-.ta-auth-mobile-brand{display:none}
+.ta-auth-mobile-brand,.ta-auth-mobile-benefits{display:none}
 @media (max-width:991.98px){
-  .ta-auth-form{flex-direction:column;justify-content:flex-start;gap:1.5rem;padding-top:2rem}
-  .ta-auth-mobile-brand{display:flex;justify-content:center;width:min(440px,100%)}
-  .ta-auth-mobile-brand__logo{display:block;width:min(180px,50%);height:auto;object-fit:contain}
-  .ta-login-heading{text-align:center;margin-bottom:1.5rem!important}
-  .ta-login-heading h2{display:none}
-  .ta-login-heading p{margin:0;font-size:.9375rem}
+  /* Navy header (same gradient as the desktop brand panel) behind the logo; the form card rises over its lower edge. */
+  .ta-auth{background:#eef2f7}
+  .ta-auth-form{position:relative;overflow:hidden;flex-direction:column;justify-content:flex-start;gap:1.25rem;padding:calc(1.75rem + env(safe-area-inset-top)) 1rem calc(1.5rem + env(safe-area-inset-bottom));isolation:isolate}
+  .ta-auth-form::before{content:"";position:absolute;z-index:-1;inset:0 0 auto;height:300px;border-radius:0 0 32px 32px;background:radial-gradient(circle at 85% 90%,rgba(229,169,0,.22),transparent 45%),linear-gradient(160deg,var(--ta-navy,#082746),var(--ta-sidebar,#0B2F55))}
+  .ta-auth-form::after{content:"";position:absolute;z-index:-1;width:280px;height:280px;top:-150px;right:-110px;border:1px solid rgba(255,255,255,.12);border-radius:50%;box-shadow:0 0 0 46px rgba(255,255,255,.03)}
+  .ta-auth-mobile-brand{display:flex;flex-direction:column;align-items:center;gap:.25rem;width:min(440px,100%);color:#fff;text-align:center}
+  .ta-auth-mobile-brand__mark{display:flex;align-items:center;justify-content:center;width:84px;height:84px;margin-bottom:.625rem;border-radius:22px;background:#fff;box-shadow:0 12px 30px rgba(0,0,0,.25)}
+  .ta-auth-mobile-brand__logo{display:block;width:68px;height:68px;object-fit:contain}
+  .ta-auth-mobile-brand__name{font-size:1.5rem;font-weight:700;letter-spacing:.01em;line-height:1.2}
+  .ta-auth-mobile-brand__tag{font-size:.8125rem;color:#C6D4E5}
+  .ta-login-card{border-radius:20px;background:#fff;box-shadow:0 18px 40px rgba(8,39,70,.14),0 2px 6px rgba(8,39,70,.06)}
+  .ta-login-card .card-body{padding:1.5rem 1.25rem 1.375rem}
+  .ta-login-heading{text-align:center;margin-bottom:1.25rem!important}
+  .ta-login-heading h2{font-size:1.25rem}
+  .ta-login-heading p{margin:.25rem 0 0;font-size:.875rem}
+  .ta-login-card .form-control{min-height:46px;border-radius:12px;background:#f8fafc}
+  .ta-login-card .form-control:focus{background:#fff}
+  .ta-login-button{border-radius:12px;box-shadow:0 8px 18px rgba(229,169,0,.32)}
+  .ta-login-app{gap:.375rem}
+  .ta-login-app__btn{background:#fff;box-shadow:0 2px 8px rgba(8,39,70,.08)}
+  .ta-auth-mobile-benefits{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem 1.25rem;width:min(440px,100%);margin-top:auto;padding-top:.5rem;font-size:.8125rem;color:var(--ta-text-2,#475569)}
+  .ta-auth-mobile-benefits span{display:inline-flex;align-items:center;gap:.375rem}
+  .ta-auth-mobile-benefits .ta-icon,.ta-auth-mobile-benefits svg{width:16px;height:16px;color:var(--ta-gold,#E5A900)}
 }
 /* Chụp ảnh đại diện bằng webcam (ta-portal.js). */
 .ta-camera-dialog{width:min(560px,calc(100vw - 2rem));padding:0;border:0;border-radius:14px;box-shadow:0 20px 50px rgba(15,23,42,.3);overflow:hidden}
