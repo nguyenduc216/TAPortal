@@ -379,6 +379,18 @@
 .ta-login-app__hint{margin:0;text-align:center;font-size:.8125rem;color:var(--ta-text-2,#475569)}
 /* Trang đăng nhập trên điện thoại / máy tính bảng: logo T.A phía trên form (khối thương hiệu bên trái bị ẩn ở cỡ này). */
 .ta-auth-mobile-brand,.ta-auth-mobile-benefits{display:none}
+/* Sign-in page without tabler.min.css (a phone that gave up on it, operator 2026-11-30): the few Tabler rules the
+   page relies on. :where() keeps them at zero specificity, so Tabler wins whenever it did load. */
+:where(body:has(.ta-auth)){margin:0}
+:where(.ta-auth,.ta-auth *,.ta-auth *::before,.ta-auth *::after){box-sizing:border-box}
+:where(.ta-login-card .mb-3){margin-bottom:1rem}
+:where(.ta-login-card .mb-4){margin-bottom:1.5rem}
+:where(.ta-login-card .mb-0){margin-bottom:0}
+:where(.ta-login-card .form-label){display:block;margin-bottom:.5rem;font-size:.875rem;font-weight:500}
+:where(.ta-login-card .form-control){display:block;width:100%;padding:.5rem .75rem;font:inherit;font-size:.875rem;color:inherit;border:1px solid #dadfe5;border-radius:6px;appearance:none}
+:where(.ta-login-card .form-check){display:flex;align-items:center;gap:.5rem;min-height:1.25rem}
+:where(.ta-login-card .form-check-input){width:1.125rem;height:1.125rem;margin:0}
+:where(.ta-login-card .btn){display:inline-flex;align-items:center;justify-content:center;gap:.5rem;border:1px solid transparent;font:inherit;font-weight:600;cursor:pointer}
 @media (max-width:991.98px){
   /* Navy header (same gradient as the desktop brand panel) behind the logo; the form card rises over its lower edge. */
   .ta-auth{background:#eef2f7}
