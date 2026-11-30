@@ -34,6 +34,7 @@ Operator (2026-11-30): QR theo đơn là QR động (MB xóa sau ~1 giờ) nên 
 - Trạng thái: DEPLOYED 2026-11-30, source commit 6b57aea (gồm merge origin/main 2b7e31c đang chạy trên server), `Deploy-TARemote.ps1 -Target invoice -MigrationsApplied`
 - Artifact SHA256: fa0c69f90a9e45507d7d35dffc6b306c544b470f19859dad27ad745d6dc0589c; package DBE2EC3BC86BFA377D51737F78256A75CDDD89F7A33F8F229E0276F472D6FB5F
 - Smoke test: health HTTP 200.
+- Redeploy d64c46c (QR 42%/40% khi in, khung tự cao theo nội dung; kiểm tra trên production: khung 624px không tràn, có địa chỉ + dòng giới thiệu thì cao 664px, xem trước trực tiếp đổi tên/màu đúng), artifact 28b501a9288fa4b46ab894e5d0dc3940888c7b2c742c9c76e4a383da5d27e9e7, package 67E3B581BB61FB67F4020FB00E67A304BBB57BE55D4390C98032AFE1BFB65FE6, DEPLOYED.
 
 ## Git
 - Branch: feature/bank-standee (cắt từ origin/main 9d32087)
