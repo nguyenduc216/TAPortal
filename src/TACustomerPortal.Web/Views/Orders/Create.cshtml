@@ -7,6 +7,7 @@
     ViewData["Subtitle"] = editing is null
         ? "Lưu đơn hàng trước; mã QR thanh toán tạo ở bước sau, trên trang đơn hàng."
         : "Đơn chưa có mã QR nên vẫn sửa được. Sau khi tạo QR, số tiền của đơn được giữ cố định.";
+    ViewData["Tour"] = "order-create";
     var i = Model.Input;
     // Catalogue and kept prices include VAT; with prices before VAT the form offers the price before VAT.
     decimal Shown(decimal withTax, string? rate) => i.PricesIncludeTax ? withTax : OrderMath.ShownBeforeTax(withTax, rate);
