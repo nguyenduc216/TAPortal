@@ -37,6 +37,10 @@ public static partial class ZaloOaChatText
     public static string? OrderCode(string? text) =>
         text is { Length: > 0 } && OrderCodePattern().Match(text) is { Success: true } m ? $"DH{m.Groups[1].Value}-{m.Groups[2].Value}" : null;
 
+    /// <summary>Events Zalo counts as the user interacting with the OA (they open the 7-day chat window).</summary>
+    public static bool Interaction(string eventName) => eventName == "follow"
+        || eventName.StartsWith("user_", StringComparison.Ordinal) && eventName is not ("user_received_message" or "user_seen_message");
+
     public static bool UserId(string? value) => value is { Length: > 0 and <= 40 } && value.All(char.IsAsciiLetterOrDigit);
 
     public static bool Verifier(string? value) => value is { Length: > 0 and <= 100 } && value.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_');
@@ -392,7 +396,8 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
     {
         if (e.UserId is not string user) return ("Không có người dùng", false);
         // Every user_* event and a follow open (or reopen) the 7-day chat window.
-        if (e.EventName.StartsWith("user_", StringComparison.Ordinal) || e.EventName == "follow") await chats.TouchUserAsync(user, e.ReceivedAtUtc, ct);
+        // (Not user_received_message / user_seen_message: receipts of the OA's own messages are no interaction for Zalo.)
+        if (ZaloOaChatText.Interaction(e.EventName)) await chats.TouchUserAsync(user, e.ReceivedAtUtc, ct);
         // Stopped following: the phone is no longer linked (Hóa đơn tự động shows "Quan tâm Zalo OA" as not done again).
         if (e.EventName == "unfollow")
         {
@@ -418,7 +423,7 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         // T.A's consultation chats are not flooded. The code itself is never trusted.
         if (await chats.UserPhoneAsync(user, ct) is not string linked)
         {
-            if (!(e.EventName == "follow" || e.EventName.StartsWith("user_send_", StringComparison.Ordinal))) return ("Đã ghi nhận tương tác", false);
+            if (!(e.EventName == "follow" || e.EventName.StartsWith("user_send_", StringComparison.Ordinal))) return ("Đã ghi nhận sự kiện", false);
             if (code is null && await chats.AskedSinceAsync(user, clock.GetUtcNow().UtcDateTime - ZaloOaChatText.ChatWindow, ct)) return ("Đã ghi nhận tương tác", false);
             return (await AskPhoneAsync(settings, user, ct) ?? ZaloOaChatText.AskedResult, false);
         }

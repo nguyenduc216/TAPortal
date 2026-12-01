@@ -41,6 +41,8 @@ public sealed class SafeZaloOaChatTests
     [Fact]
     public void TheDomainVerifierPageCarriesOnlyAValidCode()
     {
+        Assert.True(ZaloOaChatText.Interaction("user_send_text") && ZaloOaChatText.Interaction("follow") && ZaloOaChatText.Interaction("user_submit_info"));
+        Assert.False(ZaloOaChatText.Interaction("user_received_message") || ZaloOaChatText.Interaction("user_seen_message") || ZaloOaChatText.Interaction("unfollow"));
         Assert.True(ZaloOaChatText.Verifier("ABcd12EF34gh_-x"));
         Assert.False(ZaloOaChatText.Verifier("<script>"));
         Assert.Contains("content=\"ABcd12\"", ZaloOaChatText.VerifierPage("ABcd12"));
