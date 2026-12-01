@@ -1,19 +1,19 @@
-# Change CUSTOMER-PORTAL-FOUNDATION-CHG-20261201T065554Z-F6BA9F
+﻿# Change CUSTOMER-PORTAL-FOUNDATION-CHG-20261201T065554Z-F6BA9F
 
 - Feature ID: `CUSTOMER-PORTAL-FOUNDATION`
 - Change ID: `CUSTOMER-PORTAL-FOUNDATION-CHG-20261201T065554Z-F6BA9F`
 - Created UTC: 2026-12-01T06:55:54.526770+00:00
-- Tiêu đề: Order invoice: issue, draft or none (migration 082)
-- Trạng thái: PLANNED
+- TiÃªu Ä‘á»: Order invoice: issue, draft or none (migration 082)
+- Tráº¡ng thÃ¡i: PLANNED
 
-## Yêu cầu và phạm vi
-Operator 2026-12-01: hóa đơn của đơn chọn 1 trong 3 (radio): xuất hóa đơn / xuất hóa đơn nháp / không xuất. Đơn chọn "xuất hóa đơn nháp" thì khi có thanh toán đủ (QR) hoặc khi bấm "Hoàn thành đơn" hệ thống tự tạo hóa đơn nháp.
-- Tạo/sửa đơn: radio thay ô tích "Tự động xuất hóa đơn"; mặc định theo Cài đặt thanh toán + cách xuất trong cài đặt hóa đơn.
-- Hoàn thành đơn: radio 3 lựa chọn, mặc định theo đơn.
-- OrderInvoicer: cách xuất của đơn (hoặc của lần gọi) thay cách xuất trong cài đặt; đơn đã chọn cách xuất được xuất tự động kể cả khi cài đặt tắt tự động.
-- Gợi ý sản phẩm hiện tên + đơn giá; ô số tiền hoàn thành đơn có dấu phần nghìn.
+## YÃªu cáº§u vÃ  pháº¡m vi
+Operator 2026-12-01: hÃ³a Ä‘Æ¡n cá»§a Ä‘Æ¡n chá»n 1 trong 3 (radio): xuáº¥t hÃ³a Ä‘Æ¡n / xuáº¥t hÃ³a Ä‘Æ¡n nhÃ¡p / khÃ´ng xuáº¥t. ÄÆ¡n chá»n "xuáº¥t hÃ³a Ä‘Æ¡n nhÃ¡p" thÃ¬ khi cÃ³ thanh toÃ¡n Ä‘á»§ (QR) hoáº·c khi báº¥m "HoÃ n thÃ nh Ä‘Æ¡n" há»‡ thá»‘ng tá»± táº¡o hÃ³a Ä‘Æ¡n nhÃ¡p.
+- Táº¡o/sá»­a Ä‘Æ¡n: radio thay Ã´ tÃ­ch "Tá»± Ä‘á»™ng xuáº¥t hÃ³a Ä‘Æ¡n"; máº·c Ä‘á»‹nh theo CÃ i Ä‘áº·t thanh toÃ¡n + cÃ¡ch xuáº¥t trong cÃ i Ä‘áº·t hÃ³a Ä‘Æ¡n.
+- HoÃ n thÃ nh Ä‘Æ¡n: radio 3 lá»±a chá»n, máº·c Ä‘á»‹nh theo Ä‘Æ¡n.
+- OrderInvoicer: cÃ¡ch xuáº¥t cá»§a Ä‘Æ¡n (hoáº·c cá»§a láº§n gá»i) thay cÃ¡ch xuáº¥t trong cÃ i Ä‘áº·t; Ä‘Æ¡n Ä‘Ã£ chá»n cÃ¡ch xuáº¥t Ä‘Æ°á»£c xuáº¥t tá»± Ä‘á»™ng ká»ƒ cáº£ khi cÃ i Ä‘áº·t táº¯t tá»± Ä‘á»™ng.
+- Gá»£i Ã½ sáº£n pháº©m hiá»‡n tÃªn + Ä‘Æ¡n giÃ¡; Ã´ sá»‘ tiá»n hoÃ n thÃ nh Ä‘Æ¡n cÃ³ dáº¥u pháº§n nghÃ¬n.
 
-## File thay đổi (relative path, thao tác ADD/MODIFY/DELETE)
+## File thay Ä‘á»•i (relative path, thao tÃ¡c ADD/MODIFY/DELETE)
 - ADD database/migrations/082-order-invoice-issue-mode.sql
 - ADD database/scripts/151-verify-order-invoice-issue-mode.sql
 - ADD database/scripts/152-rollback-order-invoice-issue-mode.sql
@@ -30,20 +30,20 @@ Operator 2026-12-01: hóa đơn của đơn chọn 1 trong 3 (radio): xuất hó
 - MODIFY tests/TACustomerPortal.Tests/SafeCustomerPaymentsTests.cs
 - MODIFY tests/TACustomerPortal.Tests/SafeCustomerTourTests.cs
 
-## Migration SQL (KHÔNG tự chạy)
+## Migration SQL (KHÃ”NG tá»± cháº¡y)
 - Database: TAPortalSys
 - Script / absolute path: database/migrations/082-order-invoice-issue-mode.sql
-- Thứ tự chạy: sau 081; chạy trước khi deploy TACustomerPortal.Web (OrderSelect và ClaimAsync đọc cột mới)
+- Thá»© tá»± cháº¡y: sau 081; cháº¡y trÆ°á»›c khi deploy TACustomerPortal.Web (OrderSelect vÃ  ClaimAsync Ä‘á»c cá»™t má»›i)
 - Preflight / Verify / Rollback: 151-verify-order-invoice-issue-mode.sql / 152-rollback-order-invoice-issue-mode.sql
-- Execution: PENDING
+- Execution: EXECUTED 2026-12-01 06:58:30Z (dry-run PASS, gates PASS, VERIFY_STATUS=PASS)
 
-## Test và kết quả
+## Test vÃ  káº¿t quáº£
 - TACustomerPortal.Tests: 970 pass.
 
 ## Publish
 - Project:
-- Destination (chỉ từ config):
-- Trạng thái: NOT_PUBLISHED
+- Destination (chá»‰ tá»« config):
+- Tráº¡ng thÃ¡i: NOT_PUBLISHED
 - Artifact SHA256:
 - Smoke test:
 
@@ -54,6 +54,6 @@ Operator 2026-12-01: hóa đơn của đơn chọn 1 trong 3 (radio): xuất hó
 - Merge: PENDING_APPROVAL
 - Merge SHA:
 
-## Rủi ro, quyết định và việc còn lại
-- Đơn cũ (InvoiceIssueMode NULL) vẫn theo cài đặt hóa đơn như trước.
-- Đơn đã chọn cách xuất được xuất tự động cả khi cài đặt hóa đơn tắt tự động (lựa chọn trên đơn được ưu tiên).
+## Rá»§i ro, quyáº¿t Ä‘á»‹nh vÃ  viá»‡c cÃ²n láº¡i
+- ÄÆ¡n cÅ© (InvoiceIssueMode NULL) váº«n theo cÃ i Ä‘áº·t hÃ³a Ä‘Æ¡n nhÆ° trÆ°á»›c.
+- ÄÆ¡n Ä‘Ã£ chá»n cÃ¡ch xuáº¥t Ä‘Æ°á»£c xuáº¥t tá»± Ä‘á»™ng cáº£ khi cÃ i Ä‘áº·t hÃ³a Ä‘Æ¡n táº¯t tá»± Ä‘á»™ng (lá»±a chá»n trÃªn Ä‘Æ¡n Ä‘Æ°á»£c Æ°u tiÃªn).
