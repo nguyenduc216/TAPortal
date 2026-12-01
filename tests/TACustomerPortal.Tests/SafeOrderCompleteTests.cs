@@ -91,6 +91,7 @@ public sealed class SafeOrderCompleteTests
         Assert.Contains("Hoàn thành đơn", html);
         Assert.Contains("name=\"Amount\"", html);
         Assert.Contains("value=\"2160000\"", html);
+        Assert.Contains("value=\"2.160.000\" data-cp-price-view data-cp-complete-amount", html);
         Assert.Contains("value=\"CASH\" checked", html);
         Assert.Contains("value=\"TRANSFER\"", html);
         Assert.Contains("name=\"IssueInvoice\"", html);

@@ -670,7 +670,7 @@ document.addEventListener("input", event => {
     const box = dialog?.querySelector("[data-cp-complete-summary]");
     if (!box) return;
     const money = n => new Intl.NumberFormat("vi-VN").format(n) + " ₫";
-    const amount = Number(dialog.dataset.amount), before = Number(dialog.dataset.paid), entered = Math.max(0, Math.floor(Number(input.value) || 0));
+    const amount = Number(dialog.dataset.amount), before = Number(dialog.dataset.paid), entered = Number(input.value.replace(/\D/g, "")) || 0;   // the box shows 345.600 (thousands dots)
     const after = before + entered;
     const text = box.querySelector("span");
     box.classList.toggle("is-partial", after < amount);

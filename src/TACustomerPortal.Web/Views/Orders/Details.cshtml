@@ -215,7 +215,7 @@
             <p class="cp-muted" style="margin:0 0 12px">Dùng khi khách thanh toán ngoài mã QR (tiền mặt, hoặc chuyển khoản mà hệ thống không nhận được báo có). Tổng đơn @PaymentText.Money(o.Amount)@(o.PaidAmount > 0 ? $", đã ghi nhận {PaymentText.Money(o.PaidAmount)}" : "").</p>
             <div class="cp-field">
                 <label class="cp-label" for="completeAmount">Số tiền khách đã thanh toán</label>
-                <div class="cp-input-wrap">@UiIcon.Render("cash")<input class="cp-input" id="completeAmount" name="Amount" type="number" min="1" step="1" max="999999999999" inputmode="numeric" required value="@o.Remaining.ToString("0", System.Globalization.CultureInfo.InvariantCulture)" data-cp-complete-amount /></div>
+                <div class="cp-input-wrap">@UiIcon.Render("cash")<input class="cp-input" id="completeAmount" type="text" inputmode="numeric" autocomplete="off" required value="@o.Remaining.ToString("#,0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))" data-cp-price-view data-cp-complete-amount /><input type="hidden" name="Amount" value="@o.Remaining.ToString("0", System.Globalization.CultureInfo.InvariantCulture)" data-cp-price /></div>
                 <div class="cp-hint">Mặc định là số còn phải thu. Nhập đúng số khách đã trả, hệ thống so với tổng đơn để cập nhật trạng thái.</div>
             </div>
             <div class="cp-field">
