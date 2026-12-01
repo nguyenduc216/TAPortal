@@ -128,16 +128,16 @@ public sealed class SafeZaloOaChatTests
 
         const string body = """{"app_id":"2950270753869364218","event_name":"user_send_text","timestamp":"1764560000000","sender":{"id":"881"},"message":{"text":"Cho mình mã QR đơn DH2612010002","msg_id":"m1"}}""";
         var mac = "mac=" + ZaloOaSignature.Mac(AppId, body, "1764560000000", OaKey);
-        Assert.Equal(503, await chat.ReceiveAsync(body, mac));                              // the OA Secret Key is not set yet
+        Assert.False(await chat.ReceiveAsync(body, mac));                              // the OA Secret Key is not set yet
 
         Assert.Empty(await settings.SaveAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, true, [], new Dictionary<string, string?>
         {
             ["appId"] = AppId, ["appSecret"] = "s", ["refreshToken"] = "r", ["otpTemplateId"] = "674675", ["sharedTaxCodes"] = "4020032682", ["oaSecretKey"] = OaKey, ["zaloVerifier"] = "ABcd12"
         }, [], Actor));
         Assert.Equal("ABcd12", (await chat.SettingsAsync())!.Verifier);
-        Assert.Equal(401, await chat.ReceiveAsync(body, "mac=" + new string('0', 64)));
-        Assert.Equal(200, await chat.ReceiveAsync(body, mac));
-        Assert.Equal(200, await chat.ReceiveAsync(body, mac));                              // Zalo's retry is stored once
+        Assert.False(await chat.ReceiveAsync(body, "mac=" + new string('0', 64)));
+        Assert.True(await chat.ReceiveAsync(body, mac));
+        Assert.True(await chat.ReceiveAsync(body, mac));                              // Zalo's retry is stored once
         Assert.Single(chats.Events);
 
         var order = new ZaloOaOrder(Guid.NewGuid(), Guid.NewGuid(), "DH261201-0002", "Tư vấn giải pháp T.A", 345_600m, 45_600m, "tok_1", "0912 345 678");
@@ -151,7 +151,7 @@ public sealed class SafeZaloOaChatTests
 
         // Zalo reports the phone the user shared: linked, and that phone's open order goes to the chat.
         var submit = """{"app_id":"2950270753869364218","event_name":"user_submit_info","timestamp":"1764560001000","sender":{"id":"881"},"info":{"name":"An","phone":"84912345678"}}""";
-        Assert.Equal(200, await chat.ReceiveAsync(submit, "mac=" + ZaloOaSignature.Mac(AppId, submit, "1764560001000", OaKey)));
+        Assert.True(await chat.ReceiveAsync(submit, "mac=" + ZaloOaSignature.Mac(AppId, submit, "1764560001000", OaKey)));
         Assert.Equal(1, await chat.ProcessAsync());
         var (user, text, image) = transport.Chats[^1];
         Assert.Equal(("881", "https://hoadon.example.vn/pay/tok_1/qr.png"), (user, image));
@@ -164,7 +164,7 @@ public sealed class SafeZaloOaChatTests
         // A linked user naming another phone's order gets no QR.
         chats.Orders.Add(order with { OrderId = Guid.NewGuid(), OrderNo = "DH261201-0009", Token = "tok_x", BuyerPhone = "0911111111" });
         var guess = body.Replace("DH2612010002", "DH261201-0009").Replace("m1", "m9");
-        Assert.Equal(200, await chat.ReceiveAsync(guess, "mac=" + ZaloOaSignature.Mac(AppId, guess, "1764560000000", OaKey)));
+        Assert.True(await chat.ReceiveAsync(guess, "mac=" + ZaloOaSignature.Mac(AppId, guess, "1764560000000", OaKey)));
         await chat.ProcessAsync();
         Assert.Equal((ZaloOaChatText.NotFound, (string?)null), (transport.Chats[^1].Text, transport.Chats[^1].Image));
         chats.Orders.RemoveAt(chats.Orders.Count - 1);
@@ -183,7 +183,7 @@ public sealed class SafeZaloOaChatTests
 
         // Any other message (T.A's own consultation chats) is not answered, but it reopens the chat: the waiting order's QR goes now.
         var other = body.Replace("Cho mình mã QR đơn DH2612010002", "Tư vấn thuế giúp tôi").Replace("m1", "m2");
-        Assert.Equal(200, await chat.ReceiveAsync(other, "mac=" + ZaloOaSignature.Mac(AppId, other, "1764560000000", OaKey)));
+        Assert.True(await chat.ReceiveAsync(other, "mac=" + ZaloOaSignature.Mac(AppId, other, "1764560000000", OaKey)));
         var count = transport.Chats.Count;
         Assert.Equal(1, await chat.ProcessAsync());
         Assert.Equal(count + 1, transport.Chats.Count);

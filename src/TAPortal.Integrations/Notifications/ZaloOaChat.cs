@@ -317,19 +317,27 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
             ZaloOaChatText.Verifier(verifier) ? verifier : null);
     }
 
-    /// <summary>The webhook: 200 when stored (or a duplicate / an event of no interest), 401 for a bad signature, 503 when not set up.</summary>
-    public async Task<int> ReceiveAsync(string body, string? signature, CancellationToken ct = default)
+    /// <summary>
+    /// The webhook. Always 200: Zalo saves the webhook URL only after a test POST gets 200, and it shows the OA Secret Key only
+    /// after that, so a request that cannot be verified (no key yet, not an OA event, bad signature) is acknowledged and dropped:
+    /// nothing is stored or answered. Returns whether the event was accepted.
+    /// </summary>
+    public async Task<bool> ReceiveAsync(string body, string? signature, CancellationToken ct = default)
     {
-        if (await SettingsAsync(ct) is not { OaSecretKey: string key } settings) return StatusCodes.Status503ServiceUnavailable;
-        if (ZaloOaEvent.Parse(body) is not { } e) return StatusCodes.Status400BadRequest;
+        if (await SettingsAsync(ct) is not { OaSecretKey: string key } settings)
+        {
+            logger.LogWarning("ZALO_OA_WEBHOOK_IGNORED reason=no-oa-secret-key");
+            return false;
+        }
+        if (ZaloOaEvent.Parse(body) is not { } e) return false;
         if (e.AppId != settings.AppId || !ZaloOaSignature.Verify(e.AppId, body, e.Timestamp, key, signature))
         {
             logger.LogWarning("ZALO_OA_WEBHOOK_REJECTED event={Event}", e.EventName);
-            return StatusCodes.Status401Unauthorized;
+            return false;
         }
-        if (e.UserId is null) return StatusCodes.Status200OK;   // OA-side or anonymous events: nothing to answer
+        if (e.UserId is null) return true;   // OA-side or anonymous events: nothing to answer
         await chats.AddEventAsync(e, ct);
-        return StatusCodes.Status200OK;
+        return true;
     }
 
     /// <summary>Answers the stored events and sends the new orders' QR to linked chats; returns how many messages were sent.</summary>
@@ -477,9 +485,10 @@ public static class ZaloOaChatEndpoints
                 if (read > MaxBodyBytes) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
                 body = new string(buffer, 0, read);
             }
-            var chat = http.RequestServices.GetService<ZaloOaChat>();
-            if (chat is null) return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
-            return Results.StatusCode(await chat.ReceiveAsync(body, http.Request.Headers["X-ZEvent-Signature"].ToString(), http.RequestAborted));
+            // 200 even when nothing can be stored (no database here, no key yet): Zalo's URL check needs it; see ReceiveAsync.
+            if (http.RequestServices.GetService<ZaloOaChat>() is { } chat)
+                await chat.ReceiveAsync(body, http.Request.Headers["X-ZEvent-Signature"].ToString(), http.RequestAborted);
+            return Results.Ok();
         })).AllowAnonymous();
         app.MapGet("/{file:regex(^zalo_verifier[[A-Za-z0-9_-]]{{1,100}}\\.html$)}", (Delegate)(async (HttpContext http, string file) =>
         {
