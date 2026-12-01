@@ -22,7 +22,7 @@ public sealed class SafeZaloPasswordTemplateTests
         var field = Assert.Single(NotificationCatalog.Fields(NotificationChannelKind.ZaloOa, NotificationScope.System), f => f.Key == "passwordTemplateId");
         Assert.False(field.Secret);
         Assert.False(field.Required);
-        Assert.Contains("customer_name, password, issued_time", field.Help);
+        Assert.Contains("customer_name, phone, password, issued_time", field.Help);
         Assert.DoesNotContain(NotificationCatalog.Fields(NotificationChannelKind.ZaloOa, NotificationScope.Customer), f => f.Key == "passwordTemplateId");
 
         var secrets = new Dictionary<string, string> { ["appSecret"] = "secret", ["refreshToken"] = "refresh" };
@@ -35,12 +35,13 @@ public sealed class SafeZaloPasswordTemplateTests
     [Fact]
     public void ParametersFollowTheApprovedTemplate()
     {
-        var data = TemporaryPasswordZns.Data("  Công ty TNHH Thương mại Dịch vụ Minh Phát  ", "Ta@58291", new DateTime(2026, 11, 29, 2, 30, 0, DateTimeKind.Utc));
-        Assert.Equal(["customer_name", "password", "issued_time"], data.Keys);
+        var data = TemporaryPasswordZns.Data("  Công ty TNHH Thương mại Dịch vụ Minh Phát  ", "84912345678", "Ta@58291", new DateTime(2026, 11, 29, 2, 30, 0, DateTimeKind.Utc));
+        Assert.Equal(["customer_name", "phone", "password", "issued_time"], data.Keys);
+        Assert.Equal("0912345678", data["phone"]);                          // Zalo [CT_13]: name and phone identify the customer
         Assert.Equal(30, data["customer_name"].Length);
         Assert.Equal("Ta@58291", data["password"]);
         Assert.Equal("09:30:00 29/11/2026", data["issued_time"]);
-        Assert.Equal("Quý khách", TemporaryPasswordZns.Data(" ", "x", DateTime.UtcNow)["customer_name"]);
+        Assert.Equal("Quý khách", TemporaryPasswordZns.Data(" ", "84912345678", "x", DateTime.UtcNow)["customer_name"]);
     }
 
     [Fact]
@@ -63,6 +64,7 @@ public sealed class SafeZaloPasswordTemplateTests
         Assert.Equal(("84912345678", NotificationScope.System, NotificationChannelKind.ZaloOa), (sent.Recipient, sent.Scope, sent.Channel));
         Assert.Equal("Ta@58291", sent.TemplateData!["password"]);
         Assert.Equal("Nguyễn Văn An", sent.TemplateData["customer_name"]);
+        Assert.Equal("0912345678", sent.TemplateData["phone"]);
 
         // A channel switched off sends nothing.
         Assert.Empty(await settings.SaveAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, false, [], Zalo(pwd: "674673"), [], Actor));

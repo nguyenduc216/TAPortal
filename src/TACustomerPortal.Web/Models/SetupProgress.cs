@@ -23,9 +23,17 @@ public sealed record SetupProgress(IReadOnlyList<SetupStep> Steps)
     /// <summary>The first step not done yet: highlighted as the one to do now.</summary>
     public SetupStep? Next => Steps.FirstOrDefault(s => !s.Done);
 
+    /// <summary>
+    /// <paramref name="zaloFollowed"/>: null when Hóa đơn tự động has no Zalo OA yet (the step is left out); otherwise whether
+    /// the signed-in user's phone follows it and was shared from Zalo (operator 2026-12-01: step 1).
+    /// </summary>
     public static SetupProgress Build(bool hasName, bool hasTaxCode, bool hasLogo, bool ownPassword, bool hasBank,
-        bool invoiceConnected, bool invoiceTemplate, bool hasOrder) => new(
+        bool invoiceConnected, bool invoiceTemplate, bool hasOrder, bool? zaloFollowed = null) => new(
     [
+        .. zaloFollowed is bool followed
+            ? new[] { new SetupStep("zalo", "qrcode", "Quan tâm Zalo OA", "Quan tâm Zalo OA và chia sẻ số điện thoại để nhận mã QR, thông báo qua Zalo", "ZaloOa", "Index",
+                [new("Quan tâm Zalo OA và chia sẻ số điện thoại", followed)]) }
+            : [],
         new("company", "building", "Thông tin doanh nghiệp", "Tên, mã số thuế, logo và mật khẩu riêng", "Profile", "Company",
             [new("Tên doanh nghiệp", hasName), new("Mã số thuế", hasTaxCode), new("Logo doanh nghiệp", hasLogo), new("Đổi mật khẩu lần đầu", ownPassword)]),
         new("bank", "building-bank", "Tài khoản ngân hàng", "Liên kết tài khoản nhận tiền của doanh nghiệp", "Banks", "Index",

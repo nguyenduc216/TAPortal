@@ -33,6 +33,21 @@ public interface INotificationTransport
     /// </summary>
     Task<ZaloTemplateRead> ReadZaloTemplateAsync(NotificationChannel channel, IReadOnlyDictionary<string, string> secrets, string templateId, CancellationToken ct) =>
         Task.FromResult(new ZaloTemplateRead(null, "Chưa hỗ trợ đọc mẫu từ Zalo."));
+
+    /// <summary>
+    /// Sends an OA chat message (Zalo "tin Tư vấn", message/cs) to a Zalo user of the OA: text, or a picture from
+    /// <paramref name="imageUrl"/> with the text as its caption. Zalo accepts it only within 7 days of the user's last
+    /// interaction with the OA. Never throws for a Zalo-side failure; <see cref="SendResult.Secrets"/> as for SendAsync.
+    /// </summary>
+    Task<SendResult> SendZaloChatAsync(NotificationChannel channel, IReadOnlyDictionary<string, string> secrets, string userId, string text, string? imageUrl, CancellationToken ct) =>
+        Task.FromResult(new SendResult(false, "Chưa hỗ trợ nhắn tin Zalo OA."));
+
+    /// <summary>
+    /// Sends Zalo's "request user info" card (message/cs, template request_user_info): the user taps it to share the phone of
+    /// their Zalo account, which Zalo reports with the user_submit_info webhook event. Same rules and result as SendZaloChatAsync.
+    /// </summary>
+    Task<SendResult> RequestZaloUserInfoAsync(NotificationChannel channel, IReadOnlyDictionary<string, string> secrets, string userId, string title, string subtitle, string imageUrl, CancellationToken ct) =>
+        Task.FromResult(new SendResult(false, "Chưa hỗ trợ nhắn tin Zalo OA."));
 }
 
 /// <summary>One parameter of a ZNS template as Zalo declares it. Type: STRING / NUMBER / DATE.</summary>
@@ -163,6 +178,57 @@ public sealed class NotificationTransport(IHttpClientFactory http) : INotificati
         {
             return new(null, Cut("Không đọc được mẫu từ Zalo: " + ex.Message));
         }
+    }
+
+    public Task<SendResult> SendZaloChatAsync(NotificationChannel c, IReadOnlyDictionary<string, string> secrets, string userId, string text, string? imageUrl, CancellationToken ct) =>
+        ChatAsync(c, secrets, userId, imageUrl is null
+            ? new { text }
+            : new { text, attachment = new { type = "template", payload = new { template_type = "media", elements = new[] { new { media_type = "image", url = imageUrl } } } } }, ct);
+
+    public Task<SendResult> RequestZaloUserInfoAsync(NotificationChannel c, IReadOnlyDictionary<string, string> secrets, string userId, string title, string subtitle, string imageUrl, CancellationToken ct) =>
+        ChatAsync(c, secrets, userId, new
+        {
+            attachment = new { type = "template", payload = new { template_type = "request_user_info", elements = new[] { new { title, subtitle, image_url = imageUrl } } } }
+        }, ct);
+
+    private async Task<SendResult> ChatAsync(NotificationChannel c, IReadOnlyDictionary<string, string> secrets, string userId, object message, CancellationToken ct)
+    {
+        if (!ZaloOaChatText.UserId(userId)) return new(false, "Mã người dùng Zalo không hợp lệ");
+        try
+        {
+            Dictionary<string, string>? refreshed = null;
+            var access = Get(secrets, "accessToken");
+            if (access is null)
+            {
+                (refreshed, var error) = await RefreshAsync(c, secrets, ct);
+                if (refreshed is null) return new(false, error);
+                access = refreshed["accessToken"];
+            }
+            var (code, text) = await CsAsync(access, userId, message, ct);
+            if (code is -124 or -216 && refreshed is null)
+            {
+                (refreshed, var error) = await RefreshAsync(c, secrets, ct);
+                if (refreshed is null) return new(false, error);
+                (code, text) = await CsAsync(refreshed["accessToken"], userId, message, ct);
+            }
+            return code == 0 ? new(true, null, refreshed) : new(false, Cut($"Zalo {code}: {text}"), refreshed);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            return new(false, Cut("Không gửi được tin Zalo OA: " + ex.Message));
+        }
+    }
+
+    private async Task<(int Code, string? Message)> CsAsync(string accessToken, string userId, object message, CancellationToken ct)
+    {
+        var body = new { recipient = new { user_id = userId }, message };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "https://openapi.zalo.me/v3.0/oa/message/cs") { Content = JsonContent.Create(body) };
+        request.Headers.Add("access_token", accessToken);
+        using var response = await http.CreateClient(HttpClientName).SendAsync(request, ct);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        var root = doc.RootElement;
+        return (root.TryGetProperty("error", out var e) && e.TryGetInt32(out var code) ? code : (int)response.StatusCode,
+            root.TryGetProperty("message", out var msg) && msg.ValueKind == JsonValueKind.String ? msg.GetString() : null);
     }
 
     private async Task<(int Code, string? Message, ZaloTemplateInfo? Info)> TemplateInfoAsync(string accessToken, string templateId, CancellationToken ct)

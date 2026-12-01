@@ -94,7 +94,7 @@ public static class NotificationCatalog
 
     public const string OtpTemplateHelp = "Mẫu \"Template xác thực\" đã được Zalo duyệt, tham số OTP tên otp. Dùng gửi mã xác minh số điện thoại của tài khoản TA Portal và Hóa đơn tự động.";
 
-    public const string PasswordTemplateHelp = "Mẫu \"Thông tin đăng nhập tài khoản\" đã được Zalo duyệt, tham số customer_name, password, issued_time. Gửi mật khẩu tạm qua Zalo khi đăng ký Hóa đơn tự động và khi T.A đặt lại mật khẩu tài khoản khách hàng.";
+    public const string PasswordTemplateHelp = "Mẫu \"Thông tin đăng nhập tài khoản\" đã được Zalo duyệt, tham số customer_name, phone, password, issued_time. Gửi mật khẩu tạm qua Zalo khi đăng ký Hóa đơn tự động và khi T.A đặt lại mật khẩu tài khoản khách hàng.";
 
     public const string SharedTaxCodesHelp = "Mã số thuế các doanh nghiệp trên Hóa đơn tự động được gửi tin ZNS cho khách mua hàng của mình bằng Zalo OA này (cách nhau bởi dấu phẩy), ví dụ tài khoản của chính T.A. Doanh nghiệp đó chỉ cần nhập mã mẫu và tham số mẫu, không nhập khóa OA.";
 
@@ -120,8 +120,17 @@ public static class NotificationCatalog
             new("templateId", "Mã mẫu ZNS báo thanh toán", false, false, null, "file-text", "Để trống nếu chưa gửi tin báo thanh toán qua Zalo."),
             new("templateData", "Tham số mẫu báo thanh toán (JSON)", false, false, "{\"order_code\":\"{order_no}\",\"amount\":\"{amount}\"}", "list-tree", TemplateHelp),
             new("sharedTaxCodes", "Doanh nghiệp dùng chung OA (mã số thuế)", false, false, "0101234567, 0312345678-001", "building", SharedTaxCodesHelp),
+            new("oaId", "ID Zalo OA", false, false, "4423143745160052600", "hash", OaIdHelp),
+            new("oaSecretKey", "OA Secret Key (webhook)", true, false, null, "lock", OaSecretKeyHelp),
+            new("zaloVerifier", "Mã xác thực domain Zalo", false, false, "ABcd12EF34gh", "hash", ZaloVerifierHelp),
         ]
         : Fields(channel);
+
+    public const string OaSecretKeyHelp = "Lấy ở developers.zalo.me → ứng dụng → Webhook, sau khi đặt Webhook URL https://webhook.hoadontudong.vn/zalo/oa. Có khóa này hệ thống mới nhận tin khách nhắn vào OA: khách nhắn mã đơn (ví dụ DH261201-0002) thì OA mời khách chia sẻ số điện thoại Zalo; sau đó OA gửi ảnh mã QR các đơn đang chờ thanh toán của số đó (doanh nghiệp dùng chung OA), và các đơn mới của số đó trong 7 ngày kể từ lần khách nhắn gần nhất.";
+
+    public const string OaIdHelp = "Số ID của OA (đường dẫn https://zalo.me/<ID>). Có ID này, Hóa đơn tự động hiện mã QR của OA ở trang \"Zalo OA\" để doanh nghiệp gửi khách quan tâm, và bước \"Quan tâm Zalo OA\" ở Tổng quan.";
+
+    public const string ZaloVerifierHelp ="Khi xác thực domain webhook.hoadontudong.vn ở developers.zalo.me, Zalo cho file zalo_verifier<MÃ>.html hoặc thẻ meta content=\"<MÃ>\": nhập <MÃ> vào đây, lưu, rồi bấm Xác thực bên Zalo.";
 
     public static IReadOnlyList<ChannelField> Fields(string channel) => channel switch
     {
@@ -178,6 +187,8 @@ public static class NotificationCatalog
         if (V("templateId") is string tpl && !TemplateId(tpl)) errors.Add("Mã mẫu ZNS chỉ gồm chữ và số.");
         if (V("sharedTaxCodes") is string shared && TaxCodes(shared) is null) errors.Add("Mã số thuế dùng chung OA: 10 chữ số, hoặc 10 chữ số kèm -001 cho chi nhánh, cách nhau bởi dấu phẩy.");
         if (V("templateData") is string data && TemplateData(data) is null) errors.Add("Tham số mẫu ZNS phải là JSON dạng {\"tên_tham_số\":\"giá trị\"}.");
+        if (V("oaId") is string oaId && !Regex.IsMatch(oaId, "^[0-9]{5,30}$")) errors.Add("ID Zalo OA chỉ gồm chữ số.");
+        if (V("zaloVerifier") is string verifier && !ZaloOaChatText.Verifier(verifier)) errors.Add("Mã xác thực domain Zalo chỉ gồm chữ, số, dấu - và _ (tối đa 100 ký tự).");
         return errors;
     }
 
