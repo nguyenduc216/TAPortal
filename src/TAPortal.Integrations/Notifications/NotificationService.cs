@@ -93,6 +93,30 @@ public sealed class NotificationSettings(INotificationStore store, ISecretProtec
     }
 
     /// <summary>
+    /// "Kiểm tra mẫu với Zalo" (operator 2026-12-01, step 2): reads the company's ZNS template from Zalo through the OA that
+    /// sends it (its own, or T.A's when it shares it) and maps its parameters onto the payment data. Refreshed tokens are
+    /// saved like a send; nothing else is written, the company applies the mapping and saves the channel itself.
+    /// </summary>
+    public async Task<ZaloTemplateCheck> CheckZaloTemplateAsync(Guid customerId, string? templateId, CancellationToken ct = default)
+    {
+        const string scope = NotificationScope.Customer;
+        Owner(scope, customerId);
+        var own = (await store.ChannelsAsync(scope, customerId, ct)).FirstOrDefault(x => x.Channel == NotificationChannelKind.ZaloOa);
+        var id = (string.IsNullOrWhiteSpace(templateId) ? own?.Settings.GetValueOrDefault("templateId") : templateId)?.Trim() ?? "";
+        if (id.Length == 0) return new(id, null, null, "Nhập mã mẫu ZNS trước khi kiểm tra.");
+        if (!NotificationCatalog.TemplateId(id)) return new(id, null, null, "Mã mẫu ZNS chỉ gồm chữ và số.");
+        var sender = await Dispatch.SharedSystemZaloAsync(store, customerId, ct) ?? own;
+        if (sender is null) return new(id, null, null, "Lưu App ID, secret key và refresh token của Zalo OA trước khi kiểm tra mẫu.");
+        if (!TryTest(scope, customerId)) return new(id, null, null, "Bạn đã kiểm tra quá nhiều lần, vui lòng thử lại sau một phút.");
+        var secret = await store.SecretAsync(sender.Scope, sender.CustomerId, sender.Channel, ct);
+        var read = await transport.ReadZaloTemplateAsync(sender, protector.Unprotect(secret?.Secret), id, ct);
+        if (read.Secrets is { } fresh && secret is { } s) await store.ReplaceSecretAsync(sender.Scope, sender.CustomerId, sender.Channel, s.Version, protector.Protect(fresh), ct);
+        if (read.Info is not { } info) return new(id, null, null, read.Error ?? "Không đọc được mẫu từ Zalo.");
+        var current = own?.Settings.GetValueOrDefault("templateData") is string json ? NotificationCatalog.TemplateData(json) : null;
+        return new(id, info, ZnsTemplateMatcher.Match(info, current), null);
+    }
+
+    /// <summary>
     /// Sends one email now through the SYSTEM SMTP channel (not the outbox); null when sent, else the reason.
     /// Used for account emails of the Admin portal (operator 2026-11-13: the new password after a change).
     /// </summary>

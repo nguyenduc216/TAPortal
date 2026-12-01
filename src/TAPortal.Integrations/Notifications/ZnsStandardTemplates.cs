@@ -91,3 +91,106 @@ public static class ZnsStandardTemplates
 
     public static readonly IReadOnlyList<ZnsStandardTemplate> All = [Payment, OrderQr, InvoiceIssued];
 }
+
+/// <summary>A value the system fills in a payment template: its placeholder and what it means.</summary>
+public sealed record ZnsValue(string Code, string Label, string Sample);
+
+/// <summary>One parameter of the company's template and the value chosen for it (null: none fits, the company picks one).</summary>
+public sealed record ZnsMatchRow(ZaloTemplateParam Param, string? Value, string? Warning);
+
+/// <summary>How a template read from Zalo maps onto the system's data; <see cref="Json"/> is ready when every parameter has a value.</summary>
+public sealed record ZnsMatch(IReadOnlyList<ZnsMatchRow> Rows, IReadOnlyList<string> Problems)
+{
+    public string? Json => Rows.Count > 0 && Rows.All(r => r.Value is not null)
+        ? JsonSerializer.Serialize(Rows.ToDictionary(r => r.Param.Name, r => r.Value!), new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping })
+        : null;
+}
+
+/// <summary>The result of "Kiểm tra mẫu với Zalo" on the Zalo OA card.</summary>
+public sealed record ZaloTemplateCheck(string TemplateId, ZaloTemplateInfo? Info, ZnsMatch? Match, string? Error);
+
+/// <summary>
+/// Maps the parameters of a company's own ZNS template (read from Zalo) onto the data of a payment (operator 2026-12-01,
+/// step 2): the company's current mapping first, then the standard names, then common names (English or Vietnamese
+/// without accents). NUMBER parameters get numbers without "₫" and DATE parameters "HH:mm:ss dd/MM/yyyy".
+/// </summary>
+public static class ZnsTemplateMatcher
+{
+    public static readonly IReadOnlyList<ZnsValue> PaymentValues =
+    [
+        new("{customer_name}", "Tên khách hàng (\"Quý khách\" khi trống, tối đa 30 ký tự)", "Nguyễn Văn An"),
+        new("{shop_name}", "Tên doanh nghiệp bạn", "Cửa hàng Minh Phát"),
+        new("{order_no}", "Mã đơn hàng", "DH2612010015"),
+        new("{amount_number}", "Số tiền lần này (số, không kèm ₫)", "1.250.000"),
+        new("{paid_number}", "Tổng đã thanh toán (số)", "1.250.000"),
+        new("{total_number}", "Tổng tiền đơn hàng (số)", "2.500.000"),
+        new("{amount}", "Số tiền lần này (kèm ₫)", "1.250.000 ₫"),
+        new("{paid}", "Tổng đã thanh toán (kèm ₫)", "1.250.000 ₫"),
+        new("{total}", "Tổng tiền đơn hàng (kèm ₫)", "2.500.000 ₫"),
+        new("{status}", "Trạng thái đơn", "Thanh toán một phần"),
+        new("{paid_time}", "Thời điểm nhận tiền (dạng Thời gian của Zalo)", "09:30:00 01/12/2026"),
+        new("{time}", "Thời điểm nhận tiền (dd/MM/yyyy HH:mm)", "01/12/2026 09:30"),
+    ];
+
+    private enum Kind { Customer, Shop, Order, Amount, Paid, Total, Status, Time }
+
+    private static readonly Dictionary<string, Kind> Names = new(StringComparer.Ordinal)
+    {
+        ["customer_name"] = Kind.Customer, ["customer"] = Kind.Customer, ["name"] = Kind.Customer, ["buyer"] = Kind.Customer, ["buyer_name"] = Kind.Customer,
+        ["full_name"] = Kind.Customer, ["fullname"] = Kind.Customer, ["ten_khach_hang"] = Kind.Customer, ["ten_kh"] = Kind.Customer, ["khach_hang"] = Kind.Customer, ["ten_khach"] = Kind.Customer,
+        ["shop_name"] = Kind.Shop, ["shop"] = Kind.Shop, ["company"] = Kind.Shop, ["company_name"] = Kind.Shop, ["store"] = Kind.Shop, ["store_name"] = Kind.Shop,
+        ["ten_cua_hang"] = Kind.Shop, ["ten_cong_ty"] = Kind.Shop, ["cua_hang"] = Kind.Shop, ["brand"] = Kind.Shop,
+        ["order_code"] = Kind.Order, ["order_no"] = Kind.Order, ["order_id"] = Kind.Order, ["order"] = Kind.Order, ["order_number"] = Kind.Order,
+        ["ma_don"] = Kind.Order, ["ma_don_hang"] = Kind.Order, ["don_hang"] = Kind.Order,
+        ["amount"] = Kind.Amount, ["so_tien"] = Kind.Amount, ["money"] = Kind.Amount, ["payment_amount"] = Kind.Amount, ["paid_amount"] = Kind.Amount,
+        ["transfer_amount"] = Kind.Amount, ["so_tien_nhan"] = Kind.Amount,
+        ["paid_total"] = Kind.Paid, ["paid"] = Kind.Paid, ["total_paid"] = Kind.Paid, ["da_thanh_toan"] = Kind.Paid, ["so_tien_da_tra"] = Kind.Paid,
+        ["order_total"] = Kind.Total, ["total"] = Kind.Total, ["total_amount"] = Kind.Total, ["tong_tien"] = Kind.Total, ["order_amount"] = Kind.Total,
+        ["status"] = Kind.Status, ["order_status"] = Kind.Status, ["payment_status"] = Kind.Status, ["trang_thai"] = Kind.Status,
+        ["paid_time"] = Kind.Time, ["time"] = Kind.Time, ["date"] = Kind.Time, ["payment_time"] = Kind.Time, ["payment_date"] = Kind.Time, ["transfer_time"] = Kind.Time,
+        ["thoi_gian"] = Kind.Time, ["ngay"] = Kind.Time, ["ngay_thanh_toan"] = Kind.Time,
+    };
+
+    private static string Value(Kind kind, bool number, bool date) => kind switch
+    {
+        Kind.Customer => "{customer_name}",
+        Kind.Shop => "{shop_name}",
+        Kind.Order => "{order_no}",
+        Kind.Amount => number ? "{amount_number}" : "{amount}",
+        Kind.Paid => number ? "{paid_number}" : "{paid}",
+        Kind.Total => number ? "{total_number}" : "{total}",
+        Kind.Status => "{status}",
+        _ => date ? "{paid_time}" : "{time}",
+    };
+
+    private static readonly IReadOnlyDictionary<string, string> MoneyNumber = new Dictionary<string, string>
+    {
+        ["{amount}"] = "{amount_number}", ["{paid}"] = "{paid_number}", ["{total}"] = "{total_number}"
+    };
+
+    public static ZnsMatch Match(ZaloTemplateInfo info, IReadOnlyDictionary<string, string>? current)
+    {
+        var rows = new List<ZnsMatchRow>();
+        foreach (var p in info.Params)
+        {
+            bool number = p.Type == "NUMBER", date = p.Type == "DATE";
+            string? value = null, warning = null;
+            if (current is not null && current.TryGetValue(p.Name, out var kept) && !string.IsNullOrWhiteSpace(kept)) value = kept;
+            else if (Names.TryGetValue(p.Name.Trim().ToLowerInvariant(), out var kind)) value = Value(kind, number, date);
+            if (value is not null && number && MoneyNumber.TryGetValue(value, out var plain))
+            {
+                value = plain;
+                warning = "Tham số kiểu số: đã đổi sang số tiền không kèm ₫.";
+            }
+            if (value is not null && date && value != "{paid_time}") warning ??= "Tham số kiểu thời gian nên dùng \"Thời điểm nhận tiền (dạng Thời gian của Zalo)\".";
+            if (value is "{shop_name}" && p.MaxLength is < 200) warning ??= $"Tên doanh nghiệp dài hơn {p.MaxLength} ký tự sẽ bị Zalo từ chối.";
+            rows.Add(new(p, value, warning));
+        }
+        var problems = new List<string>();
+        if (!info.Approved) problems.Add($"Mẫu đang ở trạng thái \"{info.StatusLabel}\": chỉ gửi được khi Zalo đã duyệt." + (info.Reason is { Length: > 0 } why ? $" Lý do: {why}" : ""));
+        if (info.Params.Count == 0) problems.Add("Zalo không trả về tham số nào cho mẫu này.");
+        var missing = rows.Where(r => r.Value is null).Select(r => r.Param.Name).ToList();
+        if (missing.Count > 0) problems.Add("Chọn dữ liệu cho tham số: " + string.Join(", ", missing) + ".");
+        return new(rows, problems);
+    }
+}

@@ -544,6 +544,25 @@ document.addEventListener("click", event => {
     target.dispatchEvent(new Event("input", { bubbles: true }));
     target.focus();
 });
+// Zalo OA card, "Kiểm tra mẫu với Zalo" result: write the checked template id and the chosen parameter values into the channel.
+document.addEventListener("click", event => {
+    const button = event.target.closest("[data-cp-zns-apply]");
+    const panel = button?.closest("[data-cp-zns-check]");
+    if (!panel) return;
+    const data = document.getElementById(panel.getAttribute("data-cp-zns-target") ?? "");
+    const id = document.getElementById(panel.getAttribute("data-cp-zns-id-target") ?? "");
+    const map = {};
+    let missing = null;
+    panel.querySelectorAll("select[data-cp-zns-param]").forEach(select => {
+        if (select.value) map[select.getAttribute("data-cp-zns-param")] = select.value;
+        else missing ??= select;
+    });
+    if (missing) { missing.focus(); missing.reportValidity?.(); return; }
+    if (id) { id.value = panel.getAttribute("data-cp-zns-id") ?? id.value; id.dispatchEvent(new Event("input", { bubbles: true })); }
+    if (data) { data.value = JSON.stringify(map); data.dispatchEvent(new Event("input", { bubbles: true })); data.focus(); }
+    const text = button.querySelector("span");
+    if (text) text.textContent = "Đã điền, bấm Lưu kênh";
+});
 // Logo pickers: preview the chosen file before saving.
 document.addEventListener("change", event => {
     if (!event.target.matches?.("input[type=file][data-cp-logo-input]")) return;

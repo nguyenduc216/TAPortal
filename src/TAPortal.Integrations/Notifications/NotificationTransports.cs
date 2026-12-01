@@ -26,7 +26,35 @@ public interface INotificationTransport
 {
     /// <summary>Sends one message through <paramref name="channel"/>; never throws for a channel-side failure.</summary>
     Task<SendResult> SendAsync(NotificationChannel channel, IReadOnlyDictionary<string, string> secrets, OutboxMessage message, CancellationToken ct);
+
+    /// <summary>
+    /// Reads a ZNS template (status and parameters) through a Zalo OA channel; never throws for a Zalo-side failure.
+    /// <see cref="ZaloTemplateRead.Secrets"/> is set when the tokens were refreshed and must be saved.
+    /// </summary>
+    Task<ZaloTemplateRead> ReadZaloTemplateAsync(NotificationChannel channel, IReadOnlyDictionary<string, string> secrets, string templateId, CancellationToken ct) =>
+        Task.FromResult(new ZaloTemplateRead(null, "Chưa hỗ trợ đọc mẫu từ Zalo."));
 }
+
+/// <summary>One parameter of a ZNS template as Zalo declares it. Type: STRING / NUMBER / DATE.</summary>
+public sealed record ZaloTemplateParam(string Name, string Type, int? MaxLength, bool Required);
+
+/// <summary>A ZNS template read from Zalo (template/info). Status: ENABLE / PENDING_REVIEW / REJECT / DISABLE / DELETE.</summary>
+public sealed record ZaloTemplateInfo(string TemplateId, string? Name, string Status, IReadOnlyList<ZaloTemplateParam> Params, string? Reason = null)
+{
+    public bool Approved => Status == "ENABLE";
+
+    public string StatusLabel => Status switch
+    {
+        "ENABLE" => "Đã duyệt, đang hoạt động",
+        "PENDING_REVIEW" => "Đang chờ Zalo duyệt",
+        "REJECT" => "Bị Zalo từ chối",
+        "DISABLE" => "Đã bị tắt",
+        "DELETE" => "Đã bị xóa",
+        _ => Status
+    };
+}
+
+public sealed record ZaloTemplateRead(ZaloTemplateInfo? Info, string? Error, Dictionary<string, string>? Secrets = null);
 
 /// <summary>
 /// SMTP (System.Net.Mail, STARTTLS), Telegram Bot API sendMessage, and Zalo ZNS (message/template, with the OA access token
@@ -109,6 +137,46 @@ public sealed class NotificationTransport(IHttpClientFactory http) : INotificati
         return code == 0 ? new(true, null, refreshed) : new(false, Cut($"Zalo {code}: {message}"), refreshed);
     }
 
+    public async Task<ZaloTemplateRead> ReadZaloTemplateAsync(NotificationChannel c, IReadOnlyDictionary<string, string> secrets, string templateId, CancellationToken ct)
+    {
+        if (!NotificationCatalog.TemplateId(templateId)) return new(null, "Mã mẫu ZNS chỉ gồm chữ và số.");
+        try
+        {
+            Dictionary<string, string>? refreshed = null;
+            var access = Get(secrets, "accessToken");
+            if (access is null)
+            {
+                (refreshed, var error) = await RefreshAsync(c, secrets, ct);
+                if (refreshed is null) return new(null, error);
+                access = refreshed["accessToken"];
+            }
+            var (code, message, info) = await TemplateInfoAsync(access, templateId, ct);
+            if (code is -124 or -216 && refreshed is null)
+            {
+                (refreshed, var error) = await RefreshAsync(c, secrets, ct);
+                if (refreshed is null) return new(null, error);
+                (code, message, info) = await TemplateInfoAsync(refreshed["accessToken"], templateId, ct);
+            }
+            return code == 0 && info is not null ? new(info, null, refreshed) : new(null, Cut($"Zalo {code}: {message}"), refreshed);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            return new(null, Cut("Không đọc được mẫu từ Zalo: " + ex.Message));
+        }
+    }
+
+    private async Task<(int Code, string? Message, ZaloTemplateInfo? Info)> TemplateInfoAsync(string accessToken, string templateId, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://business.openapi.zalo.me/template/info/v2?template_id=" + Uri.EscapeDataString(templateId));
+        request.Headers.Add("access_token", accessToken);
+        using var response = await http.CreateClient(HttpClientName).SendAsync(request, ct);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        var root = doc.RootElement;
+        var code = root.TryGetProperty("error", out var e) && e.TryGetInt32(out var n) ? n : (int)response.StatusCode;
+        var message = root.TryGetProperty("message", out var msg) && msg.ValueKind == JsonValueKind.String ? msg.GetString() : null;
+        return code == 0 && root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object ? (0, message, ZaloTemplateJson.Parse(templateId, data)) : (code == 0 ? -1 : code, message, null);
+    }
+
     private async Task<(int Code, string? Message)> ZnsAsync(string accessToken, string phone, string templateId, IReadOnlyDictionary<string, string> data, string tracking, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://business.openapi.zalo.me/message/template")
@@ -137,5 +205,29 @@ public sealed class NotificationTransport(IHttpClientFactory http) : INotificati
         if (root.TryGetProperty("access_token", out var a) && a.GetString() is { Length: > 0 } access && root.TryGetProperty("refresh_token", out var r) && r.GetString() is { Length: > 0 } next)
             return (new Dictionary<string, string>(secrets) { ["accessToken"] = access, ["refreshToken"] = next }, null);
         return (null, Cut("Không làm mới được access token Zalo: " + (root.TryGetProperty("error_description", out var d) ? d.GetString() : root.GetRawText())));
+    }
+}
+
+/// <summary>Reads the "data" object of Zalo's template/info answer; tolerant of missing fields.</summary>
+public static class ZaloTemplateJson
+{
+    public static ZaloTemplateInfo Parse(string templateId, JsonElement data)
+    {
+        static string? Str(JsonElement e, string name) => e.TryGetProperty(name, out var v) ? v.ValueKind switch
+        {
+            JsonValueKind.String => v.GetString(),
+            JsonValueKind.Number => v.GetRawText(),
+            _ => null
+        } : null;
+        var list = new List<ZaloTemplateParam>();
+        if ((data.TryGetProperty("listParams", out var ps) || data.TryGetProperty("params", out ps)) && ps.ValueKind == JsonValueKind.Array)
+            foreach (var p in ps.EnumerateArray())
+            {
+                if (p.ValueKind != JsonValueKind.Object || Str(p, "name") is not { Length: > 0 } name) continue;
+                var max = p.TryGetProperty("maxLength", out var m) && m.TryGetInt32(out var len) ? len : (int?)null;
+                var required = !p.TryGetProperty("require", out var r) || r.ValueKind != JsonValueKind.False;
+                list.Add(new(name, (Str(p, "type") ?? "STRING").ToUpperInvariant(), max, required));
+            }
+        return new(Str(data, "templateId") ?? templateId, Str(data, "templateName"), (Str(data, "status") ?? "UNKNOWN").ToUpperInvariant(), list, Str(data, "reason"));
     }
 }

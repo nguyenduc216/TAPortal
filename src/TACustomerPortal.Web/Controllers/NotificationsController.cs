@@ -6,7 +6,7 @@ using TAPortal.Integrations.Notifications;
 namespace TACustomerPortal.Web.Controllers;
 
 public sealed record NotificationsVm(CustomerMembership Customer, NotificationRecipients Recipients, IReadOnlyList<ChannelView> Channels,
-    IReadOnlyList<OutboxEntry> Recent, IReadOnlyList<string> Errors, string? ErrorChannel);
+    IReadOnlyList<OutboxEntry> Recent, IReadOnlyList<string> Errors, string? ErrorChannel, ZaloTemplateCheck? Check = null);
 
 // "Cài đặt thông báo" (operator decision 2026-11-05), OWNER/ADMIN only:
 // 1. Nhận thông báo từ T.A: where T.A's system channels reach this company (email, Zalo phone, Telegram chat id).
@@ -60,6 +60,17 @@ public sealed class NotificationsController(ICurrentCustomerContext customer, No
         if (errors.Count > 0) { Response.StatusCode = StatusCodes.Status400BadRequest; return View(nameof(Index), await Model(m, errors, channel)); }
         Flash($"Đã lưu kênh {NotificationCatalog.Label(channel)}.");
         return RedirectToAction(nameof(Index));
+    }
+
+    // "Kiểm tra mẫu với Zalo" (operator 2026-12-01): reads the template typed in the Zalo OA card from Zalo and shows how its
+    // parameters map onto the payment data; the company applies the mapping and saves the channel itself.
+    [HttpPost]
+    public async Task<IActionResult> CheckTemplate()
+    {
+        if (await Current() is not { } m) return SelectCustomer();
+        if (!CanManage(m)) return Forbid();
+        var check = await settings.CheckZaloTemplateAsync(m.CustomerId, Request.HasFormContentType ? Request.Form["f_templateId"].ToString() : null, HttpContext.RequestAborted);
+        return View(nameof(Index), await Model(m, [], null) with { Check = check });
     }
 
     [HttpPost]

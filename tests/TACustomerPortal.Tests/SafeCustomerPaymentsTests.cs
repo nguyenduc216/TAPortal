@@ -1157,6 +1157,26 @@ public sealed class SafeCustomerPaymentsTests
         Assert.DoesNotContain("T.A", Regex.Replace(page, "<a class=\"cp-maker\".*?</a>", "", RegexOptions.Singleline));
     }
 
+    // Step 2 (operator 2026-12-01): "Kiểm tra mẫu với Zalo" posts the Zalo card and shows the result inside it.
+    [Fact]
+    public async Task CheckingAZaloTemplateShowsTheResultOnTheZaloCard()
+    {
+        using var owner = Factory("OWNER", out _, out _);
+        var c = Client(owner);
+        var settings = await c.GetStringAsync("/notifications");
+        Assert.Contains("formaction=\"/Notifications/CheckTemplate\"", settings);
+        Assert.DoesNotContain("data-cp-zns-check ", settings);
+        var token = await Token(c, "/notifications");
+        var page = WebUtility.HtmlDecode(await (await Post(c, "/notifications/checktemplate", token, new() { ["channel"] = "ZALO_OA", ["f_templateId"] = "700001" })).Content.ReadAsStringAsync());
+        Assert.Contains("Kết quả kiểm tra mẫu 700001", page);
+        Assert.Contains("Lưu App ID, secret key và refresh token", page);   // no Zalo OA saved for this company
+        using (var f = Factory("MEMBER", out _, out _))
+        {
+            var m = Client(f);
+            Assert.NotEqual(HttpStatusCode.OK, (await Post(m, "/notifications/checktemplate", await Token(m, "/orders"), new() { ["f_templateId"] = "700001" })).StatusCode);
+        }
+    }
+
     [Fact]
     public async Task TheOrderListHasSummaryCardsPerStatus()
     {

@@ -933,6 +933,9 @@ textarea.cp-input { height: auto; min-height: 72px; padding-top: 8px; padding-bo
 .cp-zns__label { font-size: 12px; font-weight: 700; color: var(--cp-ink-3, var(--cp-ink-2)); }
 .cp-zns__text { min-width: 0; word-break: break-word; font-size: 13px; }
 .cp-zns__h { margin: 16px 0 8px; font-size: 14px; }
+.cp-zns-check { margin: 4px 0 12px; padding: 10px 12px; border: 1px solid var(--cp-line); border-radius: var(--cp-radius-sm); background: var(--cp-surface-2); }
+.cp-zns-check__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cp-zns-check select.cp-input { min-width: 0; width: 100%; }
 
 /* "Thu gộp công nợ": unpaid orders of one buyer, ticked and ordered (top pays first). */
 .cp-debts { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
