@@ -34,8 +34,8 @@ else if (Model.Banks.Count == 0)
     <div asp-validation-summary="ModelOnly" class="cp-alert" role="alert"></div>
     <script type="application/json" data-cp-products>@Html.Raw(productJson)</script>
     <script type="application/json" data-cp-buyer-prices>@Html.Raw(pricesJson)</script>
-    @* Operator 2026-12-01: a typed name offers the products; the same name fills the line, a new name becomes a product on save. *@
-    <datalist id="cpProductNames">@foreach (var p in (Model.Products ?? []).Where(p => p.IsActive)) {<option value="@p.Name"></option>}</datalist>
+    @* Operator 2026-12-01: a typed name offers the products (name and price); the same name fills the line, a new name becomes a product on save. *@
+    <datalist id="cpProductNames">@foreach (var p in (Model.Products ?? []).Where(p => p.IsActive)) {<option value="@p.Name" label="@(PaymentText.Money(p.Price) + (p.PriceIncludesTax ? " gồm VAT" : " chưa VAT") + (p.UnitName is null ? "" : " / " + p.UnitName))"></option>}</datalist>
     <section class="cp-card" style="margin-bottom:14px">
         <div class="cp-card__head"><span class="cp-blob">@UiIcon.Render("file-invoice")</span><h2>Thông tin đơn</h2></div>
         <div class="cp-card__body cp-form-grid">

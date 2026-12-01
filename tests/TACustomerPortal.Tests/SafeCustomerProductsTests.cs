@@ -115,7 +115,7 @@ public sealed class SafeCustomerProductsTests
         // The order form offers the names to pick while typing.
         var html = WebUtility.HtmlDecode(await c.GetStringAsync("/orders/create"));
         Assert.Contains("list=\"cpProductNames\"", html);
-        Assert.Contains("<option value=\"Phí dịch vụ tháng\"></option>", html);
+        Assert.Contains("<option value=\"Phí dịch vụ tháng\" label=\"200.000 ₫ chưa VAT / Lần\"></option>", html);
     }
 
     [Fact]
