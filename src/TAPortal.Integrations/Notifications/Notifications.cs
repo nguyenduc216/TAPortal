@@ -126,7 +126,7 @@ public static class NotificationCatalog
         ]
         : Fields(channel);
 
-    public const string OaSecretKeyHelp = "Lấy ở developers.zalo.me → ứng dụng → Webhook, sau khi đặt Webhook URL https://webhook.hoadontudong.vn/zalo/oa. Có khóa này hệ thống mới nhận tin khách nhắn vào OA: khách nhắn mã đơn (ví dụ DH261201-0002) thì OA mời khách chia sẻ số điện thoại Zalo; sau đó OA gửi ảnh mã QR các đơn đang chờ thanh toán của số đó (doanh nghiệp dùng chung OA), và các đơn mới của số đó trong 7 ngày kể từ lần khách nhắn gần nhất.";
+    public const string OaSecretKeyHelp = "Lấy ở developers.zalo.me → ứng dụng → Webhook, sau khi đặt Webhook URL https://webhook.hoadontudong.vn/zalo/oa. Có khóa này hệ thống mới nhận tin khách nhắn vào OA: OA mời khách nhắn số điện thoại Zalo, gửi mã xác minh qua mẫu ZNS OTP tới số đó; khách nhắn lại đúng mã thì OA gửi ảnh mã QR các đơn đang chờ thanh toán của số đó (doanh nghiệp dùng chung OA), và các đơn mới của số đó trong 7 ngày kể từ lần khách nhắn gần nhất.";
 
     public const string OaIdHelp = "Số ID của OA (đường dẫn https://zalo.me/<ID>). Có ID này, Hóa đơn tự động hiện mã QR của OA ở trang \"Zalo OA\" để doanh nghiệp gửi khách quan tâm, và bước \"Quan tâm Zalo OA\" ở Tổng quan.";
 

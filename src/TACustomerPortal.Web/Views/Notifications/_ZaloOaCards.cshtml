@@ -18,7 +18,7 @@
             var qr = Url.Action("Qr", "ZaloOa", new { oa = company });
             @if (Model.SharedOa)
             {
-                <p class="cp-hint">Doanh nghiệp đang gửi tin cho khách bằng <strong>Zalo OA của Hóa đơn tự động</strong>. Gửi mã này cho khách: khách quét bằng Zalo, bấm <strong>Quan tâm</strong> rồi bấm thẻ <strong>chia sẻ số điện thoại</strong>; từ đó đơn hàng đặt bằng số này được gửi ảnh mã QR thanh toán vào Zalo của khách.</p>
+                <p class="cp-hint">Doanh nghiệp đang gửi tin cho khách bằng <strong>Zalo OA của Hóa đơn tự động</strong>. Gửi mã này cho khách: khách quét bằng Zalo, bấm <strong>Quan tâm</strong>, nhắn <strong>số điện thoại</strong> vào OA rồi nhắn lại <strong>mã xác minh</strong> Zalo gửi tới số đó; từ đó đơn hàng đặt bằng số này được gửi ảnh mã QR thanh toán vào Zalo của khách.</p>
             }
             else
             {
@@ -47,14 +47,14 @@
             <p class="cp-hint">Zalo OA của Hóa đơn tự động gửi cho bạn mã QR, thông báo tiền về và các tin của hệ thống.</p>
             @if (system.Linked)
             {
-                <p class="cp-hint">Zalo đăng ký bằng số <strong>@system.Phone</strong> đã quan tâm Zalo OA của Hóa đơn tự động và chia sẻ số điện thoại.</p>
+                <p class="cp-hint">Zalo đăng ký bằng số <strong>@system.Phone</strong> đã quan tâm Zalo OA của Hóa đơn tự động và xác minh số điện thoại.</p>
             }
             else
             {
                 <ol class="cp-hint" style="padding-left:18px">
                     <li>Mở Zalo đăng ký bằng số <strong>@(system.Phone ?? "của tài khoản")</strong>, bấm <strong>Mở Zalo OA Hóa đơn tự động</strong> hoặc quét mã của OA.</li>
                     <li>Bấm <strong>Quan tâm</strong>.</li>
-                    <li>OA gửi thẻ <strong>"Nhận thông báo từ Hóa đơn tự động qua Zalo"</strong>: bấm vào và đồng ý chia sẻ số điện thoại.</li>
+                    <li>Nhắn <strong>số điện thoại</strong> của bạn vào OA, rồi nhắn lại <strong>mã xác minh 6 số</strong> Zalo gửi tới số đó.</li>
                     <li>Tải lại trang này: trạng thái chuyển sang <strong>Đã quan tâm</strong>.</li>
                 </ol>
                 @if (system.Phone is null)

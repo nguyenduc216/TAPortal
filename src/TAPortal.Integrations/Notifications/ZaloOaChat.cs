@@ -16,9 +16,9 @@ namespace TAPortal.Integrations.Notifications;
 
 // Operator 2026-12-01: T.A's Zalo OA chats with the buyers of the companies that share it ("Doanh nghiệp dùng chung OA").
 // Zalo lets an OA chat (message/cs, with a picture) only with a user who interacted with it in the last 7 days, so:
-//   1. a buyer who sends the OA an order code (DH261201-0002) is asked, once, to share the phone of their Zalo account (Zalo's
-//      request_user_info card; Zalo vouches for the phone). Order codes are sequential and guessable, so a Zalo user is linked
-//      only to the phone Zalo reports, never to the phone of an order someone names;
+//   1. a user who follows the OA or sends anything is invited, once, to send the phone of their Zalo account; Zalo (ZNS)
+//      delivers a one-time code to that phone and the code sent back links it. Order codes are sequential and guessable, so a
+//      Zalo user is linked only to a phone it proved, never to the phone of an order someone names;
 //   2. once linked, the open orders of that phone are sent as QR pictures, a code is answered only for an order of that phone,
 //      and later orders for that phone go to the chat, while the 7 days last.
 // The webhook (POST /zalo/oa on the webhook site) checks Zalo's signature with the OA Secret Key, stores the event and answers
@@ -59,6 +59,31 @@ public static partial class ZaloOaChatText
     /// <summary>The event result recorded when the share-phone card was sent (also how "asked in the last 7 days" is found).</summary>
     public const string AskedResult = "Đã gửi yêu cầu chia sẻ số điện thoại";
     public const string AskTitle = "Nhận thông báo từ Hóa đơn tự động qua Zalo";
+    public const string AskText = "Nhận thông báo từ Hóa đơn tự động qua Zalo: vui lòng nhắn số điện thoại đăng ký Zalo của bạn vào đây (ví dụ 0912345678). Hệ thống sẽ gửi mã xác minh qua Zalo tới số đó.";
+    public const string TooManyCodes = "Bạn đã yêu cầu quá nhiều mã xác minh. Vui lòng thử lại sau 1 giờ.";
+    public const string CodeNotSent = "Không gửi được mã xác minh tới số này. Vui lòng kiểm tra lại số điện thoại đăng ký Zalo của bạn.";
+    public const string CodeWrong = "Mã xác minh không đúng hoặc đã hết hạn. Nhắn lại số điện thoại để nhận mã mới.";
+    public static string CodeSent(string phone) =>
+        $"Đã gửi mã xác minh 6 số qua Zalo tới số {Mask(phone)}. Vui lòng nhắn mã đó vào đây trong 5 phút.";
+    public static string Mask(string phone) => phone.Length >= 7 ? phone[..4] + new string('*', phone.Length - 7) + phone[^3..] : phone;
+
+    /// <summary>A phone number written in a chat message (0912345678, 0912 345 678, +84912345678); null when none.</summary>
+    public static string? PhoneIn(string? text)
+    {
+        if (text is null) return null;
+        var m = Regex.Match(text, @"(?<![0-9])(?:\+?84|0)(?:[\s.\-]?[0-9]){9}(?![0-9])");
+        return m.Success ? Regex.Replace(m.Value, @"[\s.\-]", "") : null;
+    }
+
+    /// <summary>A one-time code: a message that is only 6 digits (spaces allowed).</summary>
+    public static string? OtpIn(string? text) =>
+        text is not null && Regex.Replace(text, @"\s", "") is { Length: 6 } digits && digits.All(char.IsAsciiDigit) ? digits : null;
+
+    public static string CodeHash(string userId, string code) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(userId + ":" + code))).ToLowerInvariant();
+
+    public static bool SameHash(string a, string b) =>
+        a.Length == b.Length && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(a), Encoding.ASCII.GetBytes(b));
     public const string AskSubtitle = "Bấm để chia sẻ số điện thoại Zalo của bạn. Các thông báo của Hóa đơn tự động sẽ được gửi tại đây.";
     public const string Linked = "Đã ghi nhận số điện thoại Zalo của bạn. Các thông báo của Hóa đơn tự động sẽ được gửi tại đây.";
 }
@@ -109,6 +134,8 @@ public sealed record ZaloOaEvent(string EventName, string? UserId, string? Messa
 /// <summary>An open order of a company sharing T.A's OA, with what the chat needs.</summary>
 public sealed record ZaloOaOrder(Guid OrderId, Guid CustomerId, string OrderNo, string CompanyName, decimal Amount, decimal PaidAmount, string? Token, string? BuyerPhone);
 
+public sealed record ZaloOaPhoneCheck(long Id, string Phone, string CodeHash);
+
 public sealed record ZaloOaPendingEvent(long Id, string EventName, string? UserId, string? Text, DateTime ReceivedAtUtc);
 
 /// <summary>dbo.ZaloOaEvents / ZaloOaUsers / ZaloOaOrderSends (migration 083) and the order reads of the chat.</summary>
@@ -119,7 +146,14 @@ public interface IZaloOaChatStore
     Task<IReadOnlyList<ZaloOaPendingEvent>> PendingEventsAsync(int max, CancellationToken ct = default);
     Task MarkEventAsync(long id, string result, CancellationToken ct = default);
     Task TouchUserAsync(string userId, DateTime atUtc, CancellationToken ct = default);
-    /// <summary>True when the share-phone card was sent to this user since <paramref name="sinceUtc"/>.</summary>
+    /// <summary>Codes sent since <paramref name="sinceUtc"/>: to this Zalo user, and to this phone (dbo.ZaloOaPhoneChecks, migration 084).</summary>
+    Task<(int ByUser, int ToPhone)> RecentChecksAsync(string userId, string phone, DateTime sinceUtc, CancellationToken ct = default);
+    Task AddCheckAsync(string userId, string phone, string codeHash, DateTime expiresAtUtc, CancellationToken ct = default);
+    /// <summary>The user's latest code not used, not expired and with fewer than <paramref name="maxTries"/> wrong tries.</summary>
+    Task<ZaloOaPhoneCheck?> PendingCheckAsync(string userId, DateTime nowUtc, int maxTries, CancellationToken ct = default);
+    Task FailCheckAsync(long id, CancellationToken ct = default);
+    Task PassCheckAsync(long id, CancellationToken ct = default);
+    /// <summary>True when the share-phone invitation was sent to this user since <paramref name="sinceUtc"/>.</summary>
     Task<bool> AskedSinceAsync(string userId, DateTime sinceUtc, CancellationToken ct = default);
     /// <summary>The phone (0912345678) a Zalo user shared from their account; null when they have not.</summary>
     Task<string?> UserPhoneAsync(string userId, CancellationToken ct = default);
@@ -190,6 +224,50 @@ ELSE BEGIN INSERT dbo.ZaloOaEvents(EventName,UserId,MessageId,Text) VALUES(@n,@u
 UPDATE dbo.ZaloOaUsers SET LastInteractionAt=CASE WHEN LastInteractionAt>@at THEN LastInteractionAt ELSE @at END WHERE UserId=@u;
 IF @@ROWCOUNT=0 INSERT dbo.ZaloOaUsers(UserId,LastInteractionAt) VALUES(@u,@at);
 """, ("@u", userId), ("@at", atUtc));
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task<(int ByUser, int ToPhone)> RecentChecksAsync(string userId, string phone, DateTime sinceUtc, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, """
+SELECT (SELECT COUNT(*) FROM dbo.ZaloOaPhoneChecks WHERE UserId=@u AND CreatedAt>=@since),
+       (SELECT COUNT(*) FROM dbo.ZaloOaPhoneChecks WHERE Phone=@p AND CreatedAt>=@since)
+""", ("@u", userId), ("@p", phone), ("@since", sinceUtc));
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        return await r.ReadAsync(ct) ? (r.GetInt32(0), r.GetInt32(1)) : (0, 0);
+    }
+
+    public async Task AddCheckAsync(string userId, string phone, string codeHash, DateTime expiresAtUtc, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, "INSERT dbo.ZaloOaPhoneChecks(UserId,Phone,CodeHash,ExpiresAt) VALUES(@u,@p,@h,@e)",
+            ("@u", userId), ("@p", phone), ("@h", codeHash), ("@e", expiresAtUtc));
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task<ZaloOaPhoneCheck?> PendingCheckAsync(string userId, DateTime nowUtc, int maxTries, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, """
+SELECT TOP 1 Id,Phone,CodeHash FROM dbo.ZaloOaPhoneChecks
+WHERE UserId=@u AND VerifiedAt IS NULL AND ExpiresAt>@now AND Attempts<@max ORDER BY Id DESC
+""", ("@u", userId), ("@now", nowUtc), ("@max", maxTries));
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        return await r.ReadAsync(ct) ? new(r.GetInt64(0), r.GetString(1), r.GetString(2)) : null;
+    }
+
+    public async Task FailCheckAsync(long id, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, "UPDATE dbo.ZaloOaPhoneChecks SET Attempts=Attempts+1 WHERE Id=@id", ("@id", id));
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task PassCheckAsync(long id, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, "UPDATE dbo.ZaloOaPhoneChecks SET VerifiedAt=SYSUTCDATETIME() WHERE Id=@id AND VerifiedAt IS NULL", ("@id", id));
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
@@ -406,26 +484,21 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         }
         if (settings is null) return ("Kênh Zalo OA hệ thống đang tắt", false);
 
-        // The phone shared from the user's Zalo account: link it, then send the QR of that phone's open orders of the last 7 days.
-        if (e.EventName == "user_submit_info")
-        {
-            if (NotificationCatalog.ZaloPhone(e.Text) is not string shared) return ("Không có số điện thoại", false);
-            var phone = TemporaryPasswordZns.LocalPhone(shared);
-            await chats.LinkUserAsync(user, phone, e.ReceivedAtUtc, ct);
-            var sentNow = await SendOrdersAsync(settings, clock.GetUtcNow().UtcDateTime - ZaloOaChatText.ChatWindow, new Dictionary<string, string> { [phone] = user }, ct);
-            if (sentNow == 0 && await ReplyAsync(settings, user, ZaloOaChatText.Linked, null, ct) is string failed) return (failed, false);
-            return ($"Đã liên kết số điện thoại, gửi {sentNow} mã QR", sentNow > 0);
-        }
-
         var code = ZaloOaChatText.OrderCode(e.Text);
-        // Not linked yet (operator 2026-12-01: a buyer's first message after signing up has no order code): following the OA or
-        // any message brings the "share your Zalo phone" card, once per 7 days (again at once when an order code is named), so
-        // T.A's consultation chats are not flooded. The code itself is never trusted.
+        // Not linked yet. Operator 2026-12-01: no Zalo form (it asks for an address and lets anyone type any number); the user
+        // sends the phone in the chat, Zalo (ZNS) delivers a one-time code to that phone, and the code sent back links it.
+        // Following the OA or any other message brings the invitation, once per 7 days (again at once when an order code is
+        // named), so T.A's consultation chats are not flooded. An order code itself is never trusted.
         if (await chats.UserPhoneAsync(user, ct) is not string linked)
         {
-            if (!(e.EventName == "follow" || e.EventName.StartsWith("user_send_", StringComparison.Ordinal))) return ("Đã ghi nhận sự kiện", false);
-            if (code is null && await chats.AskedSinceAsync(user, clock.GetUtcNow().UtcDateTime - ZaloOaChatText.ChatWindow, ct)) return ("Đã ghi nhận tương tác", false);
-            return (await AskPhoneAsync(settings, user, ct) ?? ZaloOaChatText.AskedResult, false);
+            if (!(e.EventName is "follow" or "user_submit_info" || e.EventName.StartsWith("user_send_", StringComparison.Ordinal))) return ("Đã ghi nhận sự kiện", false);
+            var now = clock.GetUtcNow().UtcDateTime;
+            if (NotificationCatalog.ZaloPhone(e.EventName == "user_submit_info" ? e.Text : ZaloOaChatText.PhoneIn(e.Text)) is string candidate)
+                return (await StartCheckAsync(settings, user, TemporaryPasswordZns.LocalPhone(candidate), now, ct), false);
+            if (ZaloOaChatText.OtpIn(e.Text) is string otp)
+                return await VerifyCheckAsync(settings, user, otp, now, ct);
+            if (code is null && await chats.AskedSinceAsync(user, now - ZaloOaChatText.ChatWindow, ct)) return ("Đã ghi nhận tương tác", false);
+            return (await ReplyAsync(settings, user, ZaloOaChatText.AskText, null, ct) ?? ZaloOaChatText.AskedResult, false);
         }
         if (code is null) return ("Đã ghi nhận tương tác", false);
         var order = (await chats.OpenOrdersAsync(code, settings.TaxCodes, ct))
@@ -436,13 +509,48 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         return (error ?? $"Đã gửi QR đơn {code}", error is null);
     }
 
-    private async Task<string?> AskPhoneAsync(ZaloOaChatSettings settings, string userId, CancellationToken ct)
+    public const int CodesPerHour = 3, MaxTries = 5;
+    public static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(5);
+
+    /// <summary>Sends a one-time code by ZNS (T.A's OTP template) to the phone the user named; returns the event result.</summary>
+    private async Task<string> StartCheckAsync(ZaloOaChatSettings settings, string user, string phone, DateTime now, CancellationToken ct)
     {
+        var (byUser, toPhone) = await chats.RecentChecksAsync(user, phone, now - TimeSpan.FromHours(1), ct);
+        if (byUser >= CodesPerHour || toPhone >= CodesPerHour)
+            return await ReplyAsync(settings, user, ZaloOaChatText.TooManyCodes, null, ct) ?? "Quá số lần gửi mã";
+        if (settings.Channel.Settings.GetValueOrDefault("otpTemplateId") is not { Length: > 0 } template) return "Chưa có mẫu ZNS OTP";
+        var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
         var secret = await store.SecretAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, ct);
-        var result = await transport.RequestZaloUserInfoAsync(settings.Channel, protector.Unprotect(secret?.Secret), userId, ZaloOaChatText.AskTitle, ZaloOaChatText.AskSubtitle,
-            $"{PayBaseUrl}/images/og-share.png", ct);
-        await SaveTokensAsync(result, secret, ct);
-        return result.Ok ? null : result.Error ?? "Gửi yêu cầu chia sẻ số điện thoại thất bại";
+        var channel = settings.Channel with { Settings = new Dictionary<string, string>(settings.Channel.Settings) { ["templateId"] = template.Trim() } };
+        var param = configuration["ZaloMiniApp:OtpTemplateParam"] is { Length: > 0 } p ? p : "otp";
+        var message = new OutboxMessage($"oa-otp:{Guid.NewGuid():N}", NotificationScope.System, null, NotificationChannelKind.ZaloOa, phone, null, "",
+            new Dictionary<string, string> { [param] = code }, null);
+        var sent = await transport.SendAsync(channel, protector.Unprotect(secret?.Secret), message, ct);
+        await SaveTokensAsync(sent, secret, ct);
+        if (!sent.Ok)
+        {
+            logger.LogWarning("ZALO_OA_OTP_FAILED error={Error}", sent.Error);
+            return await ReplyAsync(settings, user, ZaloOaChatText.CodeNotSent, null, ct) ?? "Không gửi được mã";
+        }
+        await chats.AddCheckAsync(user, phone, ZaloOaChatText.CodeHash(user, code), now + CodeLifetime, ct);
+        return await ReplyAsync(settings, user, ZaloOaChatText.CodeSent(phone), null, ct) ?? "Đã gửi mã xác minh";
+    }
+
+    /// <summary>Checks the code the user sent back; a right one links the phone and sends what waits for it.</summary>
+    private async Task<(string, bool)> VerifyCheckAsync(ZaloOaChatSettings settings, string user, string code, DateTime now, CancellationToken ct)
+    {
+        if (await chats.PendingCheckAsync(user, now, MaxTries, ct) is not { } check)
+            return (await ReplyAsync(settings, user, ZaloOaChatText.CodeWrong, null, ct) ?? "Không có mã đang chờ", false);
+        if (!ZaloOaChatText.SameHash(check.CodeHash, ZaloOaChatText.CodeHash(user, code)))
+        {
+            await chats.FailCheckAsync(check.Id, ct);
+            return (await ReplyAsync(settings, user, ZaloOaChatText.CodeWrong, null, ct) ?? "Sai mã", false);
+        }
+        await chats.PassCheckAsync(check.Id, ct);
+        await chats.LinkUserAsync(user, check.Phone, now, ct);
+        var sentNow = await SendOrdersAsync(settings, now - ZaloOaChatText.ChatWindow, new Dictionary<string, string> { [check.Phone] = user }, ct);
+        if (sentNow == 0 && await ReplyAsync(settings, user, ZaloOaChatText.Linked, null, ct) is string failed) return (failed, false);
+        return ($"Đã xác minh và liên kết số điện thoại, gửi {sentNow} mã QR", sentNow > 0);
     }
 
     private async Task<int> SendNewOrdersAsync(ZaloOaChatSettings settings, CancellationToken ct)

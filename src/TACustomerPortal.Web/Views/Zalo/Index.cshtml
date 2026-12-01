@@ -76,15 +76,15 @@
         <div class="cp-card__body">
             @if (oa.Linked)
             {
-                <p class="cp-hint">Zalo đăng ký bằng số <strong>@oa.Phone</strong> đã quan tâm Zalo OA của Hóa đơn tự động và chia sẻ số điện thoại: mã QR thanh toán và thông báo được gửi vào Zalo này.</p>
+                <p class="cp-hint">Zalo đăng ký bằng số <strong>@oa.Phone</strong> đã quan tâm Zalo OA của Hóa đơn tự động và xác minh số điện thoại: mã QR thanh toán và thông báo được gửi vào Zalo này.</p>
             }
             else if (oa.Phone is null)
             {
-                <p class="cp-hint">Lưu số điện thoại ở trên trước, rồi dùng Zalo đăng ký bằng số đó để quan tâm Zalo OA và chia sẻ số điện thoại.</p>
+                <p class="cp-hint">Lưu số điện thoại ở trên trước, rồi dùng Zalo đăng ký bằng số đó để quan tâm Zalo OA và xác minh số điện thoại.</p>
             }
             else
             {
-                <p class="cp-hint">Dùng Zalo đăng ký bằng số <strong>@oa.Phone</strong>: quan tâm Zalo OA, rồi bấm thẻ <strong>"Nhận thông báo từ Hóa đơn tự động qua Zalo"</strong> để chia sẻ số điện thoại. Tải lại trang này để xem trạng thái.</p>
+                <p class="cp-hint">Dùng Zalo đăng ký bằng số <strong>@oa.Phone</strong>: quan tâm Zalo OA, nhắn số điện thoại vào OA rồi nhắn lại <strong>mã xác minh</strong> Zalo gửi tới số đó. Tải lại trang này để xem trạng thái.</p>
             }
         </div>
         <div class="cp-card__foot">

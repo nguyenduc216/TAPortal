@@ -43,6 +43,13 @@ public sealed class SafeZaloOaChatTests
     {
         Assert.True(ZaloOaChatText.Interaction("user_send_text") && ZaloOaChatText.Interaction("follow") && ZaloOaChatText.Interaction("user_submit_info"));
         Assert.False(ZaloOaChatText.Interaction("user_received_message") || ZaloOaChatText.Interaction("user_seen_message") || ZaloOaChatText.Interaction("unfollow"));
+        Assert.Equal("0912345678", ZaloOaChatText.PhoneIn("Số tôi: 0912 345 678 nhé"));
+        Assert.Equal("+84912345678", ZaloOaChatText.PhoneIn("+84 912.345.678"));
+        Assert.Null(ZaloOaChatText.PhoneIn("DH2612010002"));                                  // a transfer note is no phone
+        Assert.Null(ZaloOaChatText.PhoneIn("091234567"));
+        Assert.Equal("123456", ZaloOaChatText.OtpIn(" 123 456 "));
+        Assert.Null(ZaloOaChatText.OtpIn("mã 123456"));
+        Assert.Null(ZaloOaChatText.OtpIn("1234567"));
         Assert.True(ZaloOaChatText.Verifier("ABcd12EF34gh_-x"));
         Assert.False(ZaloOaChatText.Verifier("<script>"));
         Assert.Contains("content=\"ABcd12\"", ZaloOaChatText.VerifierPage("ABcd12"));
@@ -57,7 +64,13 @@ public sealed class SafeZaloOaChatTests
     private sealed class ChatTransport : INotificationTransport
     {
         public List<(string User, string Text, string? Image)> Chats { get; } = [];
-        public Task<SendResult> SendAsync(NotificationChannel channel, IReadOnlyDictionary<string, string> secrets, OutboxMessage message, CancellationToken ct) => Task.FromResult(new SendResult(true));
+        /// <summary>ZNS sent (the OTP): phone, template, data.</summary>
+        public List<(string Phone, string? Template, IReadOnlyDictionary<string, string>? Data)> Zns { get; } = [];
+        public Task<SendResult> SendAsync(NotificationChannel channel, IReadOnlyDictionary<string, string> secrets, OutboxMessage message, CancellationToken ct)
+        {
+            Zns.Add((message.Recipient, channel.Settings.GetValueOrDefault("templateId"), message.TemplateData));
+            return Task.FromResult(new SendResult(true));
+        }
         public Task<SendResult> SendZaloChatAsync(NotificationChannel channel, IReadOnlyDictionary<string, string> secrets, string userId, string text, string? imageUrl, CancellationToken ct)
         {
             Chats.Add((userId, text, imageUrl));
@@ -99,6 +112,29 @@ public sealed class SafeZaloOaChatTests
         }
         public Task<bool> PhoneLinkedAsync(string phone, CancellationToken ct = default) =>
             Task.FromResult(NotificationCatalog.ZaloPhone(phone) is string p && Users.Values.Any(u => u.Phone == TemporaryPasswordZns.LocalPhone(p)));
+        public List<(long Id, string User, string Phone, string Hash, DateTime Expires, int Tries, bool Done, DateTime At)> Checks { get; } = [];
+        public Task<(int ByUser, int ToPhone)> RecentChecksAsync(string userId, string phone, DateTime sinceUtc, CancellationToken ct = default) =>
+            Task.FromResult((Checks.Count(c => c.User == userId && c.At >= sinceUtc), Checks.Count(c => c.Phone == phone && c.At >= sinceUtc)));
+        public Task AddCheckAsync(string userId, string phone, string codeHash, DateTime expiresAtUtc, CancellationToken ct = default)
+        {
+            Checks.Add((Checks.Count + 1, userId, phone, codeHash, expiresAtUtc, 0, false, Now));
+            return Task.CompletedTask;
+        }
+        public Task<ZaloOaPhoneCheck?> PendingCheckAsync(string userId, DateTime nowUtc, int maxTries, CancellationToken ct = default) =>
+            Task.FromResult(Checks.Where(c => c.User == userId && !c.Done && c.Expires > nowUtc && c.Tries < maxTries).OrderByDescending(c => c.Id)
+                .Select(c => new ZaloOaPhoneCheck(c.Id, c.Phone, c.Hash)).FirstOrDefault());
+        public Task FailCheckAsync(long id, CancellationToken ct = default)
+        {
+            var i = Checks.FindIndex(c => c.Id == id);
+            Checks[i] = Checks[i] with { Tries = Checks[i].Tries + 1 };
+            return Task.CompletedTask;
+        }
+        public Task PassCheckAsync(long id, CancellationToken ct = default)
+        {
+            var i = Checks.FindIndex(c => c.Id == id);
+            Checks[i] = Checks[i] with { Done = true };
+            return Task.CompletedTask;
+        }
         public Task<bool> AskedSinceAsync(string userId, DateTime sinceUtc, CancellationToken ct = default) =>
             Task.FromResult(Events.Any(x => x.E.UserId == userId && x.Result == ZaloOaChatText.AskedResult));
         public Task<string?> UserPhoneAsync(string userId, CancellationToken ct = default) => Task.FromResult(Users.TryGetValue(userId, out var u) ? u.Phone : null);
@@ -153,11 +189,10 @@ public sealed class SafeZaloOaChatTests
 
         var order = new ZaloOaOrder(Guid.NewGuid(), Guid.NewGuid(), "DH261201-0002", "Tư vấn giải pháp T.A", 345_600m, 45_600m, "tok_1", "0912 345 678");
         chats.Orders.Add(order);
-        // Order codes are guessable: an unlinked user naming one is asked to share their Zalo phone, and gets no QR.
+        // Order codes are guessable: an unlinked user naming one is invited to send the Zalo phone, and gets no QR.
         Assert.Equal(0, await chat.ProcessAsync());
         var ask = Assert.Single(transport.Chats);
-        Assert.Equal(("881", "https://hoadon.example.vn/images/og-share.png"), (ask.User, ask.Image));
-        Assert.StartsWith("ASK:", ask.Text);
+        Assert.Equal(("881", ZaloOaChatText.AskText, (string?)null), ask);
         Assert.Null(chats.Users["881"].Phone);
 
         // Operator 2026-12-01: a first message without an order code (just signed up) also brings the card, once per 7 days.
@@ -168,15 +203,35 @@ public sealed class SafeZaloOaChatTests
             Assert.True(await chat.ReceiveAsync(hello, "mac=" + ZaloOaSignature.Mac(AppId, hello, "1764560000500", OaKey)));
         }
         Assert.Equal(0, await chat.ProcessAsync());
-        Assert.Single(transport.Chats, c => c.User == "992" && c.Text.StartsWith("ASK:"));
+        Assert.Single(transport.Chats, c => c.User == "992" && c.Text == ZaloOaChatText.AskText);
         var follow = """{"app_id":"2950270753869364218","event_name":"follow","timestamp":"1764560000600","oa_id":"4423143745160052600","follower":{"id":"993"}}""";
         Assert.True(await chat.ReceiveAsync(follow, "mac=" + ZaloOaSignature.Mac(AppId, follow, "1764560000600", OaKey)));
         await chat.ProcessAsync();
-        Assert.Single(transport.Chats, c => c.User == "993" && c.Text.StartsWith("ASK:"));
+        Assert.Single(transport.Chats, c => c.User == "993" && c.Text == ZaloOaChatText.AskText);
 
-        // Zalo reports the phone the user shared: linked, and that phone's open order goes to the chat.
-        var submit = """{"app_id":"2950270753869364218","event_name":"user_submit_info","timestamp":"1764560001000","sender":{"id":"881"},"info":{"name":"An","phone":"84912345678"}}""";
-        Assert.True(await chat.ReceiveAsync(submit, "mac=" + ZaloOaSignature.Mac(AppId, submit, "1764560001000", OaKey)));
+        // Operator 2026-12-01: the user sends the phone in the chat; a ZNS OTP goes to that phone and is not linked yet.
+        async Task Say(string user, string id, string words)
+        {
+            var json = Text(user, id, words);
+            Assert.True(await chat.ReceiveAsync(json, "mac=" + ZaloOaSignature.Mac(AppId, json, "1764560000500", OaKey)));
+        }
+        await Say("881", "p1", "Số của tôi là 0912 345 678");
+        Assert.Equal(0, await chat.ProcessAsync());
+        var otp = Assert.Single(transport.Zns);
+        Assert.Equal(("0912345678", "674675"), (otp.Phone, otp.Template));
+        var code = otp.Data!["otp"];
+        Assert.Matches("^[0-9]{6}$", code);
+        Assert.Equal(ZaloOaChatText.CodeSent("0912345678"), transport.Chats[^1].Text);
+        Assert.Contains("0912***678", transport.Chats[^1].Text);
+        Assert.Null(chats.Users["881"].Phone);
+        Assert.DoesNotContain(code, string.Join(" ", chats.Checks.Select(c => c.Hash)));     // only a hash is stored
+
+        // A wrong code is refused; the right one links the phone and that phone's open order goes to the chat.
+        await Say("881", "p2", code == "000000" ? "111111" : "000000");
+        await chat.ProcessAsync();
+        Assert.Equal(ZaloOaChatText.CodeWrong, transport.Chats[^1].Text);
+        Assert.Null(chats.Users["881"].Phone);
+        await Say("881", "p3", code[..3] + " " + code[3..]);
         Assert.Equal(1, await chat.ProcessAsync());
         var (user, text, image) = transport.Chats[^1];
         Assert.Equal(("881", "https://hoadon.example.vn/pay/tok_1/qr.png"), (user, image));
