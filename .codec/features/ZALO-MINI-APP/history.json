@@ -91,10 +91,10 @@
     "change_id": "ZALO-MINI-APP-CHG-20261201T005115Z-D4CFF6",
     "created_at": "2026-12-01T00:51:15.644027+00:00",
     "title": "Kiểm tra mẫu ZNS của doanh nghiệp với Zalo và tự ghép tham số",
-    "status": "IMPLEMENTED",
-    "commit_sha": null,
+    "status": "DEPLOYED",
+    "commit_sha": "c80eda8",
     "migration_status": "NOT_APPLICABLE",
-    "publish_status": "NOT_PUBLISHED",
-    "merge_status": "PENDING_APPROVAL"
+    "publish_status": "DEPLOYED c80eda8 (portal, invoice, webhooks)",
+    "merge_status": "MERGED"
   }
 ]

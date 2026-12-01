@@ -4,7 +4,7 @@
 - Change ID: `ZALO-MINI-APP-CHG-20261201T005115Z-D4CFF6`
 - Created UTC: 2026-12-01T00:51:15+00:00
 - Tiêu đề: Kiểm tra mẫu ZNS của doanh nghiệp với Zalo và tự ghép tham số
-- Trạng thái: IMPLEMENTED
+- Trạng thái: DEPLOYED
 
 ## Yêu cầu và phạm vi
 Operator 2026-12-01: "Làm bước 2" của thiết kế liên thông mẫu ZNS. Bước 1 là change `ZALO-MINI-APP-CHG-20261201T001022Z-39673D`.
@@ -61,7 +61,14 @@ Ngoài phạm vi (bước 3): mã mẫu riêng cho tin QR thanh toán và tin đ
 
 ## Publish
 - `TAPortal.Integrations` thay đổi, nên cần deploy `portal`, `invoice` và `webhooks`.
-- Trạng thái: ghi sau khi deploy.
+- Deploy 2026-12-01 00:55 UTC qua `Deploy-TARemote.ps1 -Target portal,invoice,webhooks -MigrationsApplied`, source commit `c80eda8`. Khoảng commit không có migration mới so với lần deploy trước (9a98176); `-MigrationsApplied` giữ lại cho 076–079 đã kiểm PASS ở change 39673D.
+- Audit PASSED: Release build 0 lỗi, Safe 951/951.
+
+| Target | Project | Artifact SHA256 | Package SHA256 | Kết quả |
+|---|---|---|---|---|
+| portal | TAPortal.Web | 066e9f619eff3da1692a90e1d128ddb6171f09c209dbefc4aae67f125768fbae | D0410DDF69E513C8C7A4D7B9BE26AB5B4E177B87B874605B587DFA4778D0FBB5 | DEPLOYED, health 200 |
+| invoice | TACustomerPortal.Web | a61dbf679d5951cb4e2115e75556ff915fda8de3294bdbb38b89d6c7c03324de | FADC387361DEFBBDE337340E712C2799AF817E306A989570A15772DC215403CF | DEPLOYED, health 200 |
+| webhooks | TAPortal.Webhooks | c53c3d18d12247e4b7cf390ec583cfdfac779ffe0ac19117e5edb8450cd774b9 | 5B5595D79CED3F5BAD2F9E2C6F045FCAA44FB61075C92CC0816E0203FDB45EA2 | DEPLOYED, health 200 |
 
 ## Git
 - Branch: `feature/zns-standard-templates` (tiếp nối bước 1, đã chứa origin/main).
