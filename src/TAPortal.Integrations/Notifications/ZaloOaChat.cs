@@ -58,9 +58,9 @@ public static partial class ZaloOaChatText
     public const string NotFound = "Không tìm thấy đơn hàng đang chờ thanh toán với mã này cho số điện thoại Zalo của bạn. Vui lòng kiểm tra lại mã đơn, hoặc mở đường dẫn thanh toán trong tin nhắn người bán gửi.";
     /// <summary>The event result recorded when the share-phone card was sent (also how "asked in the last 7 days" is found).</summary>
     public const string AskedResult = "Đã gửi yêu cầu chia sẻ số điện thoại";
-    public const string AskTitle ="Nhận mã QR thanh toán qua Zalo";
-    public const string AskSubtitle = "Bấm để chia sẻ số điện thoại Zalo của bạn. Mã QR các đơn hàng đặt bằng số điện thoại này sẽ được gửi tại đây.";
-    public const string Linked = "Đã ghi nhận số điện thoại Zalo của bạn. Mã QR thanh toán các đơn hàng mới đặt bằng số điện thoại này sẽ được gửi tại đây.";
+    public const string AskTitle = "Nhận thông báo từ Hóa đơn tự động qua Zalo";
+    public const string AskSubtitle = "Bấm để chia sẻ số điện thoại Zalo của bạn. Các thông báo của Hóa đơn tự động sẽ được gửi tại đây.";
+    public const string Linked = "Đã ghi nhận số điện thoại Zalo của bạn. Các thông báo của Hóa đơn tự động sẽ được gửi tại đây.";
 }
 
 /// <summary>X-ZEvent-Signature: "mac=" + sha256(appId + body + timestamp + OA Secret Key), hex.</summary>
