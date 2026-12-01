@@ -147,7 +147,7 @@
                         <button class="cp-btn cp-btn--ghost cp-btn--sm" type="button" data-cp-qr-send hidden>@UiIcon.Render("send")<span>Gửi ảnh</span></button>
                         <button class="cp-btn cp-btn--ghost cp-btn--sm" type="button" data-cp-qr-download>@UiIcon.Render("download")<span>Tải ảnh</span></button>
                         @if (Model.PayUrl is string imageBase)
-                        {<button class="cp-btn cp-btn--ghost cp-btn--sm" type="button" data-cp-qr-link="@(imageBase + "/qr.png")">@UiIcon.Render("link")<span>Sao chép link ảnh</span></button>}
+                        {<button class="cp-btn cp-btn--ghost cp-btn--sm" type="button" data-cp-qr-link="@(imageBase.Split('?')[0] + "/qr.png")">@UiIcon.Render("link")<span>Sao chép link ảnh</span></button>}
                     </div>
                     <span class="cp-muted cp-qr__share-hint" data-cp-qr-status role="status">Dán ảnh (Ctrl+V) vào Zalo: khách bấm giữ ảnh để chuyển khoản.</span>
                 </div>

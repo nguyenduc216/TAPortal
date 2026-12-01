@@ -115,6 +115,90 @@ public static class QrPicture
         return y + P - 20;
     }
 
+    /// <summary>
+    /// The link-preview card (operator 2026-12-01): 1200 × 630, the QR on the left and the request on the right, so a chat
+    /// app shows a readable, scannable QR (Zalo offers "Chuyển khoản" on a picture with a VietQR). Without an open QR
+    /// (<paramref name="payload"/> null) the QR's place says why: expired, paid, cancelled or not created yet.
+    /// </summary>
+    public static byte[] Card(string? payload, QrPictureInfo info, string? state)
+    {
+        const float cw = 1200, ch = 630, q = 520, qx = 48, qy = 55;
+        using var surface = SKSurface.Create(new SKImageInfo((int)cw, (int)ch));
+        var g = surface.Canvas;
+        g.Clear(SKColors.White);
+        using var paint = new SKPaint { IsAntialias = true };
+        if (payload is not null)
+        {
+            using var generator = new QRCodeGenerator();
+            using var data = generator.CreateQrCode(payload, QRCodeGenerator.ECCLevel.M);
+            var modules = data.ModuleMatrix;
+            var cell = q / modules.Count;
+            paint.Color = Ink;
+            for (var r = 0; r < modules.Count; r++)
+                for (var c = 0; c < modules[r].Count; c++)
+                    if (modules[r][c]) g.DrawRect(qx + c * cell, qy + r * cell, cell + .3f, cell + .3f, paint);
+        }
+        else
+        {
+            paint.Color = SKColor.Parse("#f1f5f9");
+            g.DrawRoundRect(qx + 20, qy + 20, q - 40, q - 40, 28, 28, paint);
+            using var face = Face(SKFontStyleWeight.ExtraBold);
+            using var font = new SKFont(face, 40);
+            paint.Color = SKColor.Parse("#b91c1c");
+            var lines = Wrap(state ?? "MÃ QR KHÔNG CÒN HIỆU LỰC", font, q - 100);
+            var top = qy + q / 2 - lines.Count * 52 / 2f + 36;
+            foreach (var line in lines) { g.DrawText(line, qx + q / 2, top, SKTextAlign.Center, font, paint); top += 52; }
+        }
+        // Right column.
+        float x = 620, width = cw - x - 48, y = 70;
+        void Text(string t, SKFontStyleWeight weight, float size, SKColor color, int maxLines = 2)
+        {
+            using var face = Face(weight);
+            using var font = new SKFont(face, size);
+            foreach (var line in Wrap(t, font, width).Take(maxLines)) { paint.Color = color; g.DrawText(line, x, y + size, SKTextAlign.Left, font, paint); y += size * 1.28f; }
+        }
+        string? Row(string label) => info.Rows.FirstOrDefault(r => r[0] == label)?[1];
+        Text(info.Seller, SKFontStyleWeight.Bold, 34, Ink);
+        if (!string.IsNullOrWhiteSpace(info.Buyer)) { y += 4; Text("Kính gửi: " + info.Buyer, SKFontStyleWeight.SemiBold, 24, Ink); }
+        y += 14;
+        Text("YÊU CẦU THANH TOÁN", SKFontStyleWeight.ExtraBold, 22, Gold, 1);
+        Text(info.Title, SKFontStyleWeight.Normal, 24, Soft);
+        y += 14;
+        if (payload is not null)
+        {
+            Text(info.Amount, SKFontStyleWeight.ExtraBold, 54, Ink, 1);
+            y += 6;
+            if (Row("Nội dung chuyển khoản") is string content) Text("Nội dung: " + content, SKFontStyleWeight.SemiBold, 24, Ink, 1);
+            if (Row("Hết hạn lúc") is string until) Text("Hết hạn lúc " + until, SKFontStyleWeight.Normal, 22, Muted, 1);
+        }
+        else Text(state ?? "Mã QR không còn hiệu lực", SKFontStyleWeight.Bold, 30, SKColor.Parse("#b91c1c"));
+        using (var face = Face(SKFontStyleWeight.Normal))
+        using (var font = new SKFont(face, 18))
+        {
+            paint.Color = Faint;
+            g.DrawText(payload is null ? "Mở link để xem trạng thái mới nhất · Hóa đơn tự động" : "Quét mã bằng ứng dụng ngân hàng · Hóa đơn tự động", x, ch - 40, SKTextAlign.Left, font, paint);
+        }
+        using var image = surface.Snapshot();
+        using var png = image.Encode(SKEncodedImageFormat.Png, 100);
+        return png.ToArray();
+    }
+
+    /// <summary>
+    /// A short code of the current QR and state: added to the shared link (?v=) and the preview image, so a chat app that
+    /// caches previews per URL fetches the new picture after a new QR (operator 2026-12-01).
+    /// </summary>
+    public static string Version(string? payload, string status) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes((payload ?? "") + "|" + status)))[..10].ToLowerInvariant();
+
+    /// <summary>What a picture says instead of a QR for an order that cannot be paid by QR now.</summary>
+    public static string StateText(string status) => status switch
+    {
+        OrderStatus.Paid => "ĐƠN ĐÃ THANH TOÁN",
+        OrderStatus.Expired or OrderStatus.ExpiredPaid => "MÃ QR ĐÃ HẾT HẠN",
+        OrderStatus.Cancelled or OrderStatus.CancelledPaid => "ĐƠN ĐÃ HỦY",
+        _ => "CHƯA CÓ MÃ QR",
+    };
+
     private static List<string> Wrap(string text, SKFont font, float width)
     {
         var lines = new List<string>();
