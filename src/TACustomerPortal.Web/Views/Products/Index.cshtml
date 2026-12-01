@@ -17,14 +17,14 @@
     {
         <div class="cp-table-wrap">
             <table class="cp-table" id="productsTable" data-ta-pager="10" data-ta-unit="sản phẩm">
-                <thead><tr><th>Sản phẩm</th><th>ĐVT</th><th class="cp-num">Đơn giá (gồm VAT)</th><th>Thuế suất</th><th>Giá riêng</th><th>Trạng thái</th><th class="cp-actions">Thao tác</th></tr></thead>
+                <thead><tr><th>Sản phẩm</th><th>ĐVT</th><th class="cp-num">Đơn giá</th><th>Thuế suất</th><th>Giá riêng</th><th>Trạng thái</th><th class="cp-actions">Thao tác</th></tr></thead>
                 <tbody>
                 @foreach (var p in Model.Products)
                 {
                     <tr data-ta-row>
                         <td><div class="cp-party">@if (p.ImageAt is DateTime at) {<img class="cp-product-thumb" src="@Url.Action("Image", new { id = p.Id })?v=@LogoImage.Version(at)" alt="" loading="lazy" />} else {<span class="cp-product-thumb cp-product-thumb--empty" aria-hidden="true">@UiIcon.Render("photo")</span>}<strong>@p.Name</strong></div></td>
                         <td>@(p.UnitName ?? "—")</td>
-                        <td class="cp-num">@PaymentText.Money(p.Price)</td>
+                        <td class="cp-num">@PaymentText.Money(p.Price)<small class="cp-muted" style="display:block">@(p.PriceIncludesTax ? "gồm VAT" : "chưa VAT")</small></td>
                         <td>@OrderMath.TaxRates.FirstOrDefault(t => t.Code == p.TaxRateCode).Label</td>
                         <td>@(p.CustomPrices > 0 ? $"{p.CustomPrices} khách" : "—")</td>
                         <td><span class="cp-badge @(p.IsActive ? "cp-badge--green" : "cp-badge--soft")">@(p.IsActive ? "Đang bán" : "Ngừng bán")</span></td>

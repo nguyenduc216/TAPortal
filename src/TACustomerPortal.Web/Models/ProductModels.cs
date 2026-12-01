@@ -19,12 +19,15 @@ public sealed class ProductInput
     [StringLength(50, ErrorMessage = "Đơn vị tính tối đa 50 ký tự.")]
     public string? UnitName { get; set; }
 
-    /// <summary>Reference price including VAT, whole dong.</summary>
+    /// <summary>Reference price, whole dong; including VAT when <see cref="PriceIncludesTax"/>.</summary>
     [Required(ErrorMessage = "Nhập đơn giá.")]
     [Range(typeof(decimal), "0", "100000000000", ErrorMessage = "Đơn giá từ 0 đến 100 tỷ đồng.")]
     public decimal? Price { get; set; }
 
     public string TaxRate { get; set; } = "0";
+
+    /// <summary>"Đơn giá đã gồm VAT": a new product starts from Cài đặt thanh toán (operator 2026-12-01).</summary>
+    public bool PriceIncludesTax { get; set; } = true;
 
     public bool IsActive { get; set; } = true;
 }

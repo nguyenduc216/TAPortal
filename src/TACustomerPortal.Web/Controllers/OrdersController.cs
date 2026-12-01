@@ -127,8 +127,9 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         if (input.ContactId is Guid contactId && await store.ContactAsync(m.CustomerId, contactId) is not { IsActive: true })
             ModelState.AddModelError(nameof(input.ContactId), "Khách hàng không tồn tại hoặc đã ngừng sử dụng.");
         var catalog = (await products.ProductsAsync(m.CustomerId)).ToDictionary(p => p.Id);
-        var (lines, remember) = ReadLines(input, catalog);
+        var (lines, remember, typed) = ReadLines(input, catalog);
         if (!ModelState.IsValid || bank is null) return null;
+        lines = await LinkProductsAsync(m, lines, typed, input.PricesIncludeTax, catalog.Values);
         return (new NewOrder(input.ContactId, bank.Id, string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim(), input.QrExpireMinutes,
             input.AutoIssueInvoice, lines, input.PricesIncludeTax), remember);
     }
@@ -361,9 +362,10 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
     /// The order lines, and the prices (including VAT) to keep for the order's customer by product id. Prices sent including
     /// VAT (PricesIncludeTax) become the price before tax of the invoice. A product id of another company is refused.
     /// </summary>
-    private (List<OrderLine> Lines, Dictionary<Guid, decimal> Remember) ReadLines(OrderInput input, IReadOnlyDictionary<Guid, Product> catalog)
+    private (List<OrderLine> Lines, Dictionary<Guid, decimal> Remember, List<decimal> Typed) ReadLines(OrderInput input, IReadOnlyDictionary<Guid, Product> catalog)
     {
         var lines = new List<OrderLine>();
+        var typed = new List<decimal>();
         var remember = new Dictionary<Guid, decimal>();
         var rows = (input.Lines ?? []).Where(l => !string.IsNullOrWhiteSpace(l.ItemName) || l.UnitPrice is not null).ToList();
         if (rows.Count == 0) ModelState.AddModelError("Lines", "Đơn hàng cần ít nhất một dòng hàng hóa/dịch vụ.");
@@ -384,12 +386,46 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
                 ? OrderMath.LineWithTax(n, l.ItemName!, l.UnitName, l.Quantity!.Value, price, l.TaxRate)
                 : OrderMath.Line(n, l.ItemName!, l.UnitName, l.Quantity!.Value, price, l.TaxRate);
             lines.Add(line with { ProductId = l.ProductId });
-            if (l.RememberPrice && l.ProductId is Guid kept)
-                remember[kept] = input.PricesIncludeTax ? price : Math.Round(price * (100 + OrderMath.Percent(l.TaxRate)) / 100m, 0, MidpointRounding.AwayFromZero);
+            var priceWithTax = input.PricesIncludeTax ? price : Math.Round(price * (100 + OrderMath.Percent(l.TaxRate)) / 100m, 0, MidpointRounding.AwayFromZero);
+            typed.Add(price);
+            if (l.RememberPrice && l.ProductId is Guid kept) remember[kept] = priceWithTax;
         }
         if (ModelState.IsValid && lines.Sum(l => l.Total) <= 0) ModelState.AddModelError("Lines", "Tổng tiền đơn hàng phải lớn hơn 0.");
         if (ModelState.IsValid && lines.Sum(l => l.Total) > 999_999_999_999) ModelState.AddModelError("Lines", "Tổng tiền vượt giới hạn.");
-        return (lines, remember);
+        return (lines, remember, typed);
+    }
+
+    /// <summary>The key two product names are the same by: trimmed, spaces collapsed, case ignored (accents kept).</summary>
+    public static string ProductKey(string name) => string.Join(' ', name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
+
+    /// <summary>
+    /// Typed lines become products (operator 2026-12-01): a line without a product takes the product of the same name (the
+    /// catalogue first, active before stopped, then another line of this order); a name found nowhere becomes a new product
+    /// at the line's unit, price and tax rate (with or without VAT as the order says), once per order however many lines carry it.
+    /// </summary>
+    private async Task<List<OrderLine>> LinkProductsAsync(CustomerMembership m, List<OrderLine> lines, List<decimal> typed, bool includesTax, IEnumerable<Product> catalog)
+    {
+        var byName = new Dictionary<string, Guid>();
+        foreach (var p in catalog.OrderBy(p => p.IsActive ? 0 : 1)) byName.TryAdd(ProductKey(p.Name), p.Id);
+        foreach (var l in lines) if (l.ProductId is Guid id) byName.TryAdd(ProductKey(l.ItemName), id);
+        var linked = new List<OrderLine>(lines.Count);
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var l = lines[i];
+            if (l.ProductId is null)
+            {
+                var key = ProductKey(l.ItemName);
+                if (!byName.TryGetValue(key, out var id))
+                {
+                    id = await products.SaveProductAsync(m.CustomerId, new Product(Guid.Empty, l.ItemName.Trim(), string.IsNullOrWhiteSpace(l.UnitName) ? null : l.UnitName.Trim(),
+                        typed[i], l.TaxRateCode, true, null, PriceIncludesTax: includesTax), null, false, Actor);
+                    byName[key] = id;
+                }
+                if (id != Guid.Empty) l = l with { ProductId = id };
+            }
+            linked.Add(l);
+        }
+        return linked;
     }
 
     private async Task<IActionResult> CreateView(CustomerMembership m, OrderInput input, Order? editing = null)

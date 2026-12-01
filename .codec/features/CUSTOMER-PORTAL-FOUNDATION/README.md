@@ -114,3 +114,4 @@ CHECKPOINT_4A: PASS (existing artifact integrity, isolated localhost startup and
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261130T174555Z-1B5416` | 2026-11-30 | Bank link guide per bank and account type | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261130T182804Z-EA3599` | 2026-11-30 | QR card link preview for Zalo with expiry state | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261201T032951Z-B94076` | 2026-12-01 | Hoàn thành đơn hàng: ghi nhận tiền thu ngoài QR (migration 080) | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `CUSTOMER-PORTAL-FOUNDATION-CHG-20261201T055238Z-833574` | 2026-12-01 | Product price VAT flag, thousands dots, typed lines become products | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |

@@ -19,7 +19,7 @@
     // Product data for the picker (JSON data block: not executed, CSP-safe; System.Text.Json escapes < > & by default). Price: catalogue price including VAT.
     var productJson = System.Text.Json.JsonSerializer.Serialize((Model.Products ?? []).Where(p => p.IsActive).Select(p => new
     {
-        id = p.Id, name = p.Name, unit = p.UnitName, price = p.Price, tax = p.TaxRateCode,
+        id = p.Id, name = p.Name, unit = p.UnitName, price = p.PriceWithTax, tax = p.TaxRateCode,
         image = p.ImageAt is DateTime at ? Url.Action("Image", "Products", new { id = p.Id }) + "?v=" + LogoImage.Version(at) : null
     }));
     var pricesJson = System.Text.Json.JsonSerializer.Serialize(buyerPrices.ToDictionary(p => p.Key.ToString(), p => p.Value));
@@ -34,6 +34,8 @@ else if (Model.Banks.Count == 0)
     <div asp-validation-summary="ModelOnly" class="cp-alert" role="alert"></div>
     <script type="application/json" data-cp-products>@Html.Raw(productJson)</script>
     <script type="application/json" data-cp-buyer-prices>@Html.Raw(pricesJson)</script>
+    @* Operator 2026-12-01: a typed name offers the products; the same name fills the line, a new name becomes a product on save. *@
+    <datalist id="cpProductNames">@foreach (var p in (Model.Products ?? []).Where(p => p.IsActive)) {<option value="@p.Name"></option>}</datalist>
     <section class="cp-card" style="margin-bottom:14px">
         <div class="cp-card__head"><span class="cp-blob">@UiIcon.Render("file-invoice")</span><h2>Thông tin đơn</h2></div>
         <div class="cp-card__body cp-form-grid">
@@ -78,11 +80,11 @@ else if (Model.Banks.Count == 0)
                 {
                     var l = i.Lines[n];
                     var product = l.ProductId is Guid pid && catalog.TryGetValue(pid, out var found) ? found : null;
-                    decimal? usual = product is null ? null : buyerPrices.TryGetValue(product.Id, out var own) ? own : product.Price;
-                    <tr data-cp-line data-cp-usual="@(usual is decimal u ? Shown(u, l.TaxRate).ToString("0", inv) : null)" data-cp-catalog="@(product is null ? null : Shown(product.Price, l.TaxRate).ToString("0", inv))">
+                    decimal? usual = product is null ? null : buyerPrices.TryGetValue(product.Id, out var own) ? own : product.PriceWithTax;
+                    <tr data-cp-line data-cp-usual="@(usual is decimal u ? Shown(u, l.TaxRate).ToString("0", inv) : null)" data-cp-catalog="@(product is null ? null : Shown(product.PriceWithTax, l.TaxRate).ToString("0", inv))">
                         <td><div class="cp-line-item">
                             <span class="cp-product-thumb cp-product-thumb--sm" data-cp-line-thumb hidden="@(product is null)">@if (product?.ImageAt is DateTime at) {<img src="@Url.Action("Image", "Products", new { id = product.Id })?v=@LogoImage.Version(at)" alt="" />} else {@UiIcon.Render("package")}</span>
-                            <div class="cp-input-wrap">@UiIcon.Render("file-text")<input class="cp-input" name="Lines[@n].ItemName" value="@l.ItemName" maxlength="500" aria-label="Tên hàng hóa" /></div>
+                            <div class="cp-input-wrap">@UiIcon.Render("file-text")<input class="cp-input" name="Lines[@n].ItemName" value="@l.ItemName" maxlength="500" aria-label="Tên hàng hóa" list="cpProductNames" autocomplete="off" placeholder="Gõ tên hoặc chọn sản phẩm" data-cp-item-name /></div>
                             <input type="hidden" name="Lines[@n].ProductId" value="@l.ProductId" data-cp-product-id />
                             <input type="hidden" name="Lines[@n].RememberPrice" value="false" data-cp-remember />
                         </div></td>

@@ -90,6 +90,67 @@ public sealed class SafeCustomerProductsTests
     }
 
     [Fact]
+    public async Task TypedLinesTakeTheProductOfTheSameNameOrBecomeOneNewProduct()
+    {
+        using var f = Factory("OWNER", out var store, out _);
+        var products = Store(f);
+        var cafe = products.Add(A, "Cà phê sữa", 35_000, "8", unit: "Ly");
+        var bank = Ready(store);
+        var c = Client(f);
+        var data = Order(bank, null,
+            (Guid.Empty, "  cà phê   SỮA ", "35000", "8", false),   // the catalogue's product, typed loosely
+            (Guid.Empty, "Phí dịch vụ tháng", "200000", "8", false),  // new
+            (Guid.Empty, "phí dịch vụ  tháng", "200000", "8", false)); // the same new name again in this order
+        data["Lines[1].UnitName"] = "Lần";
+        data["PricesIncludeTax"] = "false";
+        Assert.Equal(HttpStatusCode.Redirect, (await Post(c, "/orders/create", await Token(c, "/orders/create"), data)).StatusCode);
+        var lines = store.Orders.Single().Order.Lines;
+        Assert.Equal(cafe.Id, lines[0].ProductId);
+        var created = Assert.Single(products.Products, p => p.Product.Name == "Phí dịch vụ tháng").Product;
+        Assert.Equal((created.Id, created.Id), (lines[1].ProductId, lines[2].ProductId));
+        Assert.Equal(("Lần", 200_000m, "8", false, true), (created.UnitName, created.Price, created.TaxRateCode, created.PriceIncludesTax, created.IsActive));
+        Assert.Equal(216_000m, created.PriceWithTax);
+        Assert.Equal(2, products.Products.Count);
+
+        // The order form offers the names to pick while typing.
+        var html = WebUtility.HtmlDecode(await c.GetStringAsync("/orders/create"));
+        Assert.Contains("list=\"cpProductNames\"", html);
+        Assert.Contains("<option value=\"Phí dịch vụ tháng\"></option>", html);
+    }
+
+    [Fact]
+    public async Task AProductPriceIsWithOrWithoutVatStartingFromThePaymentSettings()
+    {
+        using var f = Factory("OWNER", out var store, out _);
+        var products = Store(f);
+        await store.SaveSettingsAsync(A, PaymentSettings.Default with { PricesIncludeTaxDefault = false }, Guid.Empty);
+        var c = Client(f);
+        var form = WebUtility.HtmlDecode(await c.GetStringAsync("/products/create"));
+        Assert.Contains("Đơn giá chưa VAT (₫)", form);
+        Assert.DoesNotContain("name=\"PriceIncludesTax\" value=\"true\" checked", form);
+        var r = await Post(c, "/products/create", await Token(c, "/products/create"),
+            new() { ["Name"] = "Gói tháng", ["Price"] = "100000", ["TaxRate"] = "10", ["IsActive"] = "true", ["PriceIncludesTax"] = "false" });
+        Assert.Equal(HttpStatusCode.Redirect, r.StatusCode);
+        var p = Assert.Single(products.Products).Product;
+        Assert.Equal((100_000m, false, 110_000m), (p.Price, p.PriceIncludesTax, p.PriceWithTax));
+        Assert.Contains("chưa VAT", WebUtility.HtmlDecode(await c.GetStringAsync("/products")));
+        // The order form works with prices including VAT: the product is offered at 110 000.
+        Ready(store);
+        Assert.Contains("\"price\":110000", await c.GetStringAsync("/orders/create"));
+    }
+
+    [Fact]
+    public async Task ThePriceBoxShowsThousandsDotsAndPostsThePlainNumber()
+    {
+        using var f = Factory("OWNER", out _, out _);
+        var fee = Store(f).Add(A, "Phí dịch vụ tháng", 2_000_000, "8", unit: "Lần");
+        var html = WebUtility.HtmlDecode(await Client(f).GetStringAsync("/products/edit/" + fee.Id));
+        Assert.Contains("value=\"2.000.000\" type=\"text\" inputmode=\"numeric\"", html);
+        Assert.Contains("<input type=\"hidden\" name=\"Price\" value=\"2000000\" data-cp-price />", html);
+        Assert.DoesNotContain("type=\"number\"", html);
+    }
+
+    [Fact]
     public async Task OrderFormListsActiveProductsWithTheCustomersOwnPrice()
     {
         using var f = Factory("OWNER", out var store, out _);
@@ -218,7 +279,7 @@ public sealed class SafeCustomerProductsTests
         for (var n = 0; n < lines.Length; n++)
         {
             var l = lines[n];
-            data[$"Lines[{n}].ProductId"] = l.Product.ToString();
+            data[$"Lines[{n}].ProductId"] = l.Product == Guid.Empty ? "" : l.Product.ToString();
             data[$"Lines[{n}].ItemName"] = l.Name;
             data[$"Lines[{n}].Quantity"] = n == 0 ? "2" : "1";
             data[$"Lines[{n}].UnitPrice"] = l.Price;

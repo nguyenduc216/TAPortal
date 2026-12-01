@@ -56,9 +56,16 @@ document.addEventListener("input", event => {
     let pos = view.value.length, seen = 0;
     while (pos > 0 && seen < digitsAfter) { pos--; if (/\d/.test(view.value[pos])) seen++; }
     view.setSelectionRange(pos, pos);
-    const price = view.closest("tr")?.querySelector("[data-cp-price]");
+    // Order lines (in a row) and the product form (in the box's wrap) both keep the hidden number next to the box.
+    const price = (view.closest(".cp-input-wrap") ?? view.closest("tr"))?.querySelector("[data-cp-price]");
     if (price) price.value = digits;
 }, true);
+// Product form (operator 2026-12-01): the price's label follows "Đơn giá đã gồm VAT".
+document.addEventListener("change", event => {
+    if (!event.target.matches?.("[data-cp-product-includes-tax]")) return;
+    const label = event.target.form?.querySelector("[data-cp-product-price-label]");
+    if (label) label.textContent = event.target.checked ? "Đơn giá gồm VAT (₫)" : "Đơn giá chưa VAT (₫)";
+});
 const updateTotals = form => {
     syncPriceViews(form);
     let total = 0;
@@ -154,6 +161,38 @@ const fillLine = (form, row, p) => {
         if (p.image) { const img = document.createElement("img"); img.src = p.image; img.alt = ""; thumb.replaceChildren(img); }
     }
 };
+// Typed names (operator 2026-12-01): a line whose name is a product's (spaces and case ignored, as OrdersController.ProductKey)
+// takes that product's unit, price and tax, keeping its quantity; a line renamed away from its product is no longer linked
+// to it, and on save a name found nowhere becomes a new product.
+const productKey = name => (name || "").trim().split(/\s+/).join(" ").toLowerCase();
+const matchTypedName = (form, row) => {
+    const name = row.querySelector("[data-cp-item-name]");
+    if (!name) return;
+    const key = productKey(name.value);
+    const p = key ? productsOf(form).find(x => productKey(x.name) === key) : null;
+    if (p) {
+        if (lineProduct(row) === p.id) return;
+        const qty = row.querySelector("[data-cp-qty]")?.value;
+        fillLine(form, row, p);
+        if (qty && parseFloat(qty) > 0) row.querySelector("[data-cp-qty]").value = qty;
+    } else if (lineProduct(row)) {
+        row.querySelector("[data-cp-product-id]").value = "";
+        delete row.dataset.cpUsual;
+        delete row.dataset.cpCatalog;
+        row.querySelector("[data-cp-line-thumb]")?.setAttribute("hidden", "");
+    } else return;
+    updateTotals(form);
+};
+document.addEventListener("change", event => {
+    const form = event.target.closest?.("form[data-cp-order-form]");
+    if (form && event.target.matches("[data-cp-item-name]")) matchTypedName(form, event.target.closest("tr"));
+});
+// A name picked from the suggestions arrives without typing (no inputType, or a replacement): fill the line at once.
+document.addEventListener("input", event => {
+    const form = event.target.closest?.("form[data-cp-order-form]");
+    if (form && event.target.matches("[data-cp-item-name]") && (!event.inputType || event.inputType === "insertReplacementText"))
+        matchTypedName(form, event.target.closest("tr"));
+});
 const pickProduct = (form, id) => {
     const p = productsOf(form).find(x => x.id === id);
     const table = form.querySelector("#orderLines");

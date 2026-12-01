@@ -9,7 +9,7 @@ namespace TACustomerPortal.Web.Controllers;
 // Product catalogue of the company (operator request 2026-11-09): name, image, reference price including VAT, tax rate,
 // status. Products are picked on the order form; prices agreed with a customer are kept per customer (IProductStore).
 // Products are deactivated, never deleted, because order lines keep pointing at them.
-public sealed class ProductsController(ICurrentCustomerContext customer, IProductStore products, TimeProvider clock) : CustomerAreaController(customer)
+public sealed class ProductsController(ICurrentCustomerContext customer, IProductStore products, IPaymentStore payments, TimeProvider clock) : CustomerAreaController(customer)
 {
     public async Task<IActionResult> Index()
     {
@@ -21,7 +21,10 @@ public sealed class ProductsController(ICurrentCustomerContext customer, IProduc
     public async Task<IActionResult> Create()
     {
         if (await Current() is not { } m) return SelectCustomer();
-        return CanManage(m) ? View("Edit", new ProductEditVm(new ProductInput(), null, [])) : Forbid();
+        if (!CanManage(m)) return Forbid();
+        // "Đơn giá đã gồm VAT" starts as Cài đặt thanh toán says (operator 2026-12-01).
+        var input = new ProductInput { PriceIncludesTax = (await payments.SettingsAsync(m.CustomerId)).PricesIncludeTaxDefault };
+        return View("Edit", new ProductEditVm(input, null, []));
     }
 
     [HttpGet]
@@ -30,7 +33,7 @@ public sealed class ProductsController(ICurrentCustomerContext customer, IProduc
         if (await Current() is not { } m) return SelectCustomer();
         if (!CanManage(m)) return Forbid();
         if (await products.ProductAsync(m.CustomerId, id) is not { } p) return NotFound();
-        var input = new ProductInput { Id = p.Id, Name = p.Name, UnitName = p.UnitName, Price = p.Price, TaxRate = p.TaxRateCode, IsActive = p.IsActive };
+        var input = new ProductInput { Id = p.Id, Name = p.Name, UnitName = p.UnitName, Price = p.Price, PriceIncludesTax = p.PriceIncludesTax, TaxRate = p.TaxRateCode, IsActive = p.IsActive };
         return View(new ProductEditVm(input, Version(p), await products.ProductPricesAsync(m.CustomerId, id)));
     }
 
@@ -55,7 +58,8 @@ public sealed class ProductsController(ICurrentCustomerContext customer, IProduc
             Response.StatusCode = StatusCodes.Status400BadRequest;
             return View("Edit", new ProductEditVm(input, existing is null ? null : Version(existing), existing is null ? [] : await products.ProductPricesAsync(m.CustomerId, existing.Id)));
         }
-        var product = new Product(input.Id, input.Name.Trim(), string.IsNullOrWhiteSpace(input.UnitName) ? null : input.UnitName.Trim(), input.Price!.Value, input.TaxRate, input.IsActive, null);
+        var product = new Product(input.Id, input.Name.Trim(), string.IsNullOrWhiteSpace(input.UnitName) ? null : input.UnitName.Trim(), input.Price!.Value, input.TaxRate, input.IsActive, null,
+            PriceIncludesTax: input.PriceIncludesTax);
         await products.SaveProductAsync(m.CustomerId, product, picture, removeImage, Actor);
         Flash(input.Id == Guid.Empty ? $"Đã thêm sản phẩm {product.Name}." : $"Đã cập nhật sản phẩm {product.Name}.");
         return RedirectToAction(nameof(Index));

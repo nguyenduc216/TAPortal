@@ -9,7 +9,16 @@ namespace TACustomerPortal.Web.Services;
 // A customer price replaces the catalogue price on that customer's next orders (operator request 2026-11-09).
 
 /// <summary>ImageAt: last change of the image (null: no image), used as cache-busting version.</summary>
-public sealed record Product(Guid Id, string Name, string? UnitName, decimal Price, string TaxRateCode, bool IsActive, DateTime? ImageAt, int CustomPrices = 0);
+/// <summary>
+/// A catalogue product. <see cref="PriceIncludesTax"/> (operator 2026-12-01) says whether <see cref="Price"/> includes VAT; a new
+/// product starts from Cài đặt thanh toán, products saved before the choice existed include VAT.
+/// </summary>
+public sealed record Product(Guid Id, string Name, string? UnitName, decimal Price, string TaxRateCode, bool IsActive, DateTime? ImageAt, int CustomPrices = 0,
+    bool PriceIncludesTax = true)
+{
+    /// <summary>The price including VAT, as the order form and the prices kept per customer use it.</summary>
+    public decimal PriceWithTax => PriceIncludesTax ? Price : Math.Round(Price * (100 + OrderMath.Percent(TaxRateCode)) / 100m, 0, MidpointRounding.AwayFromZero);
+}
 
 /// <summary>A price agreed with one customer (dbo.CustomerBuyers) for one product.</summary>
 public sealed record BuyerPrice(Guid BuyerId, string BuyerCode, string BuyerName, Guid ProductId, decimal Price, DateTime UpdatedAt);
@@ -52,12 +61,12 @@ public sealed class SqlProductStore(IConfiguration configuration) : IProductStor
 
     private const string Select = """
 SELECT p.Id,p.Name,p.UnitName,p.Price,p.TaxRateCode,p.IsActive,p.ImageUpdatedAt,
- (SELECT COUNT(*) FROM dbo.CustomerBuyerPrices bp WHERE bp.ProductId=p.Id)
+ (SELECT COUNT(*) FROM dbo.CustomerBuyerPrices bp WHERE bp.ProductId=p.Id),p.PriceIncludesTax
 FROM dbo.CustomerProducts p WHERE p.CustomerId=@c
 """;
 
     private static Product Read(SqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetDecimal(3), r.GetString(4), r.GetBoolean(5),
-        r.IsDBNull(6) ? null : r.GetDateTime(6), r.GetInt32(7));
+        r.IsDBNull(6) ? null : r.GetDateTime(6), r.GetInt32(7), r.GetBoolean(8));
 
     public async Task<IReadOnlyList<Product>> ProductsAsync(Guid customerId)
     {
@@ -85,11 +94,11 @@ FROM dbo.CustomerProducts p WHERE p.CustomerId=@c
         var imageSet = image is not null ? ",ImageType=@it,Image=@img,ImageUpdatedAt=SYSUTCDATETIME()" : removeImage ? ",ImageType=NULL,Image=NULL,ImageUpdatedAt=NULL" : "";
         await using var cmd = Command(cn, p.Id == Guid.Empty
             ? $"""
-INSERT dbo.CustomerProducts(CustomerId,Name,UnitName,Price,TaxRateCode,IsActive,ImageType,Image,ImageUpdatedAt,UpdatedBy)
-OUTPUT inserted.Id VALUES(@c,@name,@unit,@price,@tax,@active,@it,@img,{(image is null ? "NULL" : "SYSUTCDATETIME()")},@a)
+INSERT dbo.CustomerProducts(CustomerId,Name,UnitName,Price,PriceIncludesTax,TaxRateCode,IsActive,ImageType,Image,ImageUpdatedAt,UpdatedBy)
+OUTPUT inserted.Id VALUES(@c,@name,@unit,@price,@incl,@tax,@active,@it,@img,{(image is null ? "NULL" : "SYSUTCDATETIME()")},@a)
 """
             : $"""
-UPDATE dbo.CustomerProducts SET Name=@name,UnitName=@unit,Price=@price,TaxRateCode=@tax,IsActive=@active,UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@a{imageSet}
+UPDATE dbo.CustomerProducts SET Name=@name,UnitName=@unit,Price=@price,PriceIncludesTax=@incl,TaxRateCode=@tax,IsActive=@active,UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@a{imageSet}
 OUTPUT inserted.Id WHERE CustomerId=@c AND Id=@id
 """, customerId);
         cmd.Parameters.Add("@id", SqlDbType.UniqueIdentifier).Value = p.Id;
@@ -97,6 +106,7 @@ OUTPUT inserted.Id WHERE CustomerId=@c AND Id=@id
         cmd.Parameters.Add("@unit", SqlDbType.NVarChar, 50).Value = (object?)p.UnitName ?? DBNull.Value;
         cmd.Parameters.Add("@price", SqlDbType.Decimal).Value = p.Price;
         cmd.Parameters["@price"].Precision = 18;
+        cmd.Parameters.Add("@incl", SqlDbType.Bit).Value = p.PriceIncludesTax;
         cmd.Parameters.Add("@tax", SqlDbType.VarChar, 3).Value = p.TaxRateCode;
         cmd.Parameters.Add("@active", SqlDbType.Bit).Value = p.IsActive;
         cmd.Parameters.Add("@it", SqlDbType.VarChar, 20).Value = (object?)image?.ContentType ?? DBNull.Value;

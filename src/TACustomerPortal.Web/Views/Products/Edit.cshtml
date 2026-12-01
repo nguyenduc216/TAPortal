@@ -4,7 +4,7 @@
     var isNew = i.Id == Guid.Empty;
     ViewData["Title"] = isNew ? "Thêm sản phẩm" : "Sửa sản phẩm";
     ViewData["Eyebrow"] = "Sản phẩm";
-    ViewData["Subtitle"] = "Đơn giá là giá tham khảo đã gồm VAT. Khi tạo đơn có thể sửa giá cho từng khách và lưu lại cho các lần sau.";
+    ViewData["Subtitle"] = "Đơn giá là giá tham khảo, gồm hoặc chưa gồm VAT tùy lựa chọn bên dưới (mặc định theo Cài đặt thanh toán). Khi tạo đơn có thể sửa giá cho từng khách và lưu lại cho các lần sau.";
 }
 <form class="cp-card" method="post" asp-action="@(isNew ? "Create" : "Edit")" asp-route-id="@(isNew ? null : i.Id)" enctype="multipart/form-data" data-ta-hard>
     <div class="cp-card__body">
@@ -12,7 +12,8 @@
         <div class="cp-form-grid">
             <div class="cp-field cp-span"><label class="cp-label" for="Name">Tên sản phẩm</label><div class="cp-input-wrap">@UiIcon.Render("package")<input class="cp-input" id="Name" name="Name" value="@i.Name" maxlength="500" required /></div><span class="cp-error">@Html.ValidationMessage("Name")</span></div>
             <div class="cp-field"><label class="cp-label" for="UnitName">Đơn vị tính</label><div class="cp-input-wrap">@UiIcon.Render("list-tree")<input class="cp-input" id="UnitName" name="UnitName" value="@i.UnitName" maxlength="50" placeholder="Cái, Hộp, Tháng..." /></div><span class="cp-error">@Html.ValidationMessage("UnitName")</span></div>
-            <div class="cp-field"><label class="cp-label" for="Price">Đơn giá (gồm VAT, ₫)</label><div class="cp-input-wrap">@UiIcon.Render("report-money")<input class="cp-input cp-num" id="Price" name="Price" value="@i.Price?.ToString("0", System.Globalization.CultureInfo.InvariantCulture)" type="number" min="0" step="1" required /></div><span class="cp-error">@Html.ValidationMessage("Price")</span></div>
+            @* Operator 2026-12-01: the box shows 200.000 (thousands dots); the hidden input carries the plain number. *@
+            <div class="cp-field"><label class="cp-label" for="Price" data-cp-product-price-label>@(i.PriceIncludesTax ? "Đơn giá gồm VAT (₫)" : "Đơn giá chưa VAT (₫)")</label><div class="cp-input-wrap">@UiIcon.Render("report-money")<input class="cp-input cp-num" id="Price" value="@i.Price?.ToString("#,0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))" type="text" inputmode="numeric" autocomplete="off" required data-cp-price-view /><input type="hidden" name="Price" value="@i.Price?.ToString("0", System.Globalization.CultureInfo.InvariantCulture)" data-cp-price /></div><span class="cp-error">@Html.ValidationMessage("Price")</span><label class="cp-check" style="margin-top:6px"><input type="checkbox" name="PriceIncludesTax" value="true" checked="@i.PriceIncludesTax" data-cp-product-includes-tax /><span>Đơn giá đã gồm VAT</span></label><input type="hidden" name="PriceIncludesTax" value="false" /></div>
             <div class="cp-field"><label class="cp-label" for="TaxRate">Thuế suất</label><select class="cp-input cp-input--plain" id="TaxRate" name="TaxRate">@foreach (var (code, label) in OrderMath.TaxRates) {<option value="@code" selected="@(code == i.TaxRate)">@label</option>}</select><span class="cp-error">@Html.ValidationMessage("TaxRate")</span></div>
             <div class="cp-field"><span class="cp-label">Trạng thái</span><label class="cp-check"><input type="checkbox" name="IsActive" value="true" checked="@i.IsActive" /><span>Đang bán (hiện khi chọn sản phẩm cho đơn hàng)</span></label><input type="hidden" name="IsActive" value="false" /></div>
 
