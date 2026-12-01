@@ -31,7 +31,7 @@ public sealed record SetupProgress(IReadOnlyList<SetupStep> Steps)
         bool invoiceConnected, bool invoiceTemplate, bool hasOrder, bool? zaloFollowed = null) => new(
     [
         .. zaloFollowed is bool followed
-            ? new[] { new SetupStep("zalo", "qrcode", "Quan tâm Zalo OA", "Quan tâm Zalo OA và chia sẻ số điện thoại để nhận mã QR, thông báo qua Zalo", "ZaloOa", "Index",
+            ? new[] { new SetupStep("zalo", "qrcode", "Quan tâm Zalo OA", "Quan tâm Zalo OA của T.A và chia sẻ số điện thoại để nhận thông tin từ Hóa đơn tự động", "Notifications", "Index",
                 [new("Quan tâm Zalo OA và chia sẻ số điện thoại", followed)]) }
             : [],
         new("company", "building", "Thông tin doanh nghiệp", "Tên, mã số thuế, logo và mật khẩu riêng", "Profile", "Company",

@@ -36,7 +36,7 @@
                 var isNext = ReferenceEquals(step, setup.Next);
                 var stateCss = step.Done ? "is-done" : isNext ? "is-next" : "is-todo";
                 <li class="cp-flow__step @stateCss" data-cp-setup-step="@step.Key" data-cp-setup-state="@(step.Done ? "done" : isNext ? "next" : "todo")">
-                    <a class="cp-setup__link" asp-controller="@step.Controller" asp-action="@step.Action">
+                    <a class="cp-setup__link" asp-controller="@step.Controller" asp-action="@step.Action" data-cp-oa-popup="@(step.Key == "zalo" && ViewData["ZaloOa"] is TACustomerPortal.Web.Controllers.ZaloOaPage { OaId: not null } ? "open" : null)">
                         <span class="cp-flow__dot">@if (step.Done) {@UiIcon.Render("check")} else {<span class="cp-setup__num">@n</span>}</span>
                         <span class="cp-flow__body">
                             <strong>@step.Title</strong>
@@ -52,6 +52,36 @@
             }
         </ol>
     </section>
+    @if (ViewData["ZaloOa"] is TACustomerPortal.Web.Controllers.ZaloOaPage { OaId: string oaId } oa && setup.Steps.Any(s => s.Key == "zalo" && !s.Done))
+    {
+        @* Operator 2026-12-01: step 1 opens a popup naming T.A's Zalo OA (the one exception to the brand rule, marked data-cp-ta-oa). *@
+        <dialog class="cp-oa-dialog" id="cpTaOa" aria-labelledby="cpTaOaTitle" data-cp-ta-oa style="border:0;border-radius:16px;padding:0;max-width:440px;width:calc(100% - 32px);box-shadow:0 24px 60px rgba(15,23,42,.25)">
+            <div style="padding:20px 22px 8px;display:flex;align-items:flex-start;gap:10px">
+                <span class="cp-blob cp-blob--blue">@UiIcon.Render("qrcode")</span>
+                <div style="flex:1"><h2 id="cpTaOaTitle" style="margin:0;font-size:18px" data-cp-ta-oa>Quan tâm Zalo OA của T.A</h2>
+                    <p class="cp-muted" style="margin:4px 0 0" data-cp-ta-oa>Quan tâm Zalo OA "Tư vấn giải pháp T.A" để nhận thông tin từ hệ thống Hóa đơn tự động: mã QR thanh toán, tiền về, thông báo tài khoản.</p></div>
+                <button type="button" class="cp-btn cp-btn--ghost cp-btn--sm" data-cp-oa-close aria-label="Đóng">@UiIcon.Render("x")</button>
+            </div>
+            <div style="padding:8px 22px 4px;text-align:center">
+                <img src="@Url.Action("Qr", "ZaloOa", new { oa = oaId })" alt="Mã QR Zalo OA" width="200" height="200" style="border:1px solid #e2e8f0;border-radius:12px;padding:6px;background:#fff" />
+                <p class="cp-muted" style="margin:4px 0 0;font-size:12px">Quét bằng Zalo trên điện thoại, hoặc bấm nút bên dưới.</p>
+            </div>
+            <ol style="margin:12px 22px 0;padding-left:18px;line-height:1.6">
+                <li data-cp-ta-oa>Mở Zalo OA "Tư vấn giải pháp T.A" (quét mã hoặc bấm <strong>Mở Zalo OA</strong>), dùng Zalo đăng ký bằng số <strong>@(oa.Phone ?? "điện thoại của tài khoản")</strong>.</li>
+                <li>Bấm <strong>Quan tâm</strong>.</li>
+                <li>OA gửi thẻ <strong>"Nhận mã QR thanh toán qua Zalo"</strong>: bấm vào thẻ, chọn <strong>chia sẻ số điện thoại</strong> và đồng ý.</li>
+                <li>Quay lại đây và tải lại trang: bước này chuyển sang <strong>Đã xong</strong>.</li>
+            </ol>
+            @if (oa.Phone is null)
+            {
+                <p class="cp-note cp-note--warn" style="margin:10px 22px 0">@UiIcon.Render("alert-triangle")<span>Tài khoản chưa có số điện thoại: thêm số ở <a asp-controller="Zalo" asp-action="Index">Ứng dụng trên Zalo</a> trước.</span></p>
+            }
+            <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:16px 22px 20px">
+                <button type="button" class="cp-btn cp-btn--ghost" data-cp-oa-close>Để sau</button>
+                <a class="cp-btn cp-btn--primary" href="@oa.Link" target="_blank" rel="noopener" data-ta-hard>@UiIcon.Render("external-link")<span>Mở Zalo OA</span></a>
+            </div>
+        </dialog>
+    }
 }
 <div class="cp-section"><h2>Tóm tắt</h2></div>
 <div class="cp-grid">

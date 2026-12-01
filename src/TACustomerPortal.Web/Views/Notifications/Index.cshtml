@@ -28,8 +28,21 @@
     <div class="cp-card__foot"><button class="cp-btn cp-btn--primary" type="submit" style="margin-left:auto">@UiIcon.Render("device-floppy")<span>Lưu nơi nhận</span></button></div>
 </form>
 
+@* Operator 2026-12-01: everything about Zalo in one section (OA QR for buyers, the user's link with Hóa đơn tự động's OA, the
+   company's Zalo OA channel), then the other channels. *@
+@foreach (var zaloGroup in new[] { true, false })
+{
+    @if (zaloGroup)
+    {
+        <h2 id="zalo" class="cp-section-title" style="margin:4px 0 10px;font-size:18px" data-cp-zalo-section>Zalo</h2>
+    }
+    else
+    {
+        <h2 class="cp-section-title" style="margin:18px 0 10px;font-size:18px">Kênh khác</h2>
+    }
 <div class="cp-grid">
-@foreach (var c in Model.Channels)
+@if (zaloGroup && Model.Zalo is { } zaloSection) {<partial name="_ZaloOaCards" model="zaloSection" />}
+@foreach (var c in Model.Channels.Where(x => (x.Channel == NotificationChannelKind.ZaloOa) == zaloGroup))
 {
     <section class="cp-card" data-cp-channel="@c.Channel">
         <div class="cp-card__head"><span class="cp-blob @(c.IsEnabled ? "cp-blob--green" : "")">@UiIcon.Render("send")</span><h2>@c.Label</h2>
@@ -131,6 +144,7 @@
     </section>
 }
 </div>
+}
 
 <section class="cp-card" style="margin-top:14px">
     <div class="cp-card__head"><span class="cp-blob cp-blob--gold">@UiIcon.Render("history")</span><h2>Thông báo gửi cho khách hàng gần đây</h2></div>

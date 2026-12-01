@@ -226,7 +226,7 @@ public sealed class SafeZaloOaChatTests
     {
         Assert.DoesNotContain(TACustomerPortal.Web.Models.SetupProgress.Build(true, true, true, true, true, true, true, true).Steps, s => s.Key == "zalo");
         var todo = TACustomerPortal.Web.Models.SetupProgress.Build(true, true, true, true, true, true, true, true, zaloFollowed: false);
-        Assert.Equal(("zalo", "ZaloOa"), (todo.Steps[0].Key, todo.Steps[0].Controller));
+        Assert.Equal(("zalo", "Notifications"), (todo.Steps[0].Key, todo.Steps[0].Controller));
         Assert.Same(todo.Steps[0], todo.Next);
         Assert.True(TACustomerPortal.Web.Models.SetupProgress.Build(true, true, true, true, true, true, true, true, zaloFollowed: true).AllDone);
 
@@ -243,9 +243,16 @@ public sealed class SafeZaloOaChatTests
             new Dictionary<string, string> { ["oaId"] = "abc" }, new Dictionary<string, string>(), false, NotificationScope.System));
 
         // The page never names the company behind the OA (Hóa đơn tự động brand rule).
-        var view = File.ReadAllText(Path.Combine(Root(), "src", "TACustomerPortal.Web", "Views", "ZaloOa", "Index.cshtml"));
+        var view = File.ReadAllText(Path.Combine(Root(), "src", "TACustomerPortal.Web", "Views", "Notifications", "_ZaloOaCards.cshtml"));
         Assert.DoesNotContain("T.A", view);
         Assert.Contains("data-cp-oa-copy", view);
+        // One "Zalo" section in "Cài đặt thông báo", no menu entry of its own.
+        Assert.Contains("_ZaloOaCards", File.ReadAllText(Path.Combine(Root(), "src", "TACustomerPortal.Web", "Views", "Notifications", "Index.cshtml")));
+        Assert.DoesNotContain("\"ZaloOa\", \"Index\"", File.ReadAllText(Path.Combine(Root(), "src", "TACustomerPortal.Web", "Views", "Shared", "_Layout.cshtml")));
+        // "Ứng dụng trên Zalo" shows the account's link with the OA too.
+        var account = File.ReadAllText(Path.Combine(Root(), "src", "TACustomerPortal.Web", "Views", "Zalo", "Index.cshtml"));
+        Assert.Contains("data-cp-zalo-oa-state", account);
+        Assert.DoesNotContain("T.A", account);
     }
 
     private static string Root()

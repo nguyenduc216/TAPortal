@@ -10,25 +10,25 @@ namespace TACustomerPortal.Web.Controllers;
 public sealed record ZaloOaPage(string? OaId, string? Link, string? Phone, bool Linked);
 
 /// <summary>
-/// "Zalo OA" of Hóa đơn tự động (operator 2026-12-01): the QR of the OA that sends order QR pictures in the Zalo chat, to copy
-/// and send to the company's customers, and whether the signed-in user follows it. Following + sharing the phone is the
-/// first step of the overview's first setup.
+/// Zalo OA helpers of Hóa đơn tự động (operator 2026-12-01): the QR picture of an OA, and whether the signed-in user follows
+/// Hóa đơn tự động's OA (step 1 of the overview's first setup). Shown in the "Zalo" section of "Cài đặt thông báo".
 /// </summary>
 [Route("zalo-oa"), ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
-public sealed class ZaloOaController(NotificationSettings settings, IZaloOaChatStore chats, ZaloAccountService accounts, ILogger<ZaloOaController> logger) : Controller
+public sealed class ZaloOaController : Controller
 {
     public static string OaLink(string oaId) => $"https://zalo.me/{oaId}";
 
+    /// <summary>Operator 2026-12-01: Zalo lives in a section of "Cài đặt thông báo", not on a page of its own.</summary>
     [HttpGet("")]
-    public async Task<IActionResult> Index() => View(await PageAsync(this, settings, chats, accounts, logger, HttpContext.RequestAborted));
+    public IActionResult Index() => Redirect(Url.Action("Index", "Notifications") + "#zalo");
 
-    /// <summary>The OA's QR as a PNG (scanned with Zalo it opens the OA), for "Sao chép ảnh QR" / "Tải ảnh QR".</summary>
+    /// <summary>
+    /// The QR of a Zalo OA (scanned with Zalo it opens the OA) as a PNG, for "Sao chép ảnh QR" / "Tải ảnh QR": the OA id is a
+    /// public number (https://zalo.me/&lt;id&gt;), so any id is drawn; nothing is read from the company.
+    /// </summary>
     [HttpGet("qr.png")]
-    public async Task<IActionResult> Qr()
-    {
-        if (await settings.SystemOaIdAsync(HttpContext.RequestAborted) is not string oaId) return NotFound();
-        return File(QrImage.Png(OaLink(oaId), 14), "image/png", "zalo-oa-qr.png");
-    }
+    public IActionResult Qr(string? oa) =>
+        oa is { Length: >= 5 and <= 30 } && oa.All(char.IsAsciiDigit) ? File(QrImage.Png(OaLink(oa), 14), "image/png", "zalo-oa-qr.png") : NotFound();
 
     /// <summary>The page model, also read by the overview (first setup step). A part that cannot be read counts as not linked.</summary>
     public static async Task<ZaloOaPage> PageAsync(Controller c, NotificationSettings settings, IZaloOaChatStore chats, ZaloAccountService accounts, ILogger logger, CancellationToken ct)

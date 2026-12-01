@@ -27,7 +27,8 @@ public sealed class SafeCustomerBrandTests
         var offenders = new List<string>();
         foreach (var file in files)
             foreach (var line in Visible(File.ReadAllText(file)).Split('\n'))
-                if ((line.Contains("T.A") || line.Contains("Customer Portal")) && !line.Contains("class=\"cp-maker\""))
+                // Operator 2026-12-01: the overview's "Quan tâm Zalo OA" popup names T.A's OA (lines marked data-cp-ta-oa).
+                if ((line.Contains("T.A") || line.Contains("Customer Portal")) && !line.Contains("class=\"cp-maker\"") && !line.Contains("data-cp-ta-oa"))
                     offenders.Add($"{Path.GetFileName(file)}: {line.Trim()[..Math.Min(100, line.Trim().Length)]}");
         Assert.Empty(offenders);
     }

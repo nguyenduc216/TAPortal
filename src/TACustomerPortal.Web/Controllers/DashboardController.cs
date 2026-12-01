@@ -46,6 +46,7 @@ public sealed class DashboardController(ICurrentCustomerContext customer, IPayme
         {
             var page = await ZaloOaController.PageAsync(this, settings, chats, accounts, logger, HttpContext.RequestAborted);
             if (page.OaId is not null) zalo = page.Linked;
+            ViewData["ZaloOa"] = page;   // the step-1 popup (QR, link, the account's phone)
         }
         return SetupProgress.Build(!string.IsNullOrWhiteSpace(m.Name), !string.IsNullOrWhiteSpace(m.TaxCode), hasLogo, ownPassword, hasBank,
             invoice?.IsConnected == true, invoice?.HasTemplate == true, hasOrder, zalo);

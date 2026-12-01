@@ -6,7 +6,14 @@ using TAPortal.Integrations.Notifications;
 namespace TACustomerPortal.Web.Controllers;
 
 public sealed record NotificationsVm(CustomerMembership Customer, NotificationRecipients Recipients, IReadOnlyList<ChannelView> Channels,
-    IReadOnlyList<OutboxEntry> Recent, IReadOnlyList<string> Errors, string? ErrorChannel, ZaloTemplateCheck? Check = null);
+    IReadOnlyList<OutboxEntry> Recent, IReadOnlyList<string> Errors, string? ErrorChannel, ZaloTemplateCheck? Check = null, ZaloSection? Zalo = null);
+
+/// <summary>
+/// The "Zalo" section of the settings page (operator 2026-12-01): <paramref name="CompanyOaId"/> is the OA the company's buyers
+/// follow (its own OA from its Zalo OA channel, or Hóa đơn tự động's OA when <paramref name="SharedOa"/>); <paramref name="System"/>
+/// is the signed-in user's link with Hóa đơn tự động's OA.
+/// </summary>
+public sealed record ZaloSection(string? CompanyOaId, bool SharedOa, ZaloOaPage System);
 
 // "Cài đặt thông báo" (operator decision 2026-11-05), OWNER/ADMIN only:
 // 1. Nhận thông báo từ T.A: where T.A's system channels reach this company (email, Zalo phone, Telegram chat id).
@@ -87,7 +94,19 @@ public sealed class NotificationsController(ICurrentCustomerContext customer, No
     private async Task<NotificationsVm> Model(CustomerMembership m, IReadOnlyList<string> errors, string? errorChannel)
     {
         var ct = HttpContext.RequestAborted;
-        return new(m, await settings.RecipientsAsync(m.CustomerId, ct), await settings.ChannelsAsync(NotificationScope.Customer, m.CustomerId, ct),
-            await settings.RecentAsync(NotificationScope.Customer, m.CustomerId, 30, ct), errors, errorChannel);
+        var channels = await settings.ChannelsAsync(NotificationScope.Customer, m.CustomerId, ct);
+        return new(m, await settings.RecipientsAsync(m.CustomerId, ct), channels, await settings.RecentAsync(NotificationScope.Customer, m.CustomerId, 30, ct),
+            errors, errorChannel, Zalo: await ZaloAsync(channels, ct));
+    }
+
+    private async Task<ZaloSection?> ZaloAsync(IReadOnlyList<ChannelView> channels, CancellationToken ct)
+    {
+        var services = HttpContext.RequestServices;
+        if (services.GetService<IZaloOaChatStore>() is not { } chats || services.GetService<TAPortal.Integrations.ZaloMiniApp.ZaloAccountService>() is not { } accounts) return null;
+        var system = await ZaloOaController.PageAsync(this, settings, chats, accounts, services.GetRequiredService<ILogger<NotificationsController>>(), ct);
+        var zalo = channels.FirstOrDefault(c => c.Channel == NotificationChannelKind.ZaloOa);
+        var shared = zalo?.SharedOa == true;
+        var own = zalo?.Settings.GetValueOrDefault("oaId") is { } id && System.Text.RegularExpressions.Regex.IsMatch(id, "^[0-9]{5,30}$") ? id : null;
+        return new(shared ? system.OaId : own, shared, system);
     }
 }

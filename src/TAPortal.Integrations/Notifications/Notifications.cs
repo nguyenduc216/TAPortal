@@ -160,6 +160,8 @@ public static class NotificationCatalog
             new("accessToken", "Access token OA (không bắt buộc)", true, false, null, "lock"),
             new("templateId", "Mã mẫu ZNS", false, true, null, "file-text"),
             new("templateData", "Tham số mẫu ZNS (JSON)", false, true, "{\"order_code\":\"{order_no}\",\"amount\":\"{amount}\"}", "list-tree", TemplateHelp),
+            new("oaId", "ID Zalo OA của doanh nghiệp (không bắt buộc)", false, false, "1234567890123456789", "hash",
+                "Số trong đường dẫn https://zalo.me/<ID> của OA. Có ID này, mục Zalo hiện mã QR OA của doanh nghiệp để gửi khách hàng quan tâm."),
         ],
         _ => []
     };

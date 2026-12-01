@@ -1244,3 +1244,12 @@ document.addEventListener("click", async event => {
         } catch { say("Không tạo được ảnh QR."); }
     }
 });
+// Overview step 1 (operator 2026-12-01): "Quan tâm Zalo OA" opens the popup with the OA's QR and the follow / share-phone guide
+// instead of the settings page (the link stays as the fallback without dialog support).
+document.addEventListener("click", event => {
+    const open = event.target.closest("[data-cp-oa-popup]");
+    const dialog = document.getElementById("cpTaOa");
+    if (open && dialog?.showModal) { event.preventDefault(); dialog.showModal(); return; }
+    if (event.target.closest("[data-cp-oa-close]")) event.target.closest("dialog")?.close();
+    else if (event.target.matches("dialog.cp-oa-dialog")) event.target.close();   // a click on the backdrop
+});
