@@ -19,6 +19,11 @@ public sealed class ZaloController(ZaloAccountService zalo) : Controller
     public async Task<IActionResult> Index()
     {
         if (await zalo.PanelAsync(UserId, HttpContext.RequestAborted) is not { } panel) return RedirectToAction("Login", "Account");
+        // Operator 2026-12-01: whether this account's phone follows Hóa đơn tự động's Zalo OA (shared from Zalo).
+        var services = HttpContext.RequestServices;
+        if (services.GetService<TAPortal.Integrations.Notifications.NotificationSettings>() is { } settings
+            && services.GetService<TAPortal.Integrations.Notifications.IZaloOaChatStore>() is { } chats)
+            ViewData["Oa"] = await ZaloOaController.PageAsync(this, settings, chats, zalo, services.GetRequiredService<ILogger<ZaloController>>(), HttpContext.RequestAborted);
         return View(panel);
     }
 

@@ -65,3 +65,31 @@
         </div>
     </section>
 </div>
+@if (ViewData["Oa"] is TACustomerPortal.Web.Controllers.ZaloOaPage { OaId: not null } oa)
+{
+    @* Operator 2026-12-01: the account's link with Hóa đơn tự động's Zalo OA (followed + phone shared from Zalo). *@
+    <section class="cp-card" style="margin-top:16px" data-cp-zalo-oa-state="@(oa.Linked ? "linked" : "unlinked")">
+        <div class="cp-card__head"><span class="cp-blob cp-blob--green">@UiIcon.Render("qrcode")</span><h2>Liên kết Zalo OA</h2>
+            @if (oa.Linked) {<span class="cp-badge cp-badge--green" style="margin-left:auto">Đã liên kết</span>}
+            else {<span class="cp-badge cp-badge--gold" style="margin-left:auto">Chưa liên kết</span>}
+        </div>
+        <div class="cp-card__body">
+            @if (oa.Linked)
+            {
+                <p class="cp-hint">Zalo đăng ký bằng số <strong>@oa.Phone</strong> đã quan tâm Zalo OA của Hóa đơn tự động và chia sẻ số điện thoại: mã QR thanh toán và thông báo được gửi vào Zalo này.</p>
+            }
+            else if (oa.Phone is null)
+            {
+                <p class="cp-hint">Lưu số điện thoại ở trên trước, rồi dùng Zalo đăng ký bằng số đó để quan tâm Zalo OA và chia sẻ số điện thoại.</p>
+            }
+            else
+            {
+                <p class="cp-hint">Dùng Zalo đăng ký bằng số <strong>@oa.Phone</strong>: quan tâm Zalo OA, rồi bấm thẻ <strong>"Nhận mã QR thanh toán qua Zalo"</strong> để chia sẻ số điện thoại. Tải lại trang này để xem trạng thái.</p>
+            }
+        </div>
+        <div class="cp-card__foot">
+            <a class="cp-btn" href="@oa.Link" target="_blank" rel="noopener" data-ta-hard>@UiIcon.Render("external-link")<span>Mở Zalo OA</span></a>
+            <a class="cp-btn" href="@Url.Action("Index", "Notifications")#zalo">@UiIcon.Render("qrcode")<span>Mục Zalo trong Cài đặt thông báo</span></a>
+        </div>
+    </section>
+}
