@@ -1063,5 +1063,15 @@
     "migration_status": "NOT_EXECUTED",
     "publish_status": "NOT_PUBLISHED",
     "merge_status": "PENDING_APPROVAL"
+  },
+  {
+    "change_id": "CUSTOMER-PORTAL-FOUNDATION-CHG-20261201T032951Z-B94076",
+    "created_at": "2026-12-01T03:29:51.084154+00:00",
+    "title": "Hoàn thành đơn hàng: ghi nhận tiền thu ngoài QR (migration 080)",
+    "status": "PLANNED",
+    "commit_sha": null,
+    "migration_status": "NOT_EXECUTED",
+    "publish_status": "NOT_PUBLISHED",
+    "merge_status": "PENDING_APPROVAL"
   }
 ]

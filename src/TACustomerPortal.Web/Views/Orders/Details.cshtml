@@ -227,7 +227,7 @@
             </div>
             <div class="cp-field">
                 <label class="cp-label" for="completeNote">Ghi chú <span class="cp-muted">(không bắt buộc)</span></label>
-                <input class="cp-input cp-input--plain" id="completeNote" name="Note" maxlength="500" placeholder="VD: thu tại quầy, người nhận tiền…" />
+                <div class="cp-input-wrap">@UiIcon.Render("pencil")<input class="cp-input" id="completeNote" name="Note" maxlength="500" placeholder="VD: thu tại quầy, người nhận tiền…" /></div>
             </div>
             <label class="cp-check" style="margin-bottom:6px">
                 <input type="checkbox" name="IssueInvoice" value="true" checked="@invoiceDefault" disabled="@(!Model.InvoiceReady)" data-cp-complete-invoice />
