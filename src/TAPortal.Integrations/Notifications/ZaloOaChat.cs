@@ -497,7 +497,8 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
                 return (await StartCheckAsync(settings, user, TemporaryPasswordZns.LocalPhone(candidate), now, ct), false);
             if (ZaloOaChatText.OtpIn(e.Text) is string otp)
                 return await VerifyCheckAsync(settings, user, otp, now, ct);
-            if (code is null && await chats.AskedSinceAsync(user, now - ZaloOaChatText.ChatWindow, ct)) return ("Đã ghi nhận tương tác", false);
+            // Following (again) always brings the invitation; other messages only once per 7 days.
+            if (code is null && e.EventName != "follow" && await chats.AskedSinceAsync(user, now - ZaloOaChatText.ChatWindow, ct)) return ("Đã ghi nhận tương tác", false);
             return (await ReplyAsync(settings, user, ZaloOaChatText.AskText, null, ct) ?? ZaloOaChatText.AskedResult, false);
         }
         if (code is null) return ("Đã ghi nhận tương tác", false);

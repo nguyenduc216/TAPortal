@@ -208,6 +208,11 @@ public sealed class SafeZaloOaChatTests
         Assert.True(await chat.ReceiveAsync(follow, "mac=" + ZaloOaSignature.Mac(AppId, follow, "1764560000600", OaKey)));
         await chat.ProcessAsync();
         Assert.Single(transport.Chats, c => c.User == "993" && c.Text == ZaloOaChatText.AskText);
+        // Following again (after an unfollow) invites again, even within the 7 days.
+        var again = follow.Replace("1764560000600", "1764560000700");
+        Assert.True(await chat.ReceiveAsync(again, "mac=" + ZaloOaSignature.Mac(AppId, again, "1764560000700", OaKey)));
+        await chat.ProcessAsync();
+        Assert.Equal(2, transport.Chats.Count(c => c.User == "993" && c.Text == ZaloOaChatText.AskText));
 
         // Operator 2026-12-01: the user sends the phone in the chat; a ZNS OTP goes to that phone and is not linked yet.
         async Task Say(string user, string id, string words)
