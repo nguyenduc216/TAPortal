@@ -8,7 +8,7 @@ using TAPortal.Integrations.Tingee;
 namespace TACustomerPortal.Web.Controllers;
 [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
 public sealed class DashboardController(ICurrentCustomerContext customer, IPaymentStore payments, ILogoStore logos, IOrderInvoiceStore invoices,
-    ILogger<DashboardController> logger) : Controller
+    ILogger<DashboardController> logger, IServiceProvider services) : Controller
 {
     public async Task<IActionResult> Index()
     {
@@ -37,7 +37,17 @@ public sealed class DashboardController(ICurrentCustomerContext customer, IPayme
         var hasOrder = await Try(async () => (await payments.OrdersAsync(m.CustomerId)).Count > 0, false);
         // A temporary password is changed before any page opens (MustChangePasswordGate): reaching the overview means done.
         var ownPassword = !User.HasClaim(CustomerIdentity.MustChangePasswordClaim, "1");
+        // Step 1 (operator 2026-12-01): the signed-in user follows Hóa đơn tự động's Zalo OA and shared the phone; left out
+        // while no OA is set up.
+        bool? zalo = null;
+        if (services.GetService<TAPortal.Integrations.Notifications.NotificationSettings>() is { } settings
+            && services.GetService<TAPortal.Integrations.Notifications.IZaloOaChatStore>() is { } chats
+            && services.GetService<TAPortal.Integrations.ZaloMiniApp.ZaloAccountService>() is { } accounts)
+        {
+            var page = await ZaloOaController.PageAsync(this, settings, chats, accounts, logger, HttpContext.RequestAborted);
+            if (page.OaId is not null) zalo = page.Linked;
+        }
         return SetupProgress.Build(!string.IsNullOrWhiteSpace(m.Name), !string.IsNullOrWhiteSpace(m.TaxCode), hasLogo, ownPassword, hasBank,
-            invoice?.IsConnected == true, invoice?.HasTemplate == true, hasOrder);
+            invoice?.IsConnected == true, invoice?.HasTemplate == true, hasOrder, zalo);
     }
 }

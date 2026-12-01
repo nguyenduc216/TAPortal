@@ -145,6 +145,11 @@ public sealed class NotificationSettings(INotificationStore store, ISecretProtec
         return result.Ok ? null : result.Error ?? "Gửi tin Zalo thất bại.";
     }
 
+    /// <summary>The ID of T.A's Zalo OA set on the SYSTEM channel in Admin (operator 2026-12-01); null when the channel is off or has none.</summary>
+    public async Task<string?> SystemOaIdAsync(CancellationToken ct = default) =>
+        (await store.ChannelsAsync(NotificationScope.System, null, ct)).FirstOrDefault(x => x.Channel == NotificationChannelKind.ZaloOa && x.IsEnabled) is { } c
+        && c.Settings.TryGetValue("oaId", out var id) && System.Text.RegularExpressions.Regex.IsMatch(id ?? "", "^[0-9]{5,30}$") ? id!.Trim() : null;
+
     /// <summary>The OTP template set on T.A's SYSTEM Zalo OA channel in Admin (operator 2026-11-17); null when the channel is off or has none.</summary>
     public async Task<string?> SystemOtpTemplateIdAsync(CancellationToken ct = default) =>
         (await store.ChannelsAsync(NotificationScope.System, null, ct)).FirstOrDefault(x => x.Channel == NotificationChannelKind.ZaloOa && x.IsEnabled) is { } c
@@ -371,6 +376,8 @@ public static class NotificationServiceCollectionExtensions
         services.AddScoped<INotificationStore, SqlNotificationStore>();
         services.AddScoped<INotificationTransport, NotificationTransport>();
         services.AddScoped<NotificationSettings>();
+        // Zalo OA chat links (migration 083): the sites read whether a phone follows T.A's OA; the webhook site also writes them.
+        services.TryAddScoped<IZaloOaChatStore, SqlZaloOaChatStore>();
         services.AddHttpClient(CustomerPushSender.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15)).RemoveAllLoggers();   // endpoints carry device tokens
         services.AddScoped<ICustomerPushStore, SqlCustomerPushStore>();
         services.AddScoped<CustomerPushSender>();

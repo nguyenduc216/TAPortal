@@ -120,6 +120,10 @@ public interface IZaloOaChatStore
     /// <summary>The phone (0912345678) a Zalo user shared from their account; null when they have not.</summary>
     Task<string?> UserPhoneAsync(string userId, CancellationToken ct = default);
     Task LinkUserAsync(string userId, string phone, DateTime atUtc, CancellationToken ct = default);
+    /// <summary>Forgets the phone of a user who stopped following the OA.</summary>
+    Task UnlinkUserAsync(string userId, CancellationToken ct = default);
+    /// <summary>True when a Zalo user who follows the OA shared this phone (0912345678 or 84912345678).</summary>
+    Task<bool> PhoneLinkedAsync(string phone, CancellationToken ct = default);
     /// <summary>Open orders (awaiting or partly paid) with this number of the companies with these tax codes; the page token is created when missing.</summary>
     Task<IReadOnlyList<ZaloOaOrder>> OpenOrdersAsync(string orderNo, IReadOnlySet<string> taxCodes, CancellationToken ct = default);
     /// <summary>Open orders of those companies with a QR, made or changed since <paramref name="sinceUtc"/>, with a buyer phone, whose QR was not sent to a chat.</summary>
@@ -183,6 +187,21 @@ UPDATE dbo.ZaloOaUsers SET LastInteractionAt=CASE WHEN LastInteractionAt>@at THE
 IF @@ROWCOUNT=0 INSERT dbo.ZaloOaUsers(UserId,LastInteractionAt) VALUES(@u,@at);
 """, ("@u", userId), ("@at", atUtc));
         await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task UnlinkUserAsync(string userId, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, "UPDATE dbo.ZaloOaUsers SET Phone=NULL,LinkedAt=NULL WHERE UserId=@u", ("@u", userId));
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task<bool> PhoneLinkedAsync(string phone, CancellationToken ct = default)
+    {
+        if (NotificationCatalog.ZaloPhone(phone) is not string normalized) return false;
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, "SELECT CASE WHEN EXISTS (SELECT 1 FROM dbo.ZaloOaUsers WHERE Phone=@p) THEN 1 ELSE 0 END", ("@p", TemporaryPasswordZns.LocalPhone(normalized)));
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct)) == 1;
     }
 
     public async Task<bool> AskedSinceAsync(string userId, DateTime sinceUtc, CancellationToken ct = default)
@@ -374,6 +393,12 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         if (e.UserId is not string user) return ("Không có người dùng", false);
         // Every user_* event and a follow open (or reopen) the 7-day chat window.
         if (e.EventName.StartsWith("user_", StringComparison.Ordinal) || e.EventName == "follow") await chats.TouchUserAsync(user, e.ReceivedAtUtc, ct);
+        // Stopped following: the phone is no longer linked (Hóa đơn tự động shows "Quan tâm Zalo OA" as not done again).
+        if (e.EventName == "unfollow")
+        {
+            await chats.UnlinkUserAsync(user, ct);
+            return ("Đã bỏ liên kết số điện thoại", false);
+        }
         if (settings is null) return ("Kênh Zalo OA hệ thống đang tắt", false);
 
         // The phone shared from the user's Zalo account: link it, then send the QR of that phone's open orders of the last 7 days.
@@ -484,7 +509,7 @@ public static class ZaloOaChatEndpoints
     /// <summary>The chat services and worker (the webhook site, with a database).</summary>
     public static IServiceCollection AddZaloOaChat(this IServiceCollection services)
     {
-        services.AddScoped<IZaloOaChatStore, SqlZaloOaChatStore>();
+        Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<IZaloOaChatStore, SqlZaloOaChatStore>(services);
         services.AddScoped<ZaloOaChat>();
         services.AddHostedService<ZaloOaChatWorker>();
         return services;

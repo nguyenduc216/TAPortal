@@ -90,6 +90,13 @@ public sealed class SafeZaloOaChatTests
             Events[i] = Events[i] with { Result = result };
             return Task.CompletedTask;
         }
+        public Task UnlinkUserAsync(string userId, CancellationToken ct = default)
+        {
+            if (Users.TryGetValue(userId, out var u)) Users[userId] = (null, u.Last);
+            return Task.CompletedTask;
+        }
+        public Task<bool> PhoneLinkedAsync(string phone, CancellationToken ct = default) =>
+            Task.FromResult(NotificationCatalog.ZaloPhone(phone) is string p && Users.Values.Any(u => u.Phone == TemporaryPasswordZns.LocalPhone(p)));
         public Task<bool> AskedSinceAsync(string userId, DateTime sinceUtc, CancellationToken ct = default) =>
             Task.FromResult(Events.Any(x => x.E.UserId == userId && x.Result == ZaloOaChatText.AskedResult));
         public Task<string?> UserPhoneAsync(string userId, CancellationToken ct = default) => Task.FromResult(Users.TryGetValue(userId, out var u) ? u.Phone : null);
@@ -204,5 +211,47 @@ public sealed class SafeZaloOaChatTests
         Assert.Equal(1, await chat.ProcessAsync());
         Assert.Equal(count + 1, transport.Chats.Count);
         Assert.Equal("https://hoadon.example.vn/pay/tok_4/qr.png", transport.Chats[^1].Image);
+
+        // Hóa đơn tự động reads the follow state by phone; unfollowing the OA forgets the phone.
+        Assert.True(await chats.PhoneLinkedAsync("84912345678"));
+        var unfollow = """{"app_id":"2950270753869364218","event_name":"unfollow","timestamp":"1764560009000","oa_id":"4423143745160052600","follower":{"id":"881"}}""";
+        Assert.True(await chat.ReceiveAsync(unfollow, "mac=" + ZaloOaSignature.Mac(AppId, unfollow, "1764560009000", OaKey)));
+        await chat.ProcessAsync();
+        Assert.False(await chats.PhoneLinkedAsync("0912345678"));
+    }
+
+    // Operator 2026-12-01: "Quan tâm Zalo OA" is step 1 of the overview's first setup, once Hóa đơn tự động has an OA.
+    [Fact]
+    public async Task FollowingTheOaIsTheFirstSetupStepOnceThereIsAnOa()
+    {
+        Assert.DoesNotContain(TACustomerPortal.Web.Models.SetupProgress.Build(true, true, true, true, true, true, true, true).Steps, s => s.Key == "zalo");
+        var todo = TACustomerPortal.Web.Models.SetupProgress.Build(true, true, true, true, true, true, true, true, zaloFollowed: false);
+        Assert.Equal(("zalo", "ZaloOa"), (todo.Steps[0].Key, todo.Steps[0].Controller));
+        Assert.Same(todo.Steps[0], todo.Next);
+        Assert.True(TACustomerPortal.Web.Models.SetupProgress.Build(true, true, true, true, true, true, true, true, zaloFollowed: true).AllDone);
+
+        var store = new SafeNotificationTests.MemoryNotificationStore();
+        var settings = new NotificationSettings(store, new SafeNotificationTests.PlainProtector(), new ChatTransport(), TimeProvider.System);
+        Assert.Null(await settings.SystemOaIdAsync());
+        Assert.Empty(await settings.SaveAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, true, [], new Dictionary<string, string?>
+        {
+            ["appId"] = AppId, ["appSecret"] = "s", ["refreshToken"] = "r", ["otpTemplateId"] = "674675", ["oaId"] = "4423143745160052600"
+        }, [], Actor));
+        Assert.Equal("4423143745160052600", await settings.SystemOaIdAsync());
+        Assert.Equal("https://zalo.me/4423143745160052600", TACustomerPortal.Web.Controllers.ZaloOaController.OaLink("4423143745160052600"));
+        Assert.Contains("ID Zalo OA chỉ gồm chữ số.", NotificationCatalog.Validate(NotificationChannelKind.ZaloOa,
+            new Dictionary<string, string> { ["oaId"] = "abc" }, new Dictionary<string, string>(), false, NotificationScope.System));
+
+        // The page never names the company behind the OA (Hóa đơn tự động brand rule).
+        var view = File.ReadAllText(Path.Combine(Root(), "src", "TACustomerPortal.Web", "Views", "ZaloOa", "Index.cshtml"));
+        Assert.DoesNotContain("T.A", view);
+        Assert.Contains("data-cp-oa-copy", view);
+    }
+
+    private static string Root()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "TAPortal.sln"))) dir = dir.Parent;
+        return dir?.FullName ?? throw new InvalidOperationException("repo root not found");
     }
 }

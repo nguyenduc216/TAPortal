@@ -1222,3 +1222,25 @@ window.cpQrCanvas = async (info, source) => {
         window.print();
     });
 })();
+// "Zalo OA" page (operator 2026-12-01): "Sao chép ảnh QR" puts the OA's QR picture on the clipboard to paste in Zalo; a browser
+// that cannot copy pictures downloads it instead.
+document.addEventListener("click", async event => {
+    const button = event.target.closest("[data-cp-oa-copy]");
+    if (!button) return;
+    const status = button.closest("[data-cp-oa-share]")?.querySelector("[data-cp-oa-status]");
+    const say = text => { if (status) status.textContent = text; };
+    const src = button.getAttribute("data-cp-oa-src");
+    const picture = fetch(src, { credentials: "same-origin" }).then(r => { if (!r.ok) throw new Error("qr"); return r.blob(); });
+    try {
+        if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") throw new Error("clipboard");
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": picture })]);
+        say("Đã sao chép ảnh QR. Mở Zalo và dán (Ctrl+V hoặc nhấn giữ → Dán) để gửi khách.");
+    } catch {
+        try {
+            const url = URL.createObjectURL(await picture);
+            Object.assign(document.createElement("a"), { href: url, download: "zalo-oa-qr.png" }).click();
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+            say("Trình duyệt không cho sao chép ảnh: đã tải ảnh QR về máy để gửi kèm.");
+        } catch { say("Không tạo được ảnh QR."); }
+    }
+});
