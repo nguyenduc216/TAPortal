@@ -52,7 +52,9 @@ public static partial class ZaloOaChatText
         $"Quét mã bằng ứng dụng ngân hàng để thanh toán được xác nhận tự động, hoặc mở: {payUrl}";
 
     public const string NotFound = "Không tìm thấy đơn hàng đang chờ thanh toán với mã này cho số điện thoại Zalo của bạn. Vui lòng kiểm tra lại mã đơn, hoặc mở đường dẫn thanh toán trong tin nhắn người bán gửi.";
-    public const string AskTitle = "Nhận mã QR thanh toán qua Zalo";
+    /// <summary>The event result recorded when the share-phone card was sent (also how "asked in the last 7 days" is found).</summary>
+    public const string AskedResult = "Đã gửi yêu cầu chia sẻ số điện thoại";
+    public const string AskTitle ="Nhận mã QR thanh toán qua Zalo";
     public const string AskSubtitle = "Bấm để chia sẻ số điện thoại Zalo của bạn. Mã QR các đơn hàng đặt bằng số điện thoại này sẽ được gửi tại đây.";
     public const string Linked = "Đã ghi nhận số điện thoại Zalo của bạn. Mã QR thanh toán các đơn hàng mới đặt bằng số điện thoại này sẽ được gửi tại đây.";
 }
@@ -113,6 +115,8 @@ public interface IZaloOaChatStore
     Task<IReadOnlyList<ZaloOaPendingEvent>> PendingEventsAsync(int max, CancellationToken ct = default);
     Task MarkEventAsync(long id, string result, CancellationToken ct = default);
     Task TouchUserAsync(string userId, DateTime atUtc, CancellationToken ct = default);
+    /// <summary>True when the share-phone card was sent to this user since <paramref name="sinceUtc"/>.</summary>
+    Task<bool> AskedSinceAsync(string userId, DateTime sinceUtc, CancellationToken ct = default);
     /// <summary>The phone (0912345678) a Zalo user shared from their account; null when they have not.</summary>
     Task<string?> UserPhoneAsync(string userId, CancellationToken ct = default);
     Task LinkUserAsync(string userId, string phone, DateTime atUtc, CancellationToken ct = default);
@@ -179,6 +183,14 @@ UPDATE dbo.ZaloOaUsers SET LastInteractionAt=CASE WHEN LastInteractionAt>@at THE
 IF @@ROWCOUNT=0 INSERT dbo.ZaloOaUsers(UserId,LastInteractionAt) VALUES(@u,@at);
 """, ("@u", userId), ("@at", atUtc));
         await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task<bool> AskedSinceAsync(string userId, DateTime sinceUtc, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, "SELECT CASE WHEN EXISTS (SELECT 1 FROM dbo.ZaloOaEvents WHERE UserId=@u AND Result=@r AND ProcessedAt>=@since) THEN 1 ELSE 0 END",
+            ("@u", userId), ("@r", ZaloOaChatText.AskedResult), ("@since", sinceUtc));
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct)) == 1;
     }
 
     public async Task<string?> UserPhoneAsync(string userId, CancellationToken ct = default)
@@ -375,10 +387,17 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
             return ($"Đã liên kết số điện thoại, gửi {sentNow} mã QR", sentNow > 0);
         }
 
-        if (ZaloOaChatText.OrderCode(e.Text) is not string code) return ("Đã ghi nhận tương tác", false);
-        // Not linked yet: ask for the phone of the Zalo account instead of trusting the code.
+        var code = ZaloOaChatText.OrderCode(e.Text);
+        // Not linked yet (operator 2026-12-01: a buyer's first message after signing up has no order code): following the OA or
+        // any message brings the "share your Zalo phone" card, once per 7 days (again at once when an order code is named), so
+        // T.A's consultation chats are not flooded. The code itself is never trusted.
         if (await chats.UserPhoneAsync(user, ct) is not string linked)
-            return (await AskPhoneAsync(settings, user, ct) ?? "Đã gửi yêu cầu chia sẻ số điện thoại", false);
+        {
+            if (!(e.EventName == "follow" || e.EventName.StartsWith("user_send_", StringComparison.Ordinal))) return ("Đã ghi nhận tương tác", false);
+            if (code is null && await chats.AskedSinceAsync(user, clock.GetUtcNow().UtcDateTime - ZaloOaChatText.ChatWindow, ct)) return ("Đã ghi nhận tương tác", false);
+            return (await AskPhoneAsync(settings, user, ct) ?? ZaloOaChatText.AskedResult, false);
+        }
+        if (code is null) return ("Đã ghi nhận tương tác", false);
         var order = (await chats.OpenOrdersAsync(code, settings.TaxCodes, ct))
             .FirstOrDefault(o => NotificationCatalog.ZaloPhone(o.BuyerPhone) is string p && TemporaryPasswordZns.LocalPhone(p) == linked);
         if (order?.Token is null) return (await ReplyAsync(settings, user, ZaloOaChatText.NotFound, null, ct) ?? $"Không có đơn {code} của số đã liên kết", false);

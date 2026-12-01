@@ -90,6 +90,8 @@ public sealed class SafeZaloOaChatTests
             Events[i] = Events[i] with { Result = result };
             return Task.CompletedTask;
         }
+        public Task<bool> AskedSinceAsync(string userId, DateTime sinceUtc, CancellationToken ct = default) =>
+            Task.FromResult(Events.Any(x => x.E.UserId == userId && x.Result == ZaloOaChatText.AskedResult));
         public Task<string?> UserPhoneAsync(string userId, CancellationToken ct = default) => Task.FromResult(Users.TryGetValue(userId, out var u) ? u.Phone : null);
         public Task TouchUserAsync(string userId, DateTime atUtc, CancellationToken ct = default)
         {
@@ -148,6 +150,20 @@ public sealed class SafeZaloOaChatTests
         Assert.Equal(("881", "https://hoadon.example.vn/images/og-share.png"), (ask.User, ask.Image));
         Assert.StartsWith("ASK:", ask.Text);
         Assert.Null(chats.Users["881"].Phone);
+
+        // Operator 2026-12-01: a first message without an order code (just signed up) also brings the card, once per 7 days.
+        string Text(string user, string id, string text) => "{\"app_id\":\"2950270753869364218\",\"event_name\":\"user_send_text\",\"timestamp\":\"1764560000500\",\"sender\":{\"id\":\"" + user + "\"},\"message\":{\"text\":\"" + text + "\",\"msg_id\":\"" + id + "\"}}";
+        foreach (var (id, words) in new[] { ("h1", "Xin chào"), ("h2", "Cảm ơn") })
+        {
+            var hello = Text("992", id, words);
+            Assert.True(await chat.ReceiveAsync(hello, "mac=" + ZaloOaSignature.Mac(AppId, hello, "1764560000500", OaKey)));
+        }
+        Assert.Equal(0, await chat.ProcessAsync());
+        Assert.Single(transport.Chats, c => c.User == "992" && c.Text.StartsWith("ASK:"));
+        var follow = """{"app_id":"2950270753869364218","event_name":"follow","timestamp":"1764560000600","oa_id":"4423143745160052600","follower":{"id":"993"}}""";
+        Assert.True(await chat.ReceiveAsync(follow, "mac=" + ZaloOaSignature.Mac(AppId, follow, "1764560000600", OaKey)));
+        await chat.ProcessAsync();
+        Assert.Single(transport.Chats, c => c.User == "993" && c.Text.StartsWith("ASK:"));
 
         // Zalo reports the phone the user shared: linked, and that phone's open order goes to the chat.
         var submit = """{"app_id":"2950270753869364218","event_name":"user_submit_info","timestamp":"1764560001000","sender":{"id":"881"},"info":{"name":"An","phone":"84912345678"}}""";
