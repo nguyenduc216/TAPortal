@@ -680,14 +680,41 @@ document.addEventListener("input", event => {
         : `Sau khi ghi nhận: đã thu đủ ${money(after)}. Đơn hoàn thành.`;
 });
 
+// The invoice draft PDF inside its dialog (operator 2026-12-01). The pages may not be framed (X-Frame-Options), so the PDF is
+// fetched and shown from a blob; anything that is not a PDF (an error page) leaves the "Mở tab mới" link to try.
+async function loadPdf(dialog) {
+    if (dialog.dataset.cpPdfLoaded) return;
+    dialog.dataset.cpPdfLoaded = "1";
+    const box = dialog.querySelector("[data-cp-pdf-frame]");
+    const status = dialog.querySelector("[data-cp-pdf-status]");
+    try {
+        const response = await fetch(dialog.dataset.cpPdfSrc, { credentials: "same-origin" });
+        if (!response.ok || !(response.headers.get("content-type") || "").includes("pdf")) throw new Error("not a pdf");
+        const url = URL.createObjectURL(await response.blob());
+        const frame = document.createElement("iframe");
+        frame.src = url;
+        frame.title = "Hóa đơn nháp";
+        box.replaceChildren(frame);
+    } catch {
+        delete dialog.dataset.cpPdfLoaded;
+        if (status) status.textContent = "Chưa tải được bản nháp. Bấm \"Mở tab mới\" để thử lại.";
+    }
+}
+
 // Read-only dialogs opened by a button (order details: customer info, invoice email). Order-form dialogs have their own handler.
 document.addEventListener("click", event => {
     const opener = event.target.closest?.("[data-cp-show-dialog]");
     // preventDefault: a button inside a <summary> ("Tạo QR") opens its dialog without folding the panel.
-    if (opener) { event.preventDefault(); document.getElementById(opener.dataset.cpShowDialog)?.showModal(); return; }
+    if (opener) {
+        event.preventDefault();
+        const dialog = document.getElementById(opener.dataset.cpShowDialog);
+        dialog?.showModal();
+        if (dialog?.dataset.cpPdfSrc) loadPdf(dialog);
+        return;
+    }
     if (event.target.closest?.("form[data-cp-order-form]")) return;
     if (event.target.closest?.("[data-cp-dialog-close]")) { event.target.closest("dialog")?.close(); return; }
-    if (event.target instanceof HTMLDialogElement && event.target.matches("[data-cp-contact-dialog],[data-cp-invoice-email-dialog],[data-cp-notice-dialog],[data-cp-add-template-dialog]")) event.target.close();
+    if (event.target instanceof HTMLDialogElement && event.target.matches("[data-cp-contact-dialog],[data-cp-invoice-email-dialog],[data-cp-draft-dialog],[data-cp-notice-dialog],[data-cp-add-template-dialog]")) event.target.close();
 });
 
 // Searchable dropdowns (operator 2026-11-30): every single-choice <select> opens a list with a search box that filters

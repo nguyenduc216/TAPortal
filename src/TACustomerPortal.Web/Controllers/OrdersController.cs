@@ -163,7 +163,8 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         return View(new OrderDetailsVm(m, CanManage(m), order, status, bank, contact, qr, now, banks, invoiceSettings.IsReady,
             payUrl, await pages.InvoiceBuyerAsync(m.CustomerId, order.Id),
             (await collections.OpenCollectionsByOrderAsync(m.CustomerId)).TryGetValue(order.Id, out var inside) ? inside : null,
-            invoiceSettings.Info.Name, await store.OrderActivityAsync(m.CustomerId, order.Id), invoiceSettings.SendEmail, invoiceSettings.Mode));
+            invoiceSettings.Info.Name, await store.OrderActivityAsync(m.CustomerId, order.Id), invoiceSettings.SendEmail, invoiceSettings.Mode,
+            InvoiceSignsDrafts: !invoiceSettings.Info.ViaPartner));
     }
 
     /// <summary>Prices agreed with one customer, by product id: the order form offers them instead of the catalogue price.</summary>
@@ -255,8 +256,10 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
             Flash("Chỉ xuất hóa đơn cho đơn đã thanh toán đủ và chưa có hóa đơn.", error: true);
             return RedirectToAction(nameof(Details), new { id });
         }
-        var result = await invoicer.IssueAsync(m.CustomerId, id, manual: true, HttpContext.RequestAborted);
-        Flash(result.Message, error: result.Status is not (OrderInvoiceStatus.Issued or OrderInvoiceStatus.Draft));
+        // A draft is signed and issued as it is (operator 2026-12-01): EasyInvoice signs the unsigned invoice with the same key.
+        var fromDraft = order.InvoiceStatus == OrderInvoiceStatus.Draft;
+        var result = await invoicer.IssueAsync(m.CustomerId, id, manual: true, HttpContext.RequestAborted, fromDraft ? InvoiceIssueModes.Signed : null);
+        Flash(result.Message, error: fromDraft ? result.Status != OrderInvoiceStatus.Issued : result.Status is not (OrderInvoiceStatus.Issued or OrderInvoiceStatus.Draft));
         return RedirectToAction(nameof(Details), new { id });
     }
 
