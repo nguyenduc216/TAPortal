@@ -172,6 +172,11 @@ public interface IOrderInvoiceStore
     Task CompleteAsync(Guid customerId, Guid orderId, OrderInvoiceIssued issued, string? note, CancellationToken ct = default);
     /// <summary>Signing failed and a draft was created at the provider: status DRAFT with <paramref name="note"/>, no automatic retry.</summary>
     Task DraftAsync(Guid customerId, Guid orderId, string note, CancellationToken ct = default);
+    /// <summary>
+    /// The draft was deleted at the provider (operator 2026-12-01): status NONE, no automatic invoice for the order any more, and a
+    /// new invoice code so a later invoice never reuses the deleted draft's key. False when the order is no longer a draft.
+    /// </summary>
+    Task<bool> DraftRemovedAsync(Guid customerId, Guid orderId, string newInvoiceCode, CancellationToken ct = default);
     /// <summary>Leaves the order PENDING and tries again from <paramref name="nextAttemptAt"/>.</summary>
     Task RetryLaterAsync(Guid customerId, Guid orderId, DateTime nextAttemptAt, string error, CancellationToken ct = default);
     Task FailAsync(Guid customerId, Guid orderId, string error, CancellationToken ct = default);
@@ -464,6 +469,42 @@ public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi in
         logger.LogInformation("ORDER_INVOICE_ISSUED provider={Provider} order={OrderNo} code={Code} number={Number} again={Again} manual={Manual}",
             p.Code, job.OrderNo, job.InvoiceCode, result.InvoiceNumber, result.AlreadyIssued, manual);
         return new(OrderInvoiceStatus.Issued, result.InvoiceNumber is string n ? $"Đã xuất hóa đơn số {n}." : "Đã xuất hóa đơn.", result.InvoiceNumber);
+    }
+
+    /// <summary>
+    /// Deletes the order's unsigned draft on SoftDreams EasyInvoice (operator 2026-12-01). A draft already signed on EasyInvoice
+    /// is not deleted: the order takes the issued invoice instead. A draft already gone there is treated as deleted.
+    /// </summary>
+    public async Task<OrderInvoiceOutcome> RemoveDraftAsync(Guid customerId, Guid orderId, string orderNo, string invoiceCode, CancellationToken ct = default)
+    {
+        var settings = await store.SettingsAsync(customerId, ct);
+        var p = settings.Info;
+        if (settings.Info.ViaPartner) return new(OrderInvoiceStatus.Draft, $"Hủy bản nháp trên {p.Short}: hệ thống chưa hủy được tự động với nhà cung cấp này.");
+        try
+        {
+            if (easyInvoice is null || EasyInvoiceLogin(settings, secrets) is not { } login) throw new EasyInvoiceNotConnectedException();
+            var pattern = EasyInvoiceXml.Pattern(settings);
+            var existing = (await easyInvoice.GetByIkeysAsync(login, [invoiceCode], pattern, ct)).FirstOrDefault(i => i.Ikey == invoiceCode);
+            if (existing is { IsIssued: true })
+            {
+                await store.CompleteAsync(customerId, orderId, new(existing.No, existing.LookupCode, null, true), "Hóa đơn đã được ký trên " + p.Name + ".", ct);
+                return new(OrderInvoiceStatus.Issued, $"Không hủy: bản nháp đã được ký và phát hành trên {p.Name}" + (existing.No is string no ? $" (số {no})." : "."), existing.No);
+            }
+            if (existing is not null && !existing.IsCancelled)
+            {
+                try { await easyInvoice.RemoveDraftAsync(login, pattern, invoiceCode, ct); }
+                catch (EasyInvoiceApiException gone) when (EasyInvoiceResponse.IsIkeyNotFound(gone)) { }
+            }
+        }
+        catch (Exception ex) when (ex is EasyInvoiceApiException or EasyInvoiceNotConnectedException or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "ORDER_INVOICE_DRAFT_NOT_REMOVED order={OrderNo} code={Code}", orderNo, invoiceCode);
+            return new(OrderInvoiceStatus.Draft, "Chưa hủy được bản nháp: " + Reason(ex, p));
+        }
+        if (!await store.DraftRemovedAsync(customerId, orderId, OrderInvoiceRules.InvoiceCode(orderNo, Guid.NewGuid()), ct))
+            return new(OrderInvoiceStatus.None, "Đơn không còn ở trạng thái hóa đơn nháp.");
+        logger.LogInformation("ORDER_INVOICE_DRAFT_REMOVED order={OrderNo} code={Code}", orderNo, invoiceCode);
+        return new(OrderInvoiceStatus.None, $"Đã hủy hóa đơn nháp trên {p.Name}. Đơn chuyển sang không xuất hóa đơn; bấm Xuất hóa đơn nếu cần xuất lại.");
     }
 
     private Task<OrderInvoiceOutcome> Draft(Guid customerId, Guid orderId, OrderInvoiceJob job, bool manual, CancellationToken ct, CustomerInvoiceProvider p) =>

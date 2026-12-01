@@ -831,6 +831,14 @@ public sealed class SafeCustomerEInvoiceTests
             NextAttempt.Remove(orderId);
             return Task.CompletedTask;
         }
+        public Task<bool> DraftRemovedAsync(Guid customerId, Guid orderId, string newInvoiceCode, CancellationToken ct = default)
+        {
+            if (Payments.Orders.FirstOrDefault(x => x.Customer == customerId && x.Order.Id == orderId).Order is not { InvoiceStatus: OrderInvoiceStatus.Draft }) return Task.FromResult(false);
+            Update(orderId, o => o with { InvoiceStatus = OrderInvoiceStatus.None, InvoiceCode = newInvoiceCode, AutoIssueInvoice = false, InvoiceIssueMode = null, InvoiceError = null });
+            NextAttempt.Remove(orderId);
+            return Task.FromResult(true);
+        }
+
         public Task DraftAsync(Guid customerId, Guid orderId, string note, CancellationToken ct = default)
         {
             Update(orderId, o => o with { InvoiceStatus = OrderInvoiceStatus.Draft, InvoiceError = note });

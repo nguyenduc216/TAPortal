@@ -86,6 +86,8 @@ public interface IEasyInvoiceApi
     Task<IReadOnlyList<EasyInvoiceInfo>> GetByIkeysAsync(EasyInvoiceCredentials login, IReadOnlyList<string> ikeys, string? pattern = null, CancellationToken ct = default);
     /// <summary>getInvoicePdf Option 0: the invoice PDF.</summary>
     Task<byte[]> GetPdfAsync(EasyInvoiceCredentials login, string pattern, string ikey, CancellationToken ct = default);
+    /// <summary>removeUnsignedInvoice: deletes an invoice that is not signed yet (a draft); a signed one cannot be removed.</summary>
+    Task RemoveDraftAsync(EasyInvoiceCredentials login, string pattern, string ikey, CancellationToken ct = default);
 }
 
 public sealed class EasyInvoiceApi(HttpClient http, IOptions<EasyInvoiceOptions> options, TimeProvider clock, ILogger<EasyInvoiceApi> logger) : IEasyInvoiceApi
@@ -121,6 +123,9 @@ public sealed class EasyInvoiceApi(HttpClient http, IOptions<EasyInvoiceOptions>
         var data = EasyInvoiceResponse.Parse(Encoding.UTF8.GetString(bytes), ikey, (int)response.StatusCode);
         return EasyInvoiceResponse.FindPdf(data) ?? throw new EasyInvoiceApiException("5", "EMPTY", "Không nhận được file PDF.");
     }
+
+    public async Task RemoveDraftAsync(EasyInvoiceCredentials login, string pattern, string ikey, CancellationToken ct = default) =>
+        await PostAsync(login, "api/business/removeUnsignedInvoice", new { Ikey = ikey, Pattern = pattern, Serial = "" }, ikey, ct);
 
     private async Task<JsonElement?> PostAsync(EasyInvoiceCredentials login, string resource, object body, string? ikey, CancellationToken ct)
     {

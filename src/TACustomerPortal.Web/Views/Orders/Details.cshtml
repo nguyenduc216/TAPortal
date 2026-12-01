@@ -314,13 +314,16 @@
         }
         else
         {
-            <p class="cp-muted" style="margin:12px 0 0">Bản nháp chưa có số, chưa gửi cơ quan thuế. Duyệt, ký và phát hành trên @draftProvider.</p>
+            <p class="cp-muted" style="margin:12px 0 0">Bản nháp chưa có số, chưa gửi cơ quan thuế. Duyệt, ký và phát hành hoặc hủy trên @draftProvider.</p>
         }
         <div class="cp-dialog__foot">
             <a class="cp-btn cp-btn--ghost" asp-action="InvoicePdf" asp-route-id="@o.Id" target="_blank" rel="noopener">@UiIcon.Render("external-link")<span>Mở tab mới</span></a>
             <button type="button" class="cp-btn cp-btn--ghost" data-cp-dialog-close>Đóng</button>
             @if (signDraft)
             {
+                <form method="post" asp-action="RemoveInvoiceDraft" asp-route-id="@o.Id" style="margin-right:auto" data-cp-remove-draft-form onsubmit="return confirm('Hủy hóa đơn nháp của đơn @o.OrderNo trên @draftProvider? Bản nháp bị xóa, đơn chuyển sang không xuất hóa đơn.')">
+                    <button class="cp-btn cp-btn--danger" type="submit" data-cp-remove-draft>@UiIcon.Render("trash")<span>Hủy bản nháp</span></button>
+                </form>
                 <form method="post" asp-action="IssueInvoice" asp-route-id="@o.Id" data-cp-sign-draft-form onsubmit="return confirm('Ký số và phát hành hóa đơn cho đơn @o.OrderNo? Hóa đơn được cấp số và gửi cơ quan thuế.')">
                     <button class="cp-btn cp-btn--primary" type="submit" data-cp-sign-draft>@UiIcon.Render("send")<span>Ký số và phát hành</span></button>
                 </form>
