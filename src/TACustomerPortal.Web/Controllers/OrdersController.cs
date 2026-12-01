@@ -26,13 +26,14 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
     }
 
     [HttpGet]
-    public async Task<IActionResult> Create(Guid? contactId)
+    public async Task<IActionResult> Create(Guid? contactId, [FromServices] IOrderInvoiceStore invoices)
     {
         if (await Current() is not { } m) return SelectCustomer();
         if (!CanManage(m)) return Forbid();
         var settings = await store.SettingsAsync(m.CustomerId);
         var banks = (await store.BankAccountsAsync(m.CustomerId)).Where(b => b.IsActive && b.ReceiveAccount is not null).ToList();
         var input = new OrderInput { PricesIncludeTax = settings.PricesIncludeTaxDefault, ContactId = contactId, BankAccountId = banks.FirstOrDefault(b => b.IsDefault)?.Id ?? banks.FirstOrDefault()?.Id, QrExpireMinutes = settings.DefaultQrExpireMinutes, AutoIssueInvoice = settings.AutoIssueInvoiceDefault };
+        input.InvoiceMode = OrderInvoiceChoice.Of(input.AutoIssueInvoice, null, (await invoices.SettingsAsync(m.CustomerId)).Mode);
         return await CreateView(m, input);
     }
 
@@ -56,7 +57,7 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
 
     /// <summary>A draft (no QR, no money yet) can be edited; once the QR exists the amount is fixed.</summary>
     [HttpGet]
-    public async Task<IActionResult> Edit(Guid id, [FromServices] IPaymentCollectionStore collections)
+    public async Task<IActionResult> Edit(Guid id, [FromServices] IPaymentCollectionStore collections, [FromServices] IOrderInvoiceStore invoices)
     {
         if (await Current() is not { } m) return SelectCustomer();
         if (!CanManage(m)) return Forbid();
@@ -72,6 +73,7 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         {
             ContactId = order.ContactId, BankAccountId = order.BankAccountId, Description = order.Description, QrExpireMinutes = order.QrExpireMinutes,
             AutoIssueInvoice = order.AutoIssueInvoice, PricesIncludeTax = includes,
+            InvoiceMode = OrderInvoiceChoice.Of(order.AutoIssueInvoice, order.InvoiceIssueMode, (await invoices.SettingsAsync(m.CustomerId)).Mode),
             Lines = order.Lines.Select(l => new OrderLineInput
             {
                 ItemName = l.ItemName, UnitName = l.UnitName, Quantity = l.Quantity, TaxRate = l.TaxRateCode, ProductId = l.ProductId,
@@ -130,8 +132,15 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         var (lines, remember, typed) = ReadLines(input, catalog);
         if (!ModelState.IsValid || bank is null) return null;
         lines = await LinkProductsAsync(m, lines, typed, input.PricesIncludeTax, catalog.Values);
+        // Xuất hóa đơn / xuất hóa đơn nháp / không xuất (operator 2026-12-01); an older form only ticks AutoIssueInvoice.
+        string? invoiceMode = null;
+        if (InvoiceIssueModes.IsValid(input.InvoiceMode))
+        {
+            input.AutoIssueInvoice = input.InvoiceMode != InvoiceIssueModes.None;
+            invoiceMode = input.AutoIssueInvoice ? input.InvoiceMode : null;
+        }
         return (new NewOrder(input.ContactId, bank.Id, string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim(), input.QrExpireMinutes,
-            input.AutoIssueInvoice, lines, input.PricesIncludeTax), remember);
+            input.AutoIssueInvoice, lines, input.PricesIncludeTax, invoiceMode), remember);
     }
 
     public async Task<IActionResult> Details(Guid id, [FromServices] IOrderInvoiceStore invoices, [FromServices] IOrderPageStore pages, [FromServices] IPaymentCollectionStore collections)
@@ -154,7 +163,7 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         return View(new OrderDetailsVm(m, CanManage(m), order, status, bank, contact, qr, now, banks, invoiceSettings.IsReady,
             payUrl, await pages.InvoiceBuyerAsync(m.CustomerId, order.Id),
             (await collections.OpenCollectionsByOrderAsync(m.CustomerId)).TryGetValue(order.Id, out var inside) ? inside : null,
-            invoiceSettings.Info.Name, await store.OrderActivityAsync(m.CustomerId, order.Id), invoiceSettings.SendEmail));
+            invoiceSettings.Info.Name, await store.OrderActivityAsync(m.CustomerId, order.Id), invoiceSettings.SendEmail, invoiceSettings.Mode));
     }
 
     /// <summary>Prices agreed with one customer, by product id: the order form offers them instead of the catalogue price.</summary>
@@ -321,9 +330,12 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
             return RedirectToAction(nameof(Details), new { id });
         }
         var settings = await invoices.SettingsAsync(m.CustomerId);
-        var issue = input.IssueInvoice && settings.IsReady;
+        // Xuất hóa đơn / xuất hóa đơn nháp / không xuất (operator 2026-12-01); a tick from an older form follows the settings.
+        var mode = InvoiceIssueModes.IsValid(input.InvoiceMode) ? input.InvoiceMode!
+            : OrderInvoiceChoice.Of(input.IssueInvoice, order.InvoiceIssueMode, settings.Mode);
+        var issue = mode != InvoiceIssueModes.None && settings.IsReady;
         var result = await payments.CompleteAsync(m.CustomerId, await store.MerchantIdAsync(m.CustomerId), order with { Status = status },
-            new ManualPayment(input.Amount!.Value, input.Method!, input.Note, issue), Actor);
+            new ManualPayment(input.Amount!.Value, input.Method!, input.Note, issue, issue ? mode : null), Actor);
         if (result.Error is not null)
         {
             Flash(result.Error, error: true);
@@ -337,11 +349,11 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         var failed = false;
         if (done.Status == OrderStatus.Paid && issue && done.InvoiceStatus != OrderInvoiceStatus.Issued)
         {
-            var invoice = await invoicer.IssueAsync(m.CustomerId, id, manual: true, HttpContext.RequestAborted);
+            var invoice = await invoicer.IssueAsync(m.CustomerId, id, manual: true, HttpContext.RequestAborted, mode);
             message += " " + invoice.Message;
             failed = invoice.Status is not (OrderInvoiceStatus.Issued or OrderInvoiceStatus.Draft);
         }
-        else if (done.Status == OrderStatus.Paid) message += input.IssueInvoice && !settings.IsReady ? " Chưa cài đặt hóa đơn điện tử nên chưa xuất hóa đơn." : " Không xuất hóa đơn điện tử.";
+        else if (done.Status == OrderStatus.Paid) message += mode != InvoiceIssueModes.None && !settings.IsReady ? " Chưa cài đặt hóa đơn điện tử nên chưa xuất hóa đơn." : " Không xuất hóa đơn điện tử.";
         Flash(message, error: failed);
         return RedirectToAction(nameof(Details), new { id });
     }

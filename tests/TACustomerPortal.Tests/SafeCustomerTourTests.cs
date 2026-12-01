@@ -26,7 +26,7 @@ public sealed class SafeCustomerTourTests
     [InlineData("password", "Account", "ChangePassword.cshtml", new[] { "asp-for=\"CurrentPassword\"", "asp-for=\"NewPassword\"", "type=\"submit\"" })]
     [InlineData("banks", "Banks", "Index.cshtml", new[] { "asp-action=\"Add\"", "asp-action=\"Sync\"", "data-cp-empty", "cp-table-wrap" })]
     [InlineData("orders", "Orders", "Index.cshtml", new[] { "data-cp-order-cards", "cp-search", "id=\"ordersTable\"", "data-cp-empty" })]
-    [InlineData("order-create", "Orders", "Create.cshtml", new[] { "id=\"ContactId\"", "id=\"BankAccountId\"", "_QrLifetime", "id=\"orderLines\"", "name=\"AutoIssueInvoice\"", "data-cp-order-total" })]
+    [InlineData("order-create", "Orders", "Create.cshtml", new[] { "id=\"ContactId\"", "id=\"BankAccountId\"", "_QrLifetime", "id=\"orderLines\"", "name=\"InvoiceMode\"", "data-cp-order-total" })]
     [InlineData("payment-settings", "PaymentSettings", "Index.cshtml", new[] { "name=\"AutoIssueInvoiceDefault\"", "data-cp-vat-default", "_QrLifetime", "cp-note" })]
     [InlineData("einvoice", "EInvoice", "Index.cshtml", new[] { "data-cp-einvoice-account", "data-cp-einvoice-settings", "data-cp-readiness", "data-cp-einvoice-guide" })]
     public void EachGuidedPageHasItsTourAndAnchors(string tour, string folder, string file, string[] anchors)

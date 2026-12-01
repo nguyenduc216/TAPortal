@@ -1264,7 +1264,7 @@ public sealed class SafeCustomerPaymentsTests
         {
             var no = $"DH{DateTime.UtcNow.AddHours(7):yyMMdd}-{Orders.Count(o => o.Customer == customerId) + 1:0000}";
             var saved = new Order(Guid.NewGuid(), no, order.ContactId, null, order.BankAccountId, order.Description, order.Amount, 0, OrderStatus.Draft, null, null, null, null,
-                order.QrExpireMinutes, null, order.AutoIssueInvoice, "NONE", null, DateTime.UtcNow, order.Lines, PricesIncludeTax: order.PricesIncludeTax);
+                order.QrExpireMinutes, null, order.AutoIssueInvoice, "NONE", null, DateTime.UtcNow, order.Lines, PricesIncludeTax: order.PricesIncludeTax, InvoiceIssueMode: order.InvoiceIssueMode);
             Orders.Add((customerId, saved));
             return Task.FromResult((saved.Id, no));
         }
@@ -1273,7 +1273,7 @@ public sealed class SafeCustomerPaymentsTests
             var i = Orders.FindIndex(o => o.Customer == customerId && o.Order.Id == id);
             if (i < 0 || !Orders[i].Order.IsEditable) return Task.FromResult(false);
             Orders[i] = (customerId, Orders[i].Order with { ContactId = order.ContactId, BankAccountId = order.BankAccountId, Description = order.Description, Amount = order.Amount,
-                QrExpireMinutes = order.QrExpireMinutes, AutoIssueInvoice = order.AutoIssueInvoice, Lines = order.Lines, PricesIncludeTax = order.PricesIncludeTax, LastError = null });
+                QrExpireMinutes = order.QrExpireMinutes, AutoIssueInvoice = order.AutoIssueInvoice, Lines = order.Lines, PricesIncludeTax = order.PricesIncludeTax, InvoiceIssueMode = order.InvoiceIssueMode, LastError = null });
             return Task.FromResult(true);
         }
         public Task UpdateOrderAsync(Guid customerId, Order order, Guid actor)
@@ -1295,7 +1295,7 @@ public sealed class SafeCustomerPaymentsTests
             var after = o.PaidAmount + p.Amount;
             var status = after >= o.Amount ? OrderStatus.Paid : OrderStatus.Partial;
             ManualPayments.Add((orderId, p));
-            Orders[i] = (customerId, o with { PaidAmount = after, Status = status, AutoIssueInvoice = p.IssueInvoice, ManualPaidAmount = o.ManualPaidAmount + p.Amount,
+            Orders[i] = (customerId, o with { PaidAmount = after, Status = status, AutoIssueInvoice = p.IssueInvoice, InvoiceIssueMode = p.IssueInvoice ? p.InvoiceMode ?? o.InvoiceIssueMode : null, ManualPaidAmount = o.ManualPaidAmount + p.Amount,
                 InvoiceStatus = status == OrderStatus.Paid && p.IssueInvoice && o.InvoiceStatus == "NONE" ? "PENDING" : o.InvoiceStatus, LastError = null });
             return Task.FromResult(new ManualPaymentResult("OK", status, after, o.Amount));
         }

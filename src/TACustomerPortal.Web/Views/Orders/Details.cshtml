@@ -63,7 +63,7 @@
                     <div><dt>@UiIcon.Render("clock")QR hết hạn</dt><dd>@PaymentText.VietnamTime(o.ExpiresAt)</dd></div>
                     <div><dt>@UiIcon.Render("user")Khách hàng</dt><dd>@if (Model.Contact is { } who) {<button type="button" class="cp-linkbtn" data-cp-show-dialog="contactDialog" title="Xem thông tin khách hàng">@who.Name</button>} else {<span>Khách lẻ</span>}</dd></div>
                     <div><dt>@UiIcon.Render("building-bank")Nhận tiền vào</dt><dd>@(Model.Bank is { } b ? $"{b.BankName} — {b.ReceiveAccount}" : "—")</dd></div>
-                    <div data-cp-invoice="@o.InvoiceStatus"><dt>@UiIcon.Render("file-text")Hóa đơn điện tử</dt><dd>@(o.AutoIssueInvoice ? "Tự động xuất khi thanh toán đủ" : "Không tự động") <span class="cp-badge @invoiceCss">@invoiceLabel</span>
+                    <div data-cp-invoice="@o.InvoiceStatus"><dt>@UiIcon.Render("file-text")Hóa đơn điện tử</dt><dd>@OrderInvoiceChoice.Label(OrderInvoiceChoice.Of(o.AutoIssueInvoice, o.InvoiceIssueMode, Model.InvoiceMode)) <span class="cp-badge @invoiceCss">@invoiceLabel</span>
                         @if (o.InvoiceNumber is string number) {<div>Số hóa đơn <span class="cp-code">@number</span> · @PaymentText.VietnamTime(o.InvoiceIssuedAt)</div>}
                         @if (o.InvoiceEmailedAt is not null) {<div class="cp-muted">Đã yêu cầu @(Model.InvoiceProvider ?? "phần mềm hóa đơn") gửi email cho người mua. <button type="button" class="cp-linkbtn" data-cp-show-dialog="invoiceEmailDialog">Xem email đã gửi</button></div>}</dd></div>
                     @if (Model.InvoiceBuyer is { IsSet: true } payer)
@@ -208,7 +208,8 @@
 </div>
 @if (canComplete)
 {
-    var invoiceDefault = Model.InvoiceReady && o.AutoIssueInvoice;
+    // One of three (operator 2026-12-01): starts at the order's own choice (or the settings' way for older orders).
+    var invoiceDefault = Model.InvoiceReady ? OrderInvoiceChoice.Of(o.AutoIssueInvoice, o.InvoiceIssueMode, Model.InvoiceMode) : InvoiceIssueModes.None;
     <dialog class="cp-dialog" id="completeDialog" aria-labelledby="completeDialogTitle" data-cp-complete-dialog data-amount="@o.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-paid="@o.PaidAmount.ToString(System.Globalization.CultureInfo.InvariantCulture)">
         <div class="cp-dialog__head"><strong id="completeDialogTitle">Hoàn thành đơn @o.OrderNo</strong><button type="button" class="cp-dialog__close" data-cp-dialog-close aria-label="Đóng">×</button></div>
         <form method="post" asp-action="Complete" asp-route-id="@o.Id" class="cp-complete" data-cp-complete-form>
@@ -229,11 +230,15 @@
                 <label class="cp-label" for="completeNote">Ghi chú <span class="cp-muted">(không bắt buộc)</span></label>
                 <div class="cp-input-wrap">@UiIcon.Render("pencil")<input class="cp-input" id="completeNote" name="Note" maxlength="500" placeholder="VD: thu tại quầy, người nhận tiền…" /></div>
             </div>
-            <label class="cp-check" style="margin-bottom:6px">
-                <input type="checkbox" name="IssueInvoice" value="true" checked="@invoiceDefault" disabled="@(!Model.InvoiceReady)" data-cp-complete-invoice />
-                <span><strong>Xuất hóa đơn điện tử</strong> khi đơn đã thu đủ</span>
-            </label>
-            <div class="cp-hint" style="margin-bottom:12px">@(Model.InvoiceReady ? "Tích: hệ thống xuất hóa đơn ngay khi đơn đủ tiền. Không tích: chỉ cập nhật đơn đã hoàn thành, không xuất hóa đơn." : "Chưa cài đặt hóa đơn điện tử nên không xuất được hóa đơn từ đơn này.")</div>
+            <div class="cp-field">
+                <span class="cp-label">Hóa đơn điện tử <span class="cp-muted">(khi đơn đã thu đủ)</span></span>
+                <div class="cp-seg" role="radiogroup" aria-label="Hóa đơn điện tử" style="margin-bottom:0">
+                    <label><input type="radio" name="InvoiceMode" value="@InvoiceIssueModes.Signed" checked="@(invoiceDefault == InvoiceIssueModes.Signed)" disabled="@(!Model.InvoiceReady)" /><strong>@UiIcon.Render("file-invoice") Xuất hóa đơn</strong><small>Ký số, gửi cơ quan thuế</small></label>
+                    <label><input type="radio" name="InvoiceMode" value="@InvoiceIssueModes.Draft" checked="@(invoiceDefault == InvoiceIssueModes.Draft)" disabled="@(!Model.InvoiceReady)" /><strong>@UiIcon.Render("pencil") Xuất hóa đơn nháp</strong><small>Chờ duyệt, ký thủ công</small></label>
+                    <label><input type="radio" name="InvoiceMode" value="@InvoiceIssueModes.None" checked="@(invoiceDefault == InvoiceIssueModes.None)" /><strong>@UiIcon.Render("ban") Không xuất</strong><small>Chỉ hoàn thành đơn</small></label>
+                </div>
+                <div class="cp-hint" style="margin-bottom:12px">@(Model.InvoiceReady ? "Hệ thống xuất ngay khi đơn đủ tiền: hóa đơn đã ký, hoặc bản nháp để duyệt và ký trên " + (Model.InvoiceProvider ?? "nhà cung cấp hóa đơn") + "." : "Chưa cài đặt hóa đơn điện tử nên chỉ hoàn thành đơn, không xuất hóa đơn.")</div>
+            </div>
             <div class="cp-alert cp-alert--ok" role="status" data-cp-complete-summary>@UiIcon.Render("info-circle")<span>Sau khi ghi nhận: đã thu đủ @PaymentText.Money(o.Amount). Đơn hoàn thành.</span></div>
             <div class="cp-dialog__foot">
                 <button type="button" class="cp-btn cp-btn--ghost" data-cp-dialog-close>Để sau</button>

@@ -136,7 +136,10 @@ public sealed class CompleteOrderInput
     public decimal? Amount { get; set; }
     public string? Method { get; set; }
     public string? Note { get; set; }
+    /// <summary>Older form: a tick meant "issue as the settings say".</summary>
     public bool IssueInvoice { get; set; }
+    /// <summary>One of three (operator 2026-12-01): SIGNED (xuất hóa đơn), DRAFT (xuất hóa đơn nháp), NONE (không xuất).</summary>
+    public string? InvoiceMode { get; set; }
 }
 
 public sealed class OrderInput
@@ -156,6 +159,12 @@ public sealed class OrderInput
     [Range(0, 59, ErrorMessage = "Số phút từ 0 đến 59.")] public int? QrExpireMins { get; set; }
 
     public bool AutoIssueInvoice { get; set; } = true;
+
+    /// <summary>
+    /// Hóa đơn điện tử of this order, one of three (operator 2026-12-01): SIGNED (xuất hóa đơn), DRAFT (xuất hóa đơn nháp) or
+    /// NONE; when paid in full the invoice is made that way. Not posted (older forms): <see cref="AutoIssueInvoice"/> decides.
+    /// </summary>
+    public string? InvoiceMode { get; set; }
 
     /// <summary>
     /// "Đơn giá đã gồm VAT" on the order (default from Cài đặt thanh toán, itself off by default): prices including VAT are
@@ -183,9 +192,26 @@ public sealed class OrderLineInput
 /// Banks: the active receiving accounts offered when (re)issuing the QR of a draft or expired order. PayUrl: the order's
 /// public payment page; InvoiceBuyer: the tax code and invoice name the payer corrected there.
 /// </summary>
+/// <summary>How an order's invoice is made, one of <see cref="InvoiceIssueModes"/> (operator 2026-12-01).</summary>
+public static class OrderInvoiceChoice
+{
+    /// <summary>The order's choice: none when not issuing; otherwise its own way, else the e-invoice settings' (signed unless drafts).</summary>
+    public static string Of(bool autoIssue, string? orderMode, string settingsMode) =>
+        !autoIssue ? InvoiceIssueModes.None
+        : orderMode is InvoiceIssueModes.Signed or InvoiceIssueModes.Draft ? orderMode
+        : settingsMode == InvoiceIssueModes.Draft ? InvoiceIssueModes.Draft : InvoiceIssueModes.Signed;
+
+    public static string Label(string mode) => mode switch
+    {
+        InvoiceIssueModes.Signed => "Tự động xuất hóa đơn khi thanh toán đủ",
+        InvoiceIssueModes.Draft => "Tự động xuất hóa đơn nháp khi thanh toán đủ",
+        _ => "Không xuất hóa đơn",
+    };
+}
+
 public sealed record OrderDetailsVm(CustomerMembership Customer, bool CanManage, Order Order, string Status, BankAccount? Bank, Contact? Contact, string? QrSvg, DateTime UtcNow,
     IReadOnlyList<BankAccount> Banks, bool InvoiceReady = false, string? PayUrl = null, InvoiceBuyer? InvoiceBuyer = null, (Guid Id, string CollectionNo)? InCollection = null,
-    string? InvoiceProvider = null, OrderActivity? Activity = null, bool InvoiceSendsEmail = true)
+    string? InvoiceProvider = null, OrderActivity? Activity = null, bool InvoiceSendsEmail = true, string InvoiceMode = InvoiceIssueModes.None)
 {
     public IReadOnlyList<TimelineStep> Timeline => OrderTimeline.Build(Order, Status, Activity ?? OrderActivity.Empty, InvoiceProvider, InvoiceSendsEmail, Contact?.Email is { Length: > 0 });
 }

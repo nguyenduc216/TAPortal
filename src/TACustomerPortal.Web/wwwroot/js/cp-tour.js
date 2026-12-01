@@ -83,7 +83,7 @@
                 { target: '#BankAccountId', up: '.cp-field', title: 'Tài khoản nhận tiền', text: 'Tài khoản ngân hàng sẽ nhận tiền của đơn này. Mã QR được tạo theo tài khoản bạn chọn.' },
                 { target: '[data-cp-duration]', up: '.cp-field', title: 'Thời hạn mã QR', text: 'Thời hạn của mã QR khi bạn tạo mã cho đơn này. Mặc định lấy theo Cài đặt thanh toán, tối đa 30 ngày.' },
                 { target: '#orderLines', up: '.cp-card', title: 'Hàng hóa / dịch vụ', text: 'Bấm "Chọn sản phẩm" để lấy nhanh từ danh mục, hoặc "Thêm dòng nhập tay". Ô ở đầu danh sách chọn đơn giá chưa gồm hay đã gồm VAT.' },
-                { target: 'input[type="checkbox"][name="AutoIssueInvoice"]', up: '.cp-check', title: 'Tự động xuất hóa đơn', text: 'Khi bật, hóa đơn điện tử được xuất ngay lúc đơn nhận đủ tiền, không cần thao tác thêm.' },
+                { target: 'input[type="radio"][name="InvoiceMode"]', up: '.cp-seg', title: 'Hóa đơn điện tử', text: 'Chọn một trong ba: xuất hóa đơn (ký số), xuất hóa đơn nháp (duyệt và ký thủ công) hoặc không xuất. Hệ thống làm theo lựa chọn ngay khi đơn nhận đủ tiền.' },
                 { target: '[data-cp-order-total]', up: '.cp-total', title: 'Lưu đơn hàng', text: 'Kiểm tra tổng thanh toán rồi bấm "Lưu đơn hàng". Mã QR tạo ở bước sau, trên trang chi tiết đơn; khi chưa có QR, đơn vẫn sửa được.' },
             ],
         },

@@ -66,8 +66,9 @@ IF @@ROWCOUNT=0 INSERT dbo.CustomerInvoiceSettings(CustomerId,Provider,ProviderA
 SELECT TOP (@max) o.CustomerId,o.Id
 FROM dbo.CustomerOrders o JOIN dbo.CustomerInvoiceSettings s ON s.CustomerId=o.CustomerId
 WHERE o.Status='PAID' AND o.AutoIssueInvoice=1 AND o.InvoiceStatus IN ('NONE','PENDING')
-  AND s.AutoIssueEnabled=1 AND (s.ProviderAccountId IS NOT NULL OR s.ProviderSecret IS NOT NULL) AND s.InvoicePattern IS NOT NULL AND s.InvoiceSeries IS NOT NULL
-  AND s.AutoIssueFrom IS NOT NULL AND o.PaidAt>=s.AutoIssueFrom
+  AND (s.ProviderAccountId IS NOT NULL OR s.ProviderSecret IS NOT NULL) AND s.InvoicePattern IS NOT NULL AND s.InvoiceSeries IS NOT NULL
+  -- An order that chose how (InvoiceIssueMode, migration 082) is issued that way even when automatic issuing is off.
+  AND (o.InvoiceIssueMode IS NOT NULL OR s.AutoIssueEnabled=1 AND s.AutoIssueFrom IS NOT NULL AND o.PaidAt>=s.AutoIssueFrom)
   AND (o.InvoiceNextAttemptAt IS NULL OR o.InvoiceNextAttemptAt<=@now) AND (o.InvoiceLockedUntil IS NULL OR o.InvoiceLockedUntil<@now)
 ORDER BY o.PaidAt
 """, ("@max", max), ("@now", utcNow));
@@ -111,7 +112,7 @@ WHERE Id=@id AND CustomerId=@c
         await using (var read = Command(cn, tx, """
 SELECT o.OrderNo,o.Description,o.InvoiceCode,o.InvoiceAttempts,m.MerchantId,
  CASE WHEN o.InvoiceBuyerTaxCode IS NOT NULL AND ISNULL(b.BuyerType,'INDIVIDUAL') NOT IN ('HOUSEHOLD','BUSINESS','ORGANIZATION') THEN 'BUSINESS' ELSE b.BuyerType END,
- COALESCE(o.InvoiceBuyerName,b.Name),COALESCE(o.InvoiceBuyerName,b.LegalName),COALESCE(o.InvoiceBuyerTaxCode,b.TaxCode),b.Address,b.Phone,b.Email
+ COALESCE(o.InvoiceBuyerName,b.Name),COALESCE(o.InvoiceBuyerName,b.LegalName),COALESCE(o.InvoiceBuyerTaxCode,b.TaxCode),b.Address,b.Phone,b.Email,o.InvoiceIssueMode
 FROM dbo.CustomerOrders o
 LEFT JOIN dbo.CustomerBuyers b ON b.Id=o.ContactId AND b.CustomerId=o.CustomerId
 OUTER APPLY (SELECT TOP 1 tm.MerchantId FROM dbo.TingeeMerchants tm WHERE tm.CustomerId=o.CustomerId ORDER BY tm.CreatedAt DESC) m
@@ -121,7 +122,7 @@ WHERE o.Id=@id AND o.CustomerId=@c
         {
             await r.ReadAsync(ct);
             job = new(customerId, orderId, r.GetString(0), S(r, 1), r.GetString(2), r.GetInt32(3), r.IsDBNull(4) ? null : r.GetInt64(4),
-                S(r, 5), S(r, 6), S(r, 7), S(r, 8), S(r, 9), S(r, 10), S(r, 11), []);
+                S(r, 5), S(r, 6), S(r, 7), S(r, 8), S(r, 9), S(r, 10), S(r, 11), [], IssueMode: S(r, 12));
         }
         var lines = new List<OrderInvoiceLine>();
         await using (var linesCmd = Command(cn, tx, "SELECT LineNumber,ItemName,UnitName,Quantity,UnitPrice,TaxRateCode,AmountBeforeTax,TaxAmount FROM dbo.CustomerOrderLines WHERE OrderId=@id ORDER BY LineNumber", ("@id", orderId)))

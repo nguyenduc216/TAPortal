@@ -72,7 +72,7 @@ public sealed record Order(
     bool AutoIssueInvoice, string InvoiceStatus, string? LastError, DateTime CreatedAt, IReadOnlyList<OrderLine> Lines,
     decimal? PartnerPaidAmount = null, DateTime? PartnerCheckedAt = null,
     string? InvoiceCode = null, string? InvoiceNumber = null, DateTime? InvoiceIssuedAt = null, string? InvoiceError = null, DateTime? InvoiceEmailedAt = null,
-    bool? PricesIncludeTax = null, decimal ManualPaidAmount = 0)
+    bool? PricesIncludeTax = null, decimal ManualPaidAmount = 0, string? InvoiceIssueMode = null)
 {
     /// <summary>How the prices were typed; orders from before migration 073 (NULL) were typed including VAT.</summary>
     public bool TypedIncludingTax => PricesIncludeTax ?? true;
@@ -100,7 +100,7 @@ public static class ManualPaymentMethod
 /// "Hoàn thành đơn hàng" (operator 2026-12-01): an amount the buyer paid outside the QR. <paramref name="IssueInvoice"/>: the
 /// order's automatic e-invoice setting from now on (ticked: issued once the order is paid in full; not ticked: not issued).
 /// </summary>
-public sealed record ManualPayment(decimal Amount, string Method, string? Note, bool IssueInvoice);
+public sealed record ManualPayment(decimal Amount, string Method, string? Note, bool IssueInvoice, string? InvoiceMode = null);
 
 /// <param name="Code">OK, NOT_FOUND, WRONG_STATE (cancelled, paid or waiting for reconciliation).</param>
 public sealed record ManualPaymentResult(string Code, string? Status = null, decimal PaidAmount = 0, decimal Amount = 0)
@@ -117,7 +117,7 @@ public static class OrderStatus
 }
 
 public sealed record NewOrder(Guid? ContactId, Guid BankAccountId, string? Description, int QrExpireMinutes, bool AutoIssueInvoice, IReadOnlyList<OrderLine> Lines,
-    bool PricesIncludeTax = false)
+    bool PricesIncludeTax = false, string? InvoiceIssueMode = null)
 {
     public decimal Amount => Lines.Sum(l => l.Total);
 }
@@ -334,7 +334,7 @@ UPDATE dbo.CustomerBuyers SET Code=@code,Name=@name,LegalName=@legal,TaxCode=@ta
 SELECT o.Id,o.OrderNo,o.ContactId,c.Name,o.BankAccountId,o.Description,o.Amount,o.PaidAmount,o.Status,o.QrType,o.QrPayload,o.QrAccount,o.BillId,
  o.QrExpireMinutes,o.ExpiresAt,o.AutoIssueInvoice,o.InvoiceStatus,o.LastError,o.CreatedAt,o.PartnerPaidAmount,o.PartnerCheckedAt,
  o.InvoiceCode,o.InvoiceNumber,o.InvoiceIssuedAt,o.InvoiceError,o.InvoiceEmailedAt,o.PricesIncludeTax,
- (SELECT ISNULL(SUM(mp.Amount),0) FROM dbo.CustomerOrderManualPayments mp WHERE mp.OrderId=o.Id)
+ (SELECT ISNULL(SUM(mp.Amount),0) FROM dbo.CustomerOrderManualPayments mp WHERE mp.OrderId=o.Id),o.InvoiceIssueMode
 FROM dbo.CustomerOrders o LEFT JOIN dbo.CustomerBuyers c ON c.Id=o.ContactId AND c.CustomerId=o.CustomerId
 """;
 
@@ -343,7 +343,7 @@ FROM dbo.CustomerOrders o LEFT JOIN dbo.CustomerBuyers c ON c.Id=o.ContactId AND
         r.IsDBNull(14) ? null : r.GetDateTime(14), r.GetBoolean(15), r.GetString(16), S(r, 17), r.GetDateTime(18), lines,
         r.IsDBNull(19) ? null : r.GetDecimal(19), r.IsDBNull(20) ? null : r.GetDateTime(20),
         S(r, 21), S(r, 22), r.IsDBNull(23) ? null : r.GetDateTime(23), S(r, 24), r.IsDBNull(25) ? null : r.GetDateTime(25), r.IsDBNull(26) ? null : r.GetBoolean(26),
-        r.GetDecimal(27));
+        r.GetDecimal(27), S(r, 28));
 
     public async Task<IReadOnlyList<Order>> OrdersAsync(Guid customerId)
     {
@@ -427,7 +427,7 @@ IF @status NOT IN ('DRAFT','AWAITING_PAYMENT','PARTIALLY_PAID','EXPIRED') BEGIN 
 DECLARE @after decimal(18,0) = @before + @amount;
 DECLARE @new varchar(20) = CASE WHEN @after>=@amountDue THEN 'PAID' ELSE 'PARTIALLY_PAID' END;
 INSERT dbo.CustomerOrderManualPayments(CustomerId,OrderId,Amount,Method,Note,CreatedBy) VALUES(@c,@o,@amount,@method,@note,@actor);
-UPDATE dbo.CustomerOrders SET PaidAmount=@after,Status=@new,AutoIssueInvoice=@issue,
+UPDATE dbo.CustomerOrders SET PaidAmount=@after,Status=@new,AutoIssueInvoice=@issue,InvoiceIssueMode=CASE WHEN @issue=1 THEN ISNULL(@mode,InvoiceIssueMode) ELSE NULL END,
  InvoiceStatus=CASE WHEN @new='PAID' AND @issue=1 AND InvoiceStatus='NONE' THEN 'PENDING' ELSE InvoiceStatus END,
  PaidAt=CASE WHEN @new='PAID' AND PaidAt IS NULL THEN SYSUTCDATETIME() ELSE PaidAt END,
  LastError=NULL,UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@actor
@@ -435,7 +435,7 @@ WHERE CustomerId=@c AND Id=@o;
 COMMIT;
 SELECT 'OK',@new,@after,@amountDue;
 """, ("@c", customerId), ("@o", orderId), ("@amount", p.Amount), ("@method", p.Method),
-            ("@note", string.IsNullOrWhiteSpace(p.Note) ? null : p.Note.Trim().Length <= 500 ? p.Note.Trim() : p.Note.Trim()[..500]), ("@issue", p.IssueInvoice), ("@actor", actor));
+            ("@note", string.IsNullOrWhiteSpace(p.Note) ? null : p.Note.Trim().Length <= 500 ? p.Note.Trim() : p.Note.Trim()[..500]), ("@issue", p.IssueInvoice), ("@mode", p.InvoiceMode), ("@actor", actor));
         await using var r = await cmd.ExecuteReaderAsync();
         return await r.ReadAsync() ? new(r.GetString(0), S(r, 1), r.GetDecimal(2), r.GetDecimal(3)) : new("NOT_FOUND");
     }
@@ -450,10 +450,10 @@ SELECT 'OK',@new,@after,@amountDue;
             ("@c", customerId), ("@p", prefix + "%"));
         var orderNo = prefix + Convert.ToInt32(await next.ExecuteScalarAsync()).ToString("0000");
         await using var insert = Command(cn, tx, """
-INSERT dbo.CustomerOrders(CustomerId,OrderNo,ContactId,BankAccountId,Description,Amount,Status,QrExpireMinutes,AutoIssueInvoice,PricesIncludeTax,CreatedBy)
-OUTPUT inserted.Id VALUES(@c,@no,@contact,@bank,@desc,@amount,'DRAFT',@expire,@invoice,@includesTax,@actor)
+INSERT dbo.CustomerOrders(CustomerId,OrderNo,ContactId,BankAccountId,Description,Amount,Status,QrExpireMinutes,AutoIssueInvoice,InvoiceIssueMode,PricesIncludeTax,CreatedBy)
+OUTPUT inserted.Id VALUES(@c,@no,@contact,@bank,@desc,@amount,'DRAFT',@expire,@invoice,@mode,@includesTax,@actor)
 """, ("@c", customerId), ("@no", orderNo), ("@contact", order.ContactId), ("@bank", order.BankAccountId), ("@desc", order.Description), ("@amount", order.Amount),
-            ("@expire", order.QrExpireMinutes), ("@invoice", order.AutoIssueInvoice), ("@includesTax", order.PricesIncludeTax), ("@actor", actor));
+            ("@expire", order.QrExpireMinutes), ("@invoice", order.AutoIssueInvoice), ("@mode", order.InvoiceIssueMode), ("@includesTax", order.PricesIncludeTax), ("@actor", actor));
         var id = (Guid)(await insert.ExecuteScalarAsync())!;
         await InsertLinesAsync(cn, tx, customerId, id, order.Lines);
         await tx.CommitAsync();
@@ -465,11 +465,11 @@ OUTPUT inserted.Id VALUES(@c,@no,@contact,@bank,@desc,@amount,'DRAFT',@expire,@i
         await using var cn = await Open();
         await using var tx = (SqlTransaction)await cn.BeginTransactionAsync();
         await using var update = Command(cn, tx, """
-UPDATE dbo.CustomerOrders SET ContactId=@contact,BankAccountId=@bank,Description=@desc,Amount=@amount,QrExpireMinutes=@expire,AutoIssueInvoice=@invoice,
+UPDATE dbo.CustomerOrders SET ContactId=@contact,BankAccountId=@bank,Description=@desc,Amount=@amount,QrExpireMinutes=@expire,AutoIssueInvoice=@invoice,InvoiceIssueMode=@mode,
  PricesIncludeTax=@includesTax,LastError=NULL,UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@actor
 WHERE CustomerId=@c AND Id=@id AND Status='DRAFT' AND PaidAmount=0 AND QrPayload IS NULL
 """, ("@c", customerId), ("@id", id), ("@contact", order.ContactId), ("@bank", order.BankAccountId), ("@desc", order.Description), ("@amount", order.Amount),
-            ("@expire", order.QrExpireMinutes), ("@invoice", order.AutoIssueInvoice), ("@includesTax", order.PricesIncludeTax), ("@actor", actor));
+            ("@expire", order.QrExpireMinutes), ("@invoice", order.AutoIssueInvoice), ("@mode", order.InvoiceIssueMode), ("@includesTax", order.PricesIncludeTax), ("@actor", actor));
         if (await update.ExecuteNonQueryAsync() == 0)
         {
             await tx.RollbackAsync();

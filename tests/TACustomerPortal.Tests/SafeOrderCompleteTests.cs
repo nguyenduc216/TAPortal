@@ -41,7 +41,7 @@ public sealed class SafeOrderCompleteTests
         store.Orders.Add((A, order));
         var c = Client(f);
         await Post(c, $"/orders/complete/{order.Id}", await Token(c, $"/orders/details/{order.Id}"),
-            new() { ["Amount"] = "1000000", ["Method"] = ManualPaymentMethod.Transfer, ["IssueInvoice"] = "true" });
+            new() { ["Amount"] = "1000000", ["Method"] = ManualPaymentMethod.Transfer, ["InvoiceMode"] = "DRAFT" });
         var saved = store.Orders.Single(o => o.Order.Id == order.Id).Order;
         Assert.Equal((OrderStatus.Partial, 1_500_000m, 500_000m), (saved.Status, saved.PaidAmount, saved.Remaining));
         Assert.Empty(tingee.DeletedQrs);
@@ -63,6 +63,36 @@ public sealed class SafeOrderCompleteTests
         await Post(c, $"/orders/complete/{order.Id}", await Token(c, "/orders"), new() { ["Amount"] = amount, ["Method"] = method });
         Assert.Empty(store.ManualPayments);
         Assert.Equal(status, store.Orders.Single().Order.Status);
+    }
+
+    [Fact]
+    public async Task TheOrderFormChoosesOneOfThreeInvoiceWaysAndKeepsIt()
+    {
+        using var f = Factory("OWNER", out var store, out _);
+        store.Merchants[A] = 9001;
+        var account = Bank("970418", BankStatus.Active, TingeeAccountTypes.Business) with { VaAccountNumber = "TINGEE8888" };
+        store.Banks.Add((A, account));
+        var bank = account.Id;
+        var c = Client(f);
+        var form = WebUtility.HtmlDecode(await c.GetStringAsync("/orders/create"));
+        Assert.Contains("name=\"InvoiceMode\" value=\"SIGNED\" checked=\"checked\"", form);   // payment settings: issue automatically
+        Assert.Contains("Xuất hóa đơn nháp", form);
+        Assert.DoesNotContain("name=\"AutoIssueInvoice\"", form);
+        foreach (var (mode, auto, kept) in new[] { ("DRAFT", true, "DRAFT"), ("NONE", false, null), ("SIGNED", true, "SIGNED") })
+        {
+            var r = await Post(c, "/orders/create", await Token(c, "/orders/create"), new()
+            {
+                ["BankAccountId"] = bank.ToString(), ["QrExpireMinutes"] = "60", ["InvoiceMode"] = mode,
+                ["Lines[0].ItemName"] = "Phí dịch vụ", ["Lines[0].Quantity"] = "1", ["Lines[0].UnitPrice"] = "100000", ["Lines[0].TaxRate"] = "0",
+            });
+            Assert.Equal(HttpStatusCode.Redirect, r.StatusCode);
+            var saved = store.Orders.Last().Order;
+            Assert.Equal((auto, kept), (saved.AutoIssueInvoice, saved.InvoiceIssueMode));
+        }
+        var draft = store.Orders.Single(o => o.Order.InvoiceIssueMode == "DRAFT").Order;
+        var details = WebUtility.HtmlDecode(await c.GetStringAsync($"/orders/details/{draft.Id}"));
+        Assert.Contains("Tự động xuất hóa đơn nháp khi thanh toán đủ", details);
+        Assert.Contains("Xuất hóa đơn nháp", await c.GetStringAsync($"/orders/edit/{draft.Id}"));
     }
 
     [Fact]
@@ -94,7 +124,12 @@ public sealed class SafeOrderCompleteTests
         Assert.Contains("value=\"2.160.000\" data-cp-price-view data-cp-complete-amount", html);
         Assert.Contains("value=\"CASH\" checked", html);
         Assert.Contains("value=\"TRANSFER\"", html);
-        Assert.Contains("name=\"IssueInvoice\"", html);
+        // Hóa đơn: one of three (operator 2026-12-01); invoicing is not set up here, so only "Không xuất" is open and chosen.
+        Assert.Contains("name=\"InvoiceMode\" value=\"SIGNED\" disabled=\"disabled\"", html);
+        Assert.Contains("name=\"InvoiceMode\" value=\"DRAFT\" disabled=\"disabled\"", html);
+        Assert.Contains("name=\"InvoiceMode\" value=\"NONE\" checked=\"checked\"", html);
+        Assert.Contains("Xuất hóa đơn nháp", html);
+        Assert.DoesNotContain("name=\"IssueInvoice\"", html);
         Assert.DoesNotContain("completeDialog", WebUtility.HtmlDecode(await c.GetStringAsync($"/orders/details/{paid.Id}")));
     }
 

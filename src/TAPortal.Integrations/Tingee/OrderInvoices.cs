@@ -153,7 +153,7 @@ public sealed record OrderInvoiceLine(int LineNumber, string ItemName, string? U
 public sealed record OrderInvoiceJob(
     Guid CustomerId, Guid OrderId, string OrderNo, string? Description, string InvoiceCode, int Attempts, long? MerchantId,
     string? BuyerType, string? BuyerName, string? BuyerLegalName, string? BuyerTaxCode, string? BuyerAddress, string? BuyerPhone, string? BuyerEmail,
-    IReadOnlyList<OrderInvoiceLine> Lines, bool FromDraft = false);
+    IReadOnlyList<OrderInvoiceLine> Lines, bool FromDraft = false, string? IssueMode = null);
 
 public sealed record OrderInvoiceIssued(string? InvoiceNumber, string? LookupCode, string? TrackingCode, bool AlreadyIssued);
 
@@ -304,13 +304,16 @@ public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi in
         return issued;
     }
 
-    public async Task<OrderInvoiceOutcome> IssueAsync(Guid customerId, Guid orderId, bool manual, CancellationToken ct = default)
+    /// <param name="mode">SIGNED or DRAFT for this order only ("Hoàn thành đơn", operator 2026-12-01); null follows the settings.</param>
+    public async Task<OrderInvoiceOutcome> IssueAsync(Guid customerId, Guid orderId, bool manual, CancellationToken ct = default, string? mode = null)
     {
         var settings = await store.SettingsAsync(customerId, ct);
         if (!settings.IsReady) return new(OrderInvoiceStatus.None, $"Chưa cài đặt hóa đơn điện tử: kết nối tài khoản {settings.Info.Name} và chọn mẫu hóa đơn trước.");
         var now = clock.GetUtcNow();
         var job = await store.ClaimAsync(customerId, orderId, now.UtcDateTime, now.UtcDateTime + Lease, manual, ct);
         if (job is null) return new(OrderInvoiceStatus.None, "Đơn chưa thanh toán đủ, đã có hóa đơn hoặc đang được xuất.");
+        // The order's own choice (operator 2026-12-01: xuất hóa đơn / xuất hóa đơn nháp), or this call's, before the settings'.
+        if ((mode ?? job.IssueMode) is InvoiceIssueModes.Signed or InvoiceIssueModes.Draft) settings = settings with { IssueMode = mode ?? job.IssueMode };
         if (!settings.Info.ViaPartner) return await IssueDirect(customerId, orderId, settings, job, manual, now, ct);
         if (job.MerchantId is null)
         {

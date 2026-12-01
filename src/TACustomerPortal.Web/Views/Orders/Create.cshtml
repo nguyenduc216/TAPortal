@@ -59,9 +59,16 @@ else if (Model.Banks.Count == 0)
                 <label class="cp-label" for="Description">Mô tả</label>
                 <div class="cp-input-wrap">@UiIcon.Render("file-text")<input class="cp-input" id="Description" name="Description" value="@i.Description" maxlength="500" /></div>
             </div>
-            <div class="cp-span">
-                <label class="cp-check"><input type="checkbox" name="AutoIssueInvoice" value="true" checked="@i.AutoIssueInvoice" /><span><strong>Tự động xuất hóa đơn điện tử khi đơn được thanh toán đủ</strong><span class="cp-muted" style="display:block">Mặc định theo Cài đặt thanh toán của doanh nghiệp.</span></span></label>
-                <input type="hidden" name="AutoIssueInvoice" value="false" />
+            @{ var invoiceMode = InvoiceIssueModes.IsValid(i.InvoiceMode) ? i.InvoiceMode : i.AutoIssueInvoice ? InvoiceIssueModes.Signed : InvoiceIssueModes.None; }
+            @* Operator 2026-12-01: one of three; when the order is paid in full (QR or "Hoàn thành đơn") the invoice is made that way. *@
+            <div class="cp-field cp-span">
+                <span class="cp-label">Hóa đơn điện tử khi đơn được thanh toán đủ</span>
+                <div class="cp-seg" role="radiogroup" aria-label="Hóa đơn điện tử" style="margin-bottom:0">
+                    <label><input type="radio" name="InvoiceMode" value="@InvoiceIssueModes.Signed" checked="@(invoiceMode == InvoiceIssueModes.Signed)" /><strong>@UiIcon.Render("file-invoice") Xuất hóa đơn</strong><small>Tự động ký số, gửi cơ quan thuế</small></label>
+                    <label><input type="radio" name="InvoiceMode" value="@InvoiceIssueModes.Draft" checked="@(invoiceMode == InvoiceIssueModes.Draft)" /><strong>@UiIcon.Render("pencil") Xuất hóa đơn nháp</strong><small>Tự động tạo nháp, duyệt và ký thủ công</small></label>
+                    <label><input type="radio" name="InvoiceMode" value="@InvoiceIssueModes.None" checked="@(invoiceMode == InvoiceIssueModes.None)" /><strong>@UiIcon.Render("ban") Không xuất</strong><small>Chỉ thu tiền</small></label>
+                </div>
+                <div class="cp-hint">Mặc định theo Cài đặt thanh toán và cài đặt hóa đơn điện tử của doanh nghiệp.</div>
             </div>
         </div>
     </section>

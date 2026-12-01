@@ -193,6 +193,38 @@ public sealed class SafeCustomerEInvoiceTests
         Assert.False(OrderInvoiceRules.IsSigningFailure(new TingeeApiException("400", "Misa API error")));
     }
 
+    // Operator 2026-12-01: an order set to "xuất hóa đơn nháp" gets a draft when paid, even with automatic issuing off.
+    [Fact]
+    public async Task AnOrderSetToDraftGetsADraftWhenPaid()
+    {
+        var (store, api, invoicer, customer, order) = Setup(buyerEmail: "ketoan@namphat.vn");
+        store.Settings[customer] = store.Settings[customer] with { AutoIssueEnabled = false, IssueMode = InvoiceIssueModes.None };
+        var i = store.Payments.Orders.FindIndex(x => x.Order.Id == order);
+        store.Payments.Orders[i] = (customer, store.Payments.Orders[i].Order with { InvoiceIssueMode = InvoiceIssueModes.Draft });
+        Assert.Equal(0, await invoicer.RunOnceAsync());
+        Assert.Empty(api.Issued);
+        Assert.Single(api.Drafts);
+        Assert.Equal(OrderInvoiceStatus.Draft, store.Order(order).InvoiceStatus);
+    }
+
+    // "Hoàn thành đơn" (operator 2026-12-01): one order can ask for a draft (or a signed invoice) whatever the settings say.
+    [Fact]
+    public async Task OneOrderCanAskForADraftOrASignedInvoice()
+    {
+        var (store, api, invoicer, customer, order) = Setup(buyerEmail: "ketoan@namphat.vn");
+        var draft = await invoicer.IssueAsync(customer, order, manual: true, mode: InvoiceIssueModes.Draft);
+        Assert.Equal(OrderInvoiceStatus.Draft, draft.Status);
+        Assert.Empty(api.Issued);
+        Assert.Single(api.Drafts);
+        Assert.Equal(InvoiceIssueModes.Signed, store.Settings[customer].Mode);   // the settings are not changed
+
+        (store, api, invoicer, customer, order) = Setup(buyerEmail: "ketoan@namphat.vn");
+        store.Settings[customer] = store.Settings[customer] with { IssueMode = InvoiceIssueModes.Draft };
+        Assert.Equal(OrderInvoiceStatus.Issued, (await invoicer.IssueAsync(customer, order, manual: true, mode: InvoiceIssueModes.Signed)).Status);
+        Assert.Single(api.Issued);
+        Assert.Empty(api.Drafts);
+    }
+
     // Operator 2026-11-07: without MISA's HSM the company chooses drafts, approved and signed by hand on MISA.
     [Fact]
     public async Task InDraftModePaidOrdersGetADraftAndNothingIsSigned()
@@ -771,9 +803,9 @@ public sealed class SafeCustomerEInvoiceTests
         public Task SaveSettingsAsync(CustomerInvoiceSettings settings, Guid actor, CancellationToken ct = default) { Settings[settings.CustomerId] = settings; return Task.CompletedTask; }
 
         public Task<IReadOnlyList<(Guid CustomerId, Guid OrderId)>> DueAsync(int max, DateTime utcNow, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<(Guid, Guid)>>(Payments.Orders.Where(x => Settings.TryGetValue(x.Customer, out var s) && s.AutoIssueEnabled && s.IsReady
+            Task.FromResult<IReadOnlyList<(Guid, Guid)>>(Payments.Orders.Where(x => Settings.TryGetValue(x.Customer, out var s) && s.IsReady
                     && x.Order.Status == OrderStatus.Paid && x.Order.AutoIssueInvoice && x.Order.InvoiceStatus is OrderInvoiceStatus.None or OrderInvoiceStatus.Pending
-                    && s.AutoIssueFrom is { } from && PaidAt.GetValueOrDefault(x.Order.Id, utcNow) >= from
+                    && (x.Order.InvoiceIssueMode is not null || s.AutoIssueEnabled && s.AutoIssueFrom is { } from && PaidAt.GetValueOrDefault(x.Order.Id, utcNow) >= from)
                     && (!NextAttempt.TryGetValue(x.Order.Id, out var next) || next <= utcNow))
                 .Take(max).Select(x => (x.Customer, x.Order.Id)).ToList());
 
@@ -790,7 +822,7 @@ public sealed class SafeCustomerEInvoiceTests
             return Task.FromResult<OrderInvoiceJob?>(new(customerId, orderId, o.OrderNo, o.Description, code, attempts[orderId],
                 Payments.Merchants.TryGetValue(customerId, out var m) ? m : null, b?.Type, b?.Name, b?.LegalName, b?.TaxCode, b?.Address, b?.Phone, b?.Email,
                 o.Lines.Select(l => new OrderInvoiceLine(l.LineNumber, l.ItemName, l.UnitName, l.Quantity, l.UnitPrice, l.TaxRateCode, l.AmountBeforeTax, l.TaxAmount)).ToList(),
-                o.InvoiceStatus == OrderInvoiceStatus.Draft));
+                o.InvoiceStatus == OrderInvoiceStatus.Draft, o.InvoiceIssueMode));
         }
 
         public Task CompleteAsync(Guid customerId, Guid orderId, OrderInvoiceIssued issued, string? note, CancellationToken ct = default)
