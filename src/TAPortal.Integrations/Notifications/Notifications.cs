@@ -94,7 +94,7 @@ public static class NotificationCatalog
 
     public const string OtpTemplateHelp = "Mẫu \"Template xác thực\" đã được Zalo duyệt, tham số OTP tên otp. Dùng gửi mã xác minh số điện thoại của tài khoản TA Portal và Hóa đơn tự động.";
 
-    public const string PasswordTemplateHelp = "Mẫu \"Thông tin đăng nhập tài khoản\" đã được Zalo duyệt, tham số customer_name, password, issued_time. Gửi mật khẩu tạm qua Zalo khi đăng ký Hóa đơn tự động và khi T.A đặt lại mật khẩu tài khoản khách hàng.";
+    public const string PasswordTemplateHelp = "Mẫu \"Thông tin đăng nhập tài khoản\" đã được Zalo duyệt, tham số customer_name, phone, password, issued_time. Gửi mật khẩu tạm qua Zalo khi đăng ký Hóa đơn tự động và khi T.A đặt lại mật khẩu tài khoản khách hàng.";
 
     public const string SharedTaxCodesHelp = "Mã số thuế các doanh nghiệp trên Hóa đơn tự động được gửi tin ZNS cho khách mua hàng của mình bằng Zalo OA này (cách nhau bởi dấu phẩy), ví dụ tài khoản của chính T.A. Doanh nghiệp đó chỉ cần nhập mã mẫu và tham số mẫu, không nhập khóa OA.";
 
