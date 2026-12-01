@@ -44,7 +44,7 @@
                 }
                 else if (c.Channel == NotificationChannelKind.ZaloOa)
                 {
-                    <div class="cp-note" style="margin-bottom:12px" data-cp-zalo-guide-link>@UiIcon.Render("info-circle")<div>Chưa có Zalo OA hoặc chưa biết lấy App ID, refresh token, mã mẫu ZNS? <a class="cp-link" asp-action="ZaloGuide">Xem hướng dẫn kết nối Zalo OA từng bước</a>.</div></div>
+                    <div class="cp-note" style="margin-bottom:12px" data-cp-zalo-guide-link>@UiIcon.Render("info-circle")<div>Chưa có Zalo OA hoặc chưa biết lấy App ID, refresh token, mã mẫu ZNS? <a class="cp-link" asp-action="ZaloGuide">Xem hướng dẫn kết nối Zalo OA từng bước</a>. Mẫu tin có sẵn để đăng ký trên OA của bạn: <a class="cp-link" asp-action="ZaloTemplates" data-cp-zns-link>Mẫu ZNS chuẩn</a>.</div></div>
                 }
                 @if (Model.ErrorChannel == c.Channel && Model.Errors.Count > 0) {<div class="cp-error" style="margin-bottom:10px">@string.Join(" ", Model.Errors)</div>}
                 @foreach (var f in c.Fields)
@@ -56,6 +56,8 @@
                         @if (f.Key == "templateData")
                         {
                             <div class="cp-input-wrap cp-input-wrap--top">@UiIcon.Render("list-tree")<textarea class="cp-input" id="@id" name="f_@f.Key" rows="3" maxlength="2000" placeholder="@f.Placeholder">@c.Settings.GetValueOrDefault(f.Key)</textarea></div>
+                            @if (c.Channel == NotificationChannelKind.ZaloOa) {<button class="cp-btn cp-btn--ghost cp-btn--sm" type="button" style="margin-top:6px" data-cp-zns-fill="@ZnsStandardTemplates.Payment.TemplateDataJson" data-cp-zns-target="@id">@UiIcon.Render("list-tree")<span>Dùng tham số chuẩn</span></button>
+                                <button class="cp-btn cp-btn--ghost cp-btn--sm" type="submit" style="margin-top:6px" formaction="@Url.Action("CheckTemplate")" formnovalidate data-cp-zns-check-button>@UiIcon.Render("search")<span>Kiểm tra mẫu với Zalo</span></button>}
                         }
                         else if (f.Secret)
                         {
@@ -67,6 +69,42 @@
                         }
                         @if (f.Help is not null) {<span class="cp-muted" style="display:block;font-size:12px">@f.Help</span>}
                         @if (saved) {<label class="cp-check" style="margin-top:4px"><input type="checkbox" name="clear" value="@f.Key" /><span>Xóa giá trị đã lưu</span></label>}
+                    </div>
+                }
+                @if (c.Channel == NotificationChannelKind.ZaloOa && Model.Check is { } check)
+                {
+                    <div class="cp-zns-check" data-cp-zns-check data-cp-zns-target="@(c.Channel)_templateData" data-cp-zns-id-target="@(c.Channel)_templateId" data-cp-zns-id="@check.TemplateId">
+                        <div class="cp-zns-check__head"><strong>Kết quả kiểm tra mẫu @check.TemplateId</strong>
+                            @if (check.Info is { } info) {<span class="cp-badge @(info.Approved ? "cp-badge--green" : "cp-badge--gold")">@info.StatusLabel</span>}</div>
+                        @if (check.Error is string checkError)
+                        {
+                            <div class="cp-error" style="margin-top:8px">@PartnerText.Scrub(checkError)</div>
+                        }
+                        else if (check.Match is { } match)
+                        {
+                            @if (check.Info?.Name is string tplName) {<p class="cp-muted" style="margin:6px 0 0">Tên mẫu trên Zalo: @tplName</p>}
+                            <div class="cp-table-wrap" style="margin-top:8px">
+                                <table class="cp-table">
+                                    <thead><tr><th>Tham số trong mẫu</th><th>Loại</th><th>Dữ liệu gửi đi</th></tr></thead>
+                                    <tbody>
+                                    @foreach (var row in match.Rows)
+                                    {
+                                        var known = ZnsTemplateMatcher.PaymentValues.Any(v => v.Code == row.Value);
+                                        <tr><td><span class="cp-code">@row.Param.Name</span></td><td>@row.Param.Type@(row.Param.MaxLength is int max ? $" ({max})" : "")</td>
+                                            <td><select class="cp-input" data-cp-zns-param="@row.Param.Name" aria-label="Dữ liệu cho tham số @row.Param.Name">
+                                                    <option value="" selected="@(row.Value is null)">— Chọn dữ liệu —</option>
+                                                    @if (row.Value is string custom && !known) {<option value="@custom" selected>Giữ nguyên: @custom</option>}
+                                                    @foreach (var v in ZnsTemplateMatcher.PaymentValues) {<option value="@v.Code" selected="@(v.Code == row.Value)">@v.Label — ví dụ @v.Sample</option>}
+                                                </select>
+                                                @if (row.Warning is string w) {<span class="cp-muted" style="display:block;font-size:12px">@w</span>}</td></tr>
+                                    }
+                                    </tbody>
+                                </table>
+                            </div>
+                            @foreach (var problem in match.Problems) {<div class="cp-note cp-note--warn" style="margin-top:8px">@UiIcon.Render("alert-triangle")<div>@problem</div></div>}
+                            <button class="cp-btn cp-btn--primary cp-btn--sm" type="button" style="margin-top:8px" data-cp-zns-apply>@UiIcon.Render("check")<span>Điền mã mẫu và tham số vào kênh</span></button>
+                            <span class="cp-muted" style="display:block;font-size:12px;margin-top:4px">Sau khi điền, bấm <strong>Lưu kênh</strong> rồi gửi thử.</span>
+                        }
                     </div>
                 }
                 @foreach (var (code, label) in NotificationEvent.All)

@@ -69,7 +69,8 @@
         <li class="cp-card">
             <div class="cp-card__head"><span class="cp-guide__num">5</span><h2>Đăng ký mẫu tin xác nhận thanh toán</h2></div>
             <div class="cp-card__body">
-                <p>Tạo mẫu mới, chọn loại <strong>Giao dịch</strong> (xác nhận / trạng thái giao dịch), rồi gửi duyệt. Mẫu gợi ý:</p>
+                <div class="cp-note" style="margin:0 0 12px" data-cp-zns-guide-link>@UiIcon.Render("info-circle")<div>Cách nhanh nhất: dùng <a class="cp-link" asp-action="ZaloTemplates">Mẫu ZNS chuẩn</a>, có sẵn tiêu đề, nội dung, tham số và ghi chú kiểm duyệt để sao chép vào trang tạo mẫu của Zalo. Tên tham số đã khớp với dữ liệu Hóa đơn tự động gửi đi.</div></div>
+                <p>Hoặc tự tạo mẫu mới, chọn loại <strong>Giao dịch</strong> (xác nhận / trạng thái giao dịch), rồi gửi duyệt. Mẫu gợi ý:</p>
                 <div class="cp-guide__sample">
                     <strong>Xác nhận thanh toán</strong>
                     <p>Xin chào &lt;customer_name&gt;, [Tên doanh nghiệp của bạn] đã nhận được thanh toán của bạn.</p>
@@ -79,7 +80,7 @@
                 <p style="margin-top:12px">Lưu ý để mẫu được duyệt nhanh:</p>
                 <ul class="cp-guide__list">
                     <li>Tên tham số viết không dấu, không khoảng trắng, nối các từ bằng dấu gạch dưới, ví dụ <span class="cp-code">order_code</span>.</li>
-                    <li>Khai các tham số số tiền (<span class="cp-code">amount</span>, <span class="cp-code">paid_total</span>) ở <strong>kiểu chuỗi / văn bản</strong>: Hóa đơn tự động gửi số tiền đã định dạng, ví dụ "12.500.000 ₫".</li>
+                    <li>Tham số số tiền: nếu khai kiểu <strong>chuỗi / văn bản</strong> thì dùng mã <span class="cp-code">{amount}</span> (gửi "12.500.000 ₫"); nếu khai kiểu <strong>Số lượng / Số tiền</strong> như mẫu chuẩn thì dùng mã <span class="cp-code">{amount_number}</span> (gửi "12.500.000") và viết chữ "VNĐ" sẵn trong mẫu.</li>
                     <li>Không xưng "anh/chị"; dùng "bạn" hoặc "quý khách". Viết đúng chính tả, có dấu, không viết tắt, không dùng biểu tượng cảm xúc.</li>
                     <li>Không đặt đường link hay số điện thoại trong nội dung; chỉ đặt ở nút bấm. Đường link phải là website của chính doanh nghiệp, không dùng link rút gọn.</li>
                     <li>Không nhắc tên hay thương hiệu doanh nghiệp khác trong mẫu.</li>
@@ -105,7 +106,7 @@
                         </tbody>
                     </table>
                 </div>
-                <p style="margin-top:12px">Với mẫu gợi ý ở bước 5, dán nguyên đoạn sau vào ô <strong>Tham số mẫu ZNS (JSON)</strong>:</p>
+                <p style="margin-top:12px">Dùng <a class="cp-link" asp-action="ZaloTemplates">Mẫu ZNS chuẩn</a> thì chỉ cần bấm <strong>Dùng tham số chuẩn</strong> trên thẻ Zalo OA. Với mẫu gợi ý ở bước 5, dán nguyên đoạn sau vào ô <strong>Tham số mẫu ZNS (JSON)</strong>:</p>
                 <pre class="cp-guide__code" data-cp-zalo-json>{"customer_name":"{buyer}","order_code":"{order_no}","amount":"{amount}","paid_total":"{paid}/{total}","status":"{status}","time":"{time}"}</pre>
                 <p>Bên trái dấu hai chấm là <strong>tên tham số trong mẫu Zalo</strong> (phải giống hệt). Bên phải là dữ liệu đơn hàng, dùng các mã sau (có thể ghép nhiều mã và chữ trong một giá trị):</p>
                 <div class="cp-table-wrap">
@@ -120,6 +121,12 @@
                             <tr><td><span class="cp-code">{total}</span></td><td>Tổng tiền đơn hàng</td><td>12.500.000 ₫</td></tr>
                             <tr><td><span class="cp-code">{status}</span></td><td>Trạng thái đơn</td><td>Đã thanh toán / Thanh toán một phần</td></tr>
                             <tr><td><span class="cp-code">{time}</span></td><td>Thời điểm nhận tiền</td><td>25/11/2026 09:30</td></tr>
+                            <tr><td><span class="cp-code">{customer_name}</span></td><td>Tên khách hàng (không có tên thì "Quý khách"), tối đa 30 ký tự</td><td>Nguyễn Văn A</td></tr>
+                            <tr><td><span class="cp-code">{shop_name}</span></td><td>Tên doanh nghiệp bạn, tối đa 200 ký tự</td><td>Công ty An Phát</td></tr>
+                            <tr><td><span class="cp-code">{amount_number}</span></td><td>Số tiền lần thanh toán này, không kèm ₫</td><td>12.500.000</td></tr>
+                            <tr><td><span class="cp-code">{paid_number}</span></td><td>Tổng đã thanh toán, không kèm ₫</td><td>12.500.000</td></tr>
+                            <tr><td><span class="cp-code">{total_number}</span></td><td>Tổng tiền đơn hàng, không kèm ₫</td><td>12.500.000</td></tr>
+                            <tr><td><span class="cp-code">{paid_time}</span></td><td>Thời điểm nhận tiền, dạng tham số Thời gian của Zalo</td><td>09:30:00 25/11/2026</td></tr>
                         </tbody>
                     </table>
                 </div>

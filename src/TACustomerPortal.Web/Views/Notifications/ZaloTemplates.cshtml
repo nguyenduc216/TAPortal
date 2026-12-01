@@ -1,0 +1,97 @@
+@model IReadOnlyList<TAPortal.Integrations.Notifications.ZnsStandardTemplate>
+@{
+    ViewData["Title"] = "Mẫu ZNS chuẩn";
+    ViewData["Eyebrow"] = "Cài đặt thông báo";
+    ViewData["Subtitle"] = "Mẫu tin Zalo có sẵn để doanh nghiệp đăng ký trên Zalo OA của mình. Tên tham số đã khớp với dữ liệu Hóa đơn tự động gửi đi.";
+    var host = Context.Request.Host.Value;
+}
+@functions {
+    private static string Param(string name) => "<" + name + ">";
+}
+<div class="cp-guide" data-cp-zns-templates>
+    <p style="margin-bottom:14px;display:flex;gap:8px;flex-wrap:wrap">
+        <a class="cp-btn cp-btn--ghost cp-btn--sm" asp-action="Index">@UiIcon.Render("arrow-left")<span>Quay lại Cài đặt thông báo</span></a>
+        <a class="cp-btn cp-btn--ghost cp-btn--sm" asp-action="ZaloGuide">@UiIcon.Render("file-text")<span>Hướng dẫn kết nối Zalo OA</span></a>
+    </p>
+
+    <section class="cp-card">
+        <div class="cp-card__head"><span class="cp-blob">@UiIcon.Render("info-circle")</span><h2>Cách dùng mẫu chuẩn</h2></div>
+        <div class="cp-card__body">
+            <ol class="cp-guide__list">
+                <li>Vào trang quản lý <strong>Zalo Business Solutions</strong> → <strong>Tạo Template</strong>. Chọn ứng dụng và <strong>Zalo OA của doanh nghiệp bạn</strong>, chọn loại <strong>Mẫu tuỳ chỉnh</strong>, mục đích <strong>Giao dịch</strong>.</li>
+                <li>Dựng mẫu theo đúng thứ tự: logo, tiêu đề, các đoạn văn, bảng thông tin, nút bấm. Bấm <strong>Sao chép</strong> ở từng phần bên dưới rồi dán vào ô tương ứng.</li>
+                <li>Khai báo tham số <strong>đúng tên</strong>, đúng <strong>cài đặt kỹ thuật</strong> và <strong>loại dữ liệu</strong> như bảng tham số, nhập giá trị mẫu cho từng tham số.</li>
+                <li>Dán <strong>ghi chú cho kiểm duyệt</strong>, xem trước rồi gửi duyệt. Zalo thường duyệt trong 2–3 ngày làm việc.</li>
+                <li>Khi mẫu được duyệt: nhập <strong>mã mẫu</strong> vào thẻ Zalo OA ở <a class="cp-link" asp-action="Index">Cài đặt thông báo</a>, bấm <strong>Dùng tham số chuẩn</strong>, lưu kênh rồi gửi thử.</li>
+            </ol>
+            <div class="cp-note" style="margin:12px 0 0">@UiIcon.Render("info-circle")<div>Có thể đổi lời văn cho hợp với doanh nghiệp, nhưng <strong>giữ nguyên tên tham số</strong> để hệ thống tự điền dữ liệu. Không đặt đường link hay số điện thoại trong đoạn văn, không xưng "anh/chị", không dùng biểu tượng cảm xúc.</div></div>
+        </div>
+    </section>
+
+    @foreach (var t in Model)
+    {
+        <section class="cp-card cp-zns" style="margin-top:14px" data-cp-zns-template="@t.Code">
+            <div class="cp-card__head"><span class="cp-blob @(t.SendsNow ? "cp-blob--green" : "cp-blob--gold")">@UiIcon.Render("send")</span><h2>@t.Label</h2>
+                <span class="cp-badge @(t.SendsNow ? "cp-badge--green" : "cp-badge--gold")" style="margin-left:auto">@(t.SendsNow ? "Đang gửi được" : "Đăng ký trước, sắp gửi")</span></div>
+            <div class="cp-card__body">
+                <p class="cp-muted" style="margin-top:0">Gửi: @t.When.@(t.SendsNow ? "" : " Hóa đơn tự động sẽ gửi loại tin này trong bản cập nhật tới; nên đăng ký trước vì Zalo cần vài ngày để duyệt.")</p>
+                <div class="cp-zns__grid">
+                    <div class="cp-zns__phone" aria-label="Xem trước mẫu">
+                        <div class="cp-zns__logo">LOGO</div>
+                        <strong class="cp-zns__title">@t.Title</strong>
+                        @foreach (var p in t.Paragraphs) {<p>@p</p>}
+                        <dl class="cp-zns__rows">@foreach (var r in t.Rows) {<dt>@r.Label</dt><dd>@Param(r.Param)@r.Suffix</dd>}</dl>
+                        @if (t.ButtonLabel is not null) {<span class="cp-zns__button">@t.ButtonLabel</span>}
+                    </div>
+                    <div class="cp-zns__parts">
+                        @{ var parts = new List<(string Label, string Text)> { ("Tên mẫu", t.Name), ("Tiêu đề", t.Title) };
+                           for (var i = 0; i < t.Paragraphs.Count; i++) parts.Add(($"Đoạn văn {i + 1}", t.Paragraphs[i])); }
+                        @foreach (var (label, text) in parts)
+                        {
+                            <div class="cp-zns__part"><span class="cp-zns__label">@label</span><span class="cp-zns__text">@text</span>
+                                <button class="cp-btn cp-btn--ghost cp-btn--sm" type="button" data-cp-copy-value="@text">@UiIcon.Render("copy")<span>Sao chép</span></button></div>
+                        }
+                        <div class="cp-zns__part cp-zns__part--table"><span class="cp-zns__label">Bảng thông tin</span>
+                            <table class="cp-table"><tbody>
+                            @foreach (var r in t.Rows)
+                            {
+                                <tr><td>@r.Label</td><td><span class="cp-code">@Param(r.Param)</span>@r.Suffix</td>
+                                    <td style="text-align:right"><button class="cp-btn cp-btn--ghost cp-btn--sm" type="button" data-cp-copy-value="@Param(r.Param)@r.Suffix" aria-label="Sao chép @r.Label">@UiIcon.Render("copy")<span>Sao chép</span></button></td></tr>
+                            }
+                            </tbody></table></div>
+                        @if (t.ButtonLabel is not null)
+                        {
+                            var url = t.ButtonUrl!.Replace("{host}", host, StringComparison.Ordinal);
+                            <div class="cp-zns__part"><span class="cp-zns__label">Nút bấm (mở URL)</span><span class="cp-zns__text"><strong>@t.ButtonLabel</strong><br /><span class="cp-code" data-cp-zns-url>@url</span></span>
+                                <button class="cp-btn cp-btn--ghost cp-btn--sm" type="button" data-cp-copy-value="@url">@UiIcon.Render("copy")<span>Sao chép</span></button></div>
+                        }
+                    </div>
+                </div>
+
+                <h3 class="cp-zns__h">Tham số</h3>
+                <div class="cp-table-wrap">
+                    <table class="cp-table" data-cp-zns-params>
+                        <thead><tr><th>Tên tham số</th><th>Cài đặt kỹ thuật</th><th>Loại dữ liệu</th><th>Giá trị mẫu</th><th>Ý nghĩa</th></tr></thead>
+                        <tbody>
+                        @foreach (var p in t.Params)
+                        {
+                            <tr><td><span class="cp-code">@p.Name</span></td><td>@p.ZbsKind (@p.MaxLength)</td><td>@p.DataType</td><td>@p.Sample</td><td>@p.Meaning</td></tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="cp-zns__part" style="margin-top:12px"><span class="cp-zns__label">Ghi chú cho kiểm duyệt</span><span class="cp-zns__text">@t.ReviewNote</span>
+                    <button class="cp-btn cp-btn--ghost cp-btn--sm" type="button" data-cp-copy-value="@t.ReviewNote">@UiIcon.Render("copy")<span>Sao chép</span></button></div>
+
+                @if (t.TemplateDataJson is string json)
+                {
+                    <div class="cp-zns__part" style="margin-top:8px"><span class="cp-zns__label">Tham số mẫu ZNS (JSON)</span><span class="cp-zns__text"><span class="cp-code" data-cp-zns-json>@json</span><br /><span class="cp-muted" style="font-size:12px">Nút "Dùng tham số chuẩn" trên thẻ Zalo OA điền sẵn đoạn này.</span></span>
+                        <button class="cp-btn cp-btn--ghost cp-btn--sm" type="button" data-cp-copy-value="@json">@UiIcon.Render("copy")<span>Sao chép</span></button></div>
+                }
+            </div>
+        </section>
+    }
+
+    <p class="cp-muted" style="margin-top:14px">Doanh nghiệp được gửi tin bằng Zalo OA của Hóa đơn tự động thì không cần tự đăng ký mẫu: liên hệ bộ phận hỗ trợ Hóa đơn tự động để lấy mã mẫu.</p>
+</div>

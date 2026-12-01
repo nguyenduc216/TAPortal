@@ -44,3 +44,9 @@
 ## Rủi ro, quyết định và việc còn lại
 - Hóa đơn máy tính tiền cần 1 captcha cho mỗi 50 hóa đơn và mỗi kỳ ≤ 10 ngày: khách nhiều hóa đơn máy tính tiền sẽ tốn nhiều lượt nhập.
 - Excel giới hạn 50 000 dòng tổng hợp và 3 000 file XML cho sheet chi tiết mỗi lần xuất.
+
+## Sửa lỗi sau deploy (2026-12-01)
+- Operator: "Không thấy mã capcha" (ảnh: khung captcha đứng ở "Đang lấy mã captcha…").
+- Nguyên nhân: shell admin (ta-shell.js) thay nội dung trang tại chỗ rồi phát `ta:load`; ta-taxinvoice.js chỉ chạy một lần khi tải trang đầu nên mở tab từ trang khác thì không gắn khung captcha. IIS log xác nhận không có request /Customers/TaxInvoiceCaptcha; máy chủ gọi GDT /api/captcha vẫn HTTP 200.
+- Sửa: khởi tạo lại sau mỗi `ta:load` (mỗi phần tử một lần, data-ta-bound); test SafeAdminTaxInvoiceTests.ScriptSetsUpAgainAfterEveryShellSwap. Safe tests 944/944.
+- Deploy portal: commit ec06963 (+ merge origin/main f62665b tại 02b4ee1), artifact 01bd40d471ae088a11325c65f8c3440b7f1ba0872b5586bd286346287f7fdf1d, package 768B9E6A4CAFEDE7FF5A965FB2542682BA1122B35B8090CAA68088CB2B65DCA8, DEPLOYED, không có migration.

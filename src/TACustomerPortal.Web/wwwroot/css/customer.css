@@ -915,6 +915,27 @@ textarea.cp-input { height: auto; min-height: 72px; padding-top: 8px; padding-bo
 .cp-guide__sample { padding: 12px 14px; border: 1px dashed var(--cp-line-2); border-radius: var(--cp-radius-sm); background: var(--cp-surface-2); font-size: 13px; }
 .cp-guide__sample p { margin: 6px 0 0; }
 .cp-guide__code { margin: 8px 0 10px; padding: 10px 12px; overflow-x: auto; white-space: pre-wrap; word-break: break-all; font-family: var(--cp-mono); font-size: 12px; border: 1px solid var(--cp-line); border-radius: var(--cp-radius-sm); background: #F1F4F9; }
+/* Standard ZNS templates (Notifications/ZaloTemplates): a phone-like preview next to the parts to copy. */
+.cp-zns__grid { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 760px) { .cp-zns__grid { grid-template-columns: minmax(0, 1fr); } }
+.cp-zns__phone { padding: 14px; border: 1px solid var(--cp-line); border-radius: 14px; background: var(--cp-surface-2); font-size: 13px; color: var(--cp-ink-2); }
+.cp-zns__phone p { margin: 8px 0 0; }
+.cp-zns__logo { display: inline-block; padding: 4px 10px; margin-bottom: 8px; border: 1px dashed var(--cp-line-2); border-radius: 6px; font-size: 11px; font-weight: 700; color: var(--cp-ink-3, var(--cp-ink-2)); }
+.cp-zns__title { display: block; color: var(--cp-ink); font-size: 14px; }
+.cp-zns__rows { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; margin: 10px 0 0; }
+.cp-zns__rows dt { color: var(--cp-ink-3, var(--cp-ink-2)); }
+.cp-zns__rows dd { margin: 0; font-weight: 600; word-break: break-word; }
+.cp-zns__button { display: block; margin-top: 12px; padding: 8px; border-radius: 8px; background: #0068FF; color: #fff; text-align: center; font-weight: 600; }
+.cp-zns__parts { display: grid; gap: 8px; min-width: 0; }
+.cp-zns__part { display: grid; grid-template-columns: 130px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 8px 10px; border: 1px solid var(--cp-line); border-radius: var(--cp-radius-sm); }
+.cp-zns__part--table { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 560px) { .cp-zns__part { grid-template-columns: minmax(0, 1fr); } }
+.cp-zns__label { font-size: 12px; font-weight: 700; color: var(--cp-ink-3, var(--cp-ink-2)); }
+.cp-zns__text { min-width: 0; word-break: break-word; font-size: 13px; }
+.cp-zns__h { margin: 16px 0 8px; font-size: 14px; }
+.cp-zns-check { margin: 4px 0 12px; padding: 10px 12px; border: 1px solid var(--cp-line); border-radius: var(--cp-radius-sm); background: var(--cp-surface-2); }
+.cp-zns-check__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cp-zns-check select.cp-input { min-width: 0; width: 100%; }
 
 /* "Thu gộp công nợ": unpaid orders of one buyer, ticked and ordered (top pays first). */
 .cp-debts { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }

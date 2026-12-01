@@ -524,6 +524,45 @@ document.addEventListener("click", event => {
     if (navigator.clipboard) navigator.clipboard.writeText(source.value).then(done, () => { source.select(); });
     else { source.select(); document.execCommand?.("copy"); done(); }
 });
+// Standard ZNS templates: copy one part (title, paragraph, row, parameters JSON) to paste into Zalo's template editor.
+document.addEventListener("click", event => {
+    const button = event.target.closest("[data-cp-copy-value]");
+    if (!button) return;
+    const value = button.getAttribute("data-cp-copy-value") ?? "";
+    const done = () => { const text = button.querySelector("span"); if (text) { text.textContent = "Đã sao chép"; setTimeout(() => { text.textContent = "Sao chép"; }, 2000); } };
+    if (navigator.clipboard) { navigator.clipboard.writeText(value).then(done, () => {}); return; }
+    const area = document.createElement("textarea");
+    area.value = value; area.setAttribute("readonly", ""); area.style.position = "fixed"; area.style.opacity = "0";
+    document.body.appendChild(area); area.select(); document.execCommand?.("copy"); area.remove(); done();
+});
+// Zalo OA card: "Dùng tham số chuẩn" fills the parameters JSON of the standard payment template.
+document.addEventListener("click", event => {
+    const button = event.target.closest("[data-cp-zns-fill]");
+    const target = button && document.getElementById(button.getAttribute("data-cp-zns-target") ?? "");
+    if (!target) return;
+    target.value = button.getAttribute("data-cp-zns-fill") ?? "";
+    target.dispatchEvent(new Event("input", { bubbles: true }));
+    target.focus();
+});
+// Zalo OA card, "Kiểm tra mẫu với Zalo" result: write the checked template id and the chosen parameter values into the channel.
+document.addEventListener("click", event => {
+    const button = event.target.closest("[data-cp-zns-apply]");
+    const panel = button?.closest("[data-cp-zns-check]");
+    if (!panel) return;
+    const data = document.getElementById(panel.getAttribute("data-cp-zns-target") ?? "");
+    const id = document.getElementById(panel.getAttribute("data-cp-zns-id-target") ?? "");
+    const map = {};
+    let missing = null;
+    panel.querySelectorAll("select[data-cp-zns-param]").forEach(select => {
+        if (select.value) map[select.getAttribute("data-cp-zns-param")] = select.value;
+        else missing ??= select;
+    });
+    if (missing) { missing.focus(); missing.reportValidity?.(); return; }
+    if (id) { id.value = panel.getAttribute("data-cp-zns-id") ?? id.value; id.dispatchEvent(new Event("input", { bubbles: true })); }
+    if (data) { data.value = JSON.stringify(map); data.dispatchEvent(new Event("input", { bubbles: true })); data.focus(); }
+    const text = button.querySelector("span");
+    if (text) text.textContent = "Đã điền, bấm Lưu kênh";
+});
 // Logo pickers: preview the chosen file before saving.
 document.addEventListener("change", event => {
     if (!event.target.matches?.("input[type=file][data-cp-logo-input]")) return;
