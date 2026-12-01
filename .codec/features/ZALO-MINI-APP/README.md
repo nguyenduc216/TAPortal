@@ -19,4 +19,4 @@
 | `ZALO-MINI-APP-CHG-20261130T024114Z-F5D363` | 2026-11-30 | Mẫu ZNS mật khẩu tạm của T.A: cấu hình trong Admin, gửi khi đăng ký và khi T.A đặt lại mật khẩu, nút gửi thử | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `ZALO-MINI-APP-CHG-20261130T054041Z-98108B` | 2026-11-30 | Doanh nghiệp dùng chung Zalo OA của T.A để gửi ZNS cho khách mua hàng (tài khoản T.A trên Hóa đơn tự động) | 6eabf36 | NOT_APPLICABLE | DEPLOYED 6eabf36 | MERGED |
 | `ZALO-MINI-APP-CHG-20261130T071412Z-A62A82` | 2026-11-30 | Admin chọn doanh nghiệp dùng chung Zalo OA bằng ô gõ gợi ý (danh sách chip) | 8aaf8dc | NOT_APPLICABLE | DEPLOYED 8aaf8dc | MERGED |
-| `ZALO-MINI-APP-CHG-20261201T001022Z-39673D` | 2026-12-01 | Bộ tham số và mẫu ZNS chuẩn cho doanh nghiệp tự đăng ký trên Zalo OA của mình | — | NOT_APPLICABLE | NOT_PUBLISHED | PENDING_APPROVAL |
+| `ZALO-MINI-APP-CHG-20261201T001022Z-39673D` | 2026-12-01 | Bộ tham số và mẫu ZNS chuẩn cho doanh nghiệp tự đăng ký trên Zalo OA của mình | 9a98176 | NOT_APPLICABLE | DEPLOYED 9a98176 | MERGED |
