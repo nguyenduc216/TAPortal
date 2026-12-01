@@ -446,6 +446,14 @@ public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi in
                 result = new(issued.No, issued.LookupCode, null, false);
             }
         }
+        catch (Exception ex) when (ex is EasyInvoiceApiException or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested && job.FromDraft)
+        {
+            // Signing the draft failed (operator 2026-12-01): the draft is still on EasyInvoice, so the order stays a draft.
+            logger.LogWarning(ex, "ORDER_INVOICE_DRAFT_NOT_SIGNED order={OrderNo} code={Code}", job.OrderNo, job.InvoiceCode);
+            var reason = Reason(ex, p);
+            return await Draft(customerId, orderId, job, manual, ct, $"{OrderInvoiceRules.SigningFailedPrefix} bản nháp: {reason} Bản nháp vẫn còn trên {p.Name}.",
+                $"Chưa ký phát hành được bản nháp: {reason}");
+        }
         catch (Exception ex) when (ex is EasyInvoiceApiException or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
             return await NotIssued(customerId, orderId, job, manual, ex, now.UtcDateTime, ct, p);

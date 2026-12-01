@@ -15,6 +15,8 @@
     var issued = o.InvoiceStatus == OrderInvoiceStatus.Issued;
     var draft = o.InvoiceStatus == OrderInvoiceStatus.Draft;
     var canInvoice = Model.CanManage && Model.InvoiceReady && o.Status == OrderStatus.Paid && !issued;
+    // Operator 2026-12-01: the draft is looked at here and signed with one click (SoftDreams signs it on its server).
+    var signDraft = canInvoice && draft && Model.InvoiceSignsDrafts;
     // Operator 2026-11-30: the first QR is created after a confirmation (the order can no longer be edited, only cancelled);
     // the payment link is shown only once a QR exists.
     var hasQr = o.QrPayload is not null || o.PaidAmount > 0;
@@ -63,7 +65,7 @@
                     <div><dt>@UiIcon.Render("clock")QR hết hạn</dt><dd>@PaymentText.VietnamTime(o.ExpiresAt)</dd></div>
                     <div><dt>@UiIcon.Render("user")Khách hàng</dt><dd>@if (Model.Contact is { } who) {<button type="button" class="cp-linkbtn" data-cp-show-dialog="contactDialog" title="Xem thông tin khách hàng">@who.Name</button>} else {<span>Khách lẻ</span>}</dd></div>
                     <div><dt>@UiIcon.Render("building-bank")Nhận tiền vào</dt><dd>@(Model.Bank is { } b ? $"{b.BankName} — {b.ReceiveAccount}" : "—")</dd></div>
-                    <div data-cp-invoice="@o.InvoiceStatus"><dt>@UiIcon.Render("file-text")Hóa đơn điện tử</dt><dd>@OrderInvoiceChoice.Label(OrderInvoiceChoice.Of(o.AutoIssueInvoice, o.InvoiceIssueMode, Model.InvoiceMode)) <span class="cp-badge @invoiceCss">@invoiceLabel</span>
+                    <div data-cp-invoice="@o.InvoiceStatus"><dt>@UiIcon.Render("file-text")Hóa đơn điện tử</dt><dd>@OrderInvoiceChoice.Label(OrderInvoiceChoice.Of(o.AutoIssueInvoice, o.InvoiceIssueMode, Model.InvoiceMode)) @if (draft) {<button type="button" class="cp-badge @invoiceCss cp-badge--link" data-cp-show-dialog="draftDialog" title="Xem bản nháp PDF">@invoiceLabel @UiIcon.Render("eye")</button>} else {<span class="cp-badge @invoiceCss">@invoiceLabel</span>}
                         @if (o.InvoiceNumber is string number) {<div>Số hóa đơn <span class="cp-code">@number</span> · @PaymentText.VietnamTime(o.InvoiceIssuedAt)</div>}
                         @if (o.InvoiceEmailedAt is not null) {<div class="cp-muted">Đã yêu cầu @(Model.InvoiceProvider ?? "phần mềm hóa đơn") gửi email cho người mua. <button type="button" class="cp-linkbtn" data-cp-show-dialog="invoiceEmailDialog">Xem email đã gửi</button></div>}</dd></div>
                     @if (Model.InvoiceBuyer is { IsSet: true } payer)
@@ -88,8 +90,10 @@
                 <a class="cp-btn cp-btn--ghost" asp-action="Index">@UiIcon.Render("arrow-left")<span>Danh sách đơn</span></a>
                 @if (Model.CanManage && o.IsEditable && Model.InCollection is null) {<a class="cp-btn cp-btn--primary" asp-action="Edit" asp-route-id="@o.Id" data-cp-edit-order>@UiIcon.Render("pencil")<span>Sửa đơn</span></a>}
                 @if (open || Model.Status is OrderStatus.Expired or OrderStatus.ExpiredPaid) {<form method="post" asp-action="Refresh" asp-route-id="@o.Id"><button class="cp-btn cp-btn--ghost" type="submit">@UiIcon.Render("refresh")<span>Kiểm tra thanh toán</span></button></form>}
-                @if (issued || draft) {<a class="cp-btn cp-btn--ghost" asp-action="InvoicePdf" asp-route-id="@o.Id" target="_blank" rel="noopener">@UiIcon.Render("file-text")<span>@(draft ? "Xem bản nháp PDF" : "Xem hóa đơn PDF")</span></a>}
-                @if (canInvoice) {<form method="post" asp-action="IssueInvoice" asp-route-id="@o.Id" onsubmit="return confirm('Xuất hóa đơn điện tử cho đơn @o.OrderNo? Hóa đơn được ký và gửi cơ quan thuế.')"><button class="cp-btn cp-btn--primary" type="submit">@UiIcon.Render("send")<span>@(o.InvoiceStatus is OrderInvoiceStatus.Failed or OrderInvoiceStatus.Draft ? "Xuất lại hóa đơn" : "Xuất hóa đơn")</span></button></form>}
+                @if (issued) {<a class="cp-btn cp-btn--ghost" asp-action="InvoicePdf" asp-route-id="@o.Id" target="_blank" rel="noopener">@UiIcon.Render("file-text")<span>Xem hóa đơn PDF</span></a>}
+                @if (draft) {<button type="button" class="cp-btn cp-btn--ghost" data-cp-show-dialog="draftDialog">@UiIcon.Render("file-text")<span>Xem bản nháp PDF</span></button>}
+                @if (signDraft) {<button type="button" class="cp-btn cp-btn--primary" data-cp-show-dialog="draftDialog" data-cp-sign-draft-open>@UiIcon.Render("send")<span>Phát hành hóa đơn</span></button>}
+                else if (canInvoice) {<form method="post" asp-action="IssueInvoice" asp-route-id="@o.Id" onsubmit="return confirm('Xuất hóa đơn điện tử cho đơn @o.OrderNo? Hóa đơn được ký và gửi cơ quan thuế.')"><button class="cp-btn cp-btn--primary" type="submit">@UiIcon.Render("send")<span>@(o.InvoiceStatus is OrderInvoiceStatus.Failed or OrderInvoiceStatus.Draft ? "Xuất lại hóa đơn" : "Xuất hóa đơn")</span></button></form>}
                 @if (canComplete) {<button class="cp-btn cp-btn--primary" type="button" data-cp-show-dialog="completeDialog" data-cp-complete-open>@UiIcon.Render("circle-check")<span>Hoàn thành đơn</span></button>}
                 @if (Model.CanManage && OrderStatus.IsOpen(o.Status) && o.PaidAmount == 0) {<form method="post" asp-action="Cancel" asp-route-id="@o.Id" style="margin-left:auto" onsubmit="return confirm('Hủy đơn @o.OrderNo? Mã QR sẽ không còn dùng được.')"><button class="cp-btn cp-btn--danger" type="submit">@UiIcon.Render("ban")<span>Hủy đơn</span></button></form>}
             </div>
@@ -295,6 +299,32 @@
         <div class="cp-dialog__foot">
             @if (Model.CanManage) {<a class="cp-btn cp-btn--ghost" asp-controller="Contacts" asp-action="Edit" asp-route-id="@person.Id">@UiIcon.Render("pencil")<span>Sửa thông tin</span></a>}
             <button type="button" class="cp-btn cp-btn--primary" data-cp-dialog-close>Đóng</button>
+        </div>
+    </dialog>
+}
+@if (draft)
+{
+    var draftProvider = Model.InvoiceProvider ?? "phần mềm hóa đơn";
+    <dialog class="cp-dialog cp-dialog--wide" id="draftDialog" aria-labelledby="draftDialogTitle" data-cp-draft-dialog data-cp-pdf-src="@Url.Action("InvoicePdf", new { id = o.Id })">
+        <div class="cp-dialog__head"><strong id="draftDialogTitle">Hóa đơn nháp của đơn @o.OrderNo</strong><button type="button" class="cp-dialog__close" data-cp-dialog-close aria-label="Đóng">×</button></div>
+        <div class="cp-pdf" data-cp-pdf-frame><span class="cp-muted" data-cp-pdf-status>Đang tải bản nháp từ @draftProvider…</span></div>
+        @if (signDraft)
+        {
+            <div class="cp-alert cp-alert--warn" role="note" style="margin-top:12px">@UiIcon.Render("alert-triangle")<span>Kiểm tra bản nháp. Bấm <strong>Ký số và phát hành</strong>: @draftProvider ký bằng chữ ký số trên máy chủ, cấp số hóa đơn và gửi cơ quan thuế. Hóa đơn đã phát hành không sửa được, chỉ điều chỉnh hoặc thay thế.</span></div>
+        }
+        else
+        {
+            <p class="cp-muted" style="margin:12px 0 0">Bản nháp chưa có số, chưa gửi cơ quan thuế. Duyệt, ký và phát hành trên @draftProvider.</p>
+        }
+        <div class="cp-dialog__foot">
+            <a class="cp-btn cp-btn--ghost" asp-action="InvoicePdf" asp-route-id="@o.Id" target="_blank" rel="noopener">@UiIcon.Render("external-link")<span>Mở tab mới</span></a>
+            <button type="button" class="cp-btn cp-btn--ghost" data-cp-dialog-close>Đóng</button>
+            @if (signDraft)
+            {
+                <form method="post" asp-action="IssueInvoice" asp-route-id="@o.Id" data-cp-sign-draft-form onsubmit="return confirm('Ký số và phát hành hóa đơn cho đơn @o.OrderNo? Hóa đơn được cấp số và gửi cơ quan thuế.')">
+                    <button class="cp-btn cp-btn--primary" type="submit" data-cp-sign-draft>@UiIcon.Render("send")<span>Ký số và phát hành</span></button>
+                </form>
+            }
         </div>
     </dialog>
 }

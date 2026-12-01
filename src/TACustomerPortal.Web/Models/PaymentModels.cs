@@ -211,7 +211,8 @@ public static class OrderInvoiceChoice
 
 public sealed record OrderDetailsVm(CustomerMembership Customer, bool CanManage, Order Order, string Status, BankAccount? Bank, Contact? Contact, string? QrSvg, DateTime UtcNow,
     IReadOnlyList<BankAccount> Banks, bool InvoiceReady = false, string? PayUrl = null, InvoiceBuyer? InvoiceBuyer = null, (Guid Id, string CollectionNo)? InCollection = null,
-    string? InvoiceProvider = null, OrderActivity? Activity = null, bool InvoiceSendsEmail = true, string InvoiceMode = InvoiceIssueModes.None)
+    string? InvoiceProvider = null, OrderActivity? Activity = null, bool InvoiceSendsEmail = true, string InvoiceMode = InvoiceIssueModes.None,
+    bool InvoiceSignsDrafts = false)
 {
     public IReadOnlyList<TimelineStep> Timeline => OrderTimeline.Build(Order, Status, Activity ?? OrderActivity.Empty, InvoiceProvider, InvoiceSendsEmail, Contact?.Email is { Length: > 0 });
 }

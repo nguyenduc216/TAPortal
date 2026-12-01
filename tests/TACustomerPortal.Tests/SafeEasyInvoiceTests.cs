@@ -468,6 +468,53 @@ public sealed class SafeEasyInvoiceTests
         Assert.Equal([("1C26TAA", "DH2611260001-ABCDEF12")], easy.Pdfs);
     }
 
+    // Operator 2026-12-01: the draft is looked at on the order and signed from there; EasyInvoice signs the draft with the same Ikey.
+    [Fact]
+    public async Task ADraftIsSignedAndIssuedWithTheSameKeyAndStaysADraftWhenSigningFails()
+    {
+        var (store, api, invoicer, customer, order) = Setup();
+        store.Settings[customer] = store.Settings[customer] with { IssueMode = InvoiceIssueModes.Draft };
+        Assert.Equal(OrderInvoiceStatus.Draft, (await invoicer.IssueAsync(customer, order, manual: false)).Status);
+        var key = Assert.Single(api.Drafts).Ikey;
+
+        api.IssueErrors.Enqueue(new EasyInvoiceApiException("4", "E301", "Chứng thư số không hợp lệ"));
+        var failed = await invoicer.IssueAsync(customer, order, manual: true, mode: InvoiceIssueModes.Signed);
+        Assert.Equal(OrderInvoiceStatus.Draft, failed.Status);   // the draft is still there: not "failed"
+        Assert.StartsWith("Chưa ký phát hành được bản nháp", failed.Message);
+        Assert.Equal(OrderInvoiceStatus.Draft, store.Order(order).InvoiceStatus);
+        Assert.StartsWith(OrderInvoiceRules.SigningFailedPrefix, store.Order(order).InvoiceError);
+
+        var signed = await invoicer.IssueAsync(customer, order, manual: true, mode: InvoiceIssueModes.Signed);
+        Assert.Equal((OrderInvoiceStatus.Issued, "0000125"), (signed.Status, store.Order(order).InvoiceNumber));
+        Assert.Equal([key, key], api.Issued.Select(c => c.Ikey));
+        Assert.Single(api.Drafts);
+    }
+
+    [Fact]
+    public async Task TheOrderShowsTheDraftAndSignsItInOneClick()
+    {
+        var invoices = new MemoryInvoiceStore();
+        var easy = new FakeEasyInvoice();
+        using var f = Factory("OWNER", out var payments, out _, invoiceStore: invoices, easyInvoice: easy);
+        invoices.Payments = payments;
+        payments.Merchants[A] = 9001;
+        invoices.Settings[A] = Connected(A) with { IssueMode = InvoiceIssueModes.Draft };
+        var order = PaidOrder() with { InvoiceStatus = OrderInvoiceStatus.Draft, InvoiceCode = "DH2611260001-ABCDEF12", InvoiceIssueMode = InvoiceIssueModes.Draft };
+        payments.Orders.Add((A, order));
+        var c = Client(f);
+        var html = WebUtility.HtmlDecode(await c.GetStringAsync($"/orders/details/{order.Id}"));
+        Assert.Contains("id=\"draftDialog\"", html);
+        Assert.Contains($"/orders/invoicepdf/{order.Id}", html, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("data-cp-show-dialog=\"draftDialog\" title=\"Xem bản nháp PDF\"", html);   // the "Đã xuất nháp" badge opens it
+        Assert.Contains("Ký số và phát hành", html);
+        Assert.DoesNotContain("Xuất lại hóa đơn", html);
+
+        var r = await Post(c, $"/orders/issueinvoice/{order.Id}", await Token(c, $"/orders/details/{order.Id}"), new());
+        Assert.Equal(HttpStatusCode.Redirect, r.StatusCode);
+        Assert.Equal(("DH2611260001-ABCDEF12", OrderInvoiceStatus.Issued), (Assert.Single(easy.Issued).Ikey, invoices.Order(order.Id).InvoiceStatus));   // signed, not a new draft
+        Assert.Empty(easy.Drafts);
+    }
+
     // ---- helpers ---------------------------------------------------------------------------------------
     internal static CustomerInvoiceSettings Connected(Guid customer) =>
         new(customer, CustomerInvoiceProviders.SoftDreamsCode, null, "0109999999", "api-user", "1", "C26TAA", true, true, Now.UtcDateTime.AddDays(-1), Now.UtcDateTime.AddDays(-1),
