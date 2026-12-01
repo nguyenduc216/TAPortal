@@ -30,6 +30,15 @@ public sealed class NotificationsController(ICurrentCustomerContext customer, No
         return View();
     }
 
+    // Standard ZNS templates (operator 2026-12-01): ready-to-copy templates for the company's own Zalo OA whose parameter
+    // names match the data Hóa đơn tự động sends. Same access as the settings page.
+    public async Task<IActionResult> ZaloTemplates()
+    {
+        if (await Current() is not { } m) return SelectCustomer();
+        if (!CanManage(m)) return Forbid();
+        return View(ZnsStandardTemplates.All);
+    }
+
     [HttpPost]
     public async Task<IActionResult> Recipients(string? email, string? zaloPhone, string? telegramChatId, string[]? events)
     {

@@ -1135,6 +1135,28 @@ public sealed class SafeCustomerPaymentsTests
             Assert.Contains(m.Groups[1].Value, known);
     }
 
+    // Operator 2026-12-01: standard ZNS templates to copy onto the company's own OA, linked from the Zalo card and the guide.
+    [Fact]
+    public async Task TheStandardZnsTemplatesPageListsEveryTemplateToCopy()
+    {
+        using (var f = Factory("MEMBER", out _, out _))
+            Assert.NotEqual(HttpStatusCode.OK, (await Client(f).GetAsync("/notifications/zalotemplates")).StatusCode);
+        using var owner = Factory("OWNER", out _, out _);
+        var c = Client(owner);
+        Assert.Contains("href=\"/Notifications/ZaloTemplates\"", await c.GetStringAsync("/notifications"));
+        Assert.Contains("href=\"/Notifications/ZaloTemplates\"", await c.GetStringAsync("/notifications/zaloguide"));
+        var page = WebUtility.HtmlDecode(await c.GetStringAsync("/notifications/zalotemplates"));
+        foreach (var t in TAPortal.Integrations.Notifications.ZnsStandardTemplates.All)
+        {
+            Assert.Contains($"data-cp-zns-template=\"{t.Code}\"", page);
+            Assert.Contains(t.ReviewNote, page);
+            foreach (var p in t.Params) Assert.Contains(p.Name, page);
+        }
+        Assert.Contains("/pay/<pay_token>", page);
+        Assert.Contains(TAPortal.Integrations.Notifications.ZnsStandardTemplates.Payment.TemplateDataJson!, page);
+        Assert.DoesNotContain("T.A", Regex.Replace(page, "<a class=\"cp-maker\".*?</a>", "", RegexOptions.Singleline));
+    }
+
     [Fact]
     public async Task TheOrderListHasSummaryCardsPerStatus()
     {

@@ -524,6 +524,26 @@ document.addEventListener("click", event => {
     if (navigator.clipboard) navigator.clipboard.writeText(source.value).then(done, () => { source.select(); });
     else { source.select(); document.execCommand?.("copy"); done(); }
 });
+// Standard ZNS templates: copy one part (title, paragraph, row, parameters JSON) to paste into Zalo's template editor.
+document.addEventListener("click", event => {
+    const button = event.target.closest("[data-cp-copy-value]");
+    if (!button) return;
+    const value = button.getAttribute("data-cp-copy-value") ?? "";
+    const done = () => { const text = button.querySelector("span"); if (text) { text.textContent = "Đã sao chép"; setTimeout(() => { text.textContent = "Sao chép"; }, 2000); } };
+    if (navigator.clipboard) { navigator.clipboard.writeText(value).then(done, () => {}); return; }
+    const area = document.createElement("textarea");
+    area.value = value; area.setAttribute("readonly", ""); area.style.position = "fixed"; area.style.opacity = "0";
+    document.body.appendChild(area); area.select(); document.execCommand?.("copy"); area.remove(); done();
+});
+// Zalo OA card: "Dùng tham số chuẩn" fills the parameters JSON of the standard payment template.
+document.addEventListener("click", event => {
+    const button = event.target.closest("[data-cp-zns-fill]");
+    const target = button && document.getElementById(button.getAttribute("data-cp-zns-target") ?? "");
+    if (!target) return;
+    target.value = button.getAttribute("data-cp-zns-fill") ?? "";
+    target.dispatchEvent(new Event("input", { bubbles: true }));
+    target.focus();
+});
 // Logo pickers: preview the chosen file before saving.
 document.addEventListener("change", event => {
     if (!event.target.matches?.("input[type=file][data-cp-logo-input]")) return;

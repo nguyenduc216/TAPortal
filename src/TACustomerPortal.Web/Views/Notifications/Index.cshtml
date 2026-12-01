@@ -44,7 +44,7 @@
                 }
                 else if (c.Channel == NotificationChannelKind.ZaloOa)
                 {
-                    <div class="cp-note" style="margin-bottom:12px" data-cp-zalo-guide-link>@UiIcon.Render("info-circle")<div>Chưa có Zalo OA hoặc chưa biết lấy App ID, refresh token, mã mẫu ZNS? <a class="cp-link" asp-action="ZaloGuide">Xem hướng dẫn kết nối Zalo OA từng bước</a>.</div></div>
+                    <div class="cp-note" style="margin-bottom:12px" data-cp-zalo-guide-link>@UiIcon.Render("info-circle")<div>Chưa có Zalo OA hoặc chưa biết lấy App ID, refresh token, mã mẫu ZNS? <a class="cp-link" asp-action="ZaloGuide">Xem hướng dẫn kết nối Zalo OA từng bước</a>. Mẫu tin có sẵn để đăng ký trên OA của bạn: <a class="cp-link" asp-action="ZaloTemplates" data-cp-zns-link>Mẫu ZNS chuẩn</a>.</div></div>
                 }
                 @if (Model.ErrorChannel == c.Channel && Model.Errors.Count > 0) {<div class="cp-error" style="margin-bottom:10px">@string.Join(" ", Model.Errors)</div>}
                 @foreach (var f in c.Fields)
@@ -56,6 +56,7 @@
                         @if (f.Key == "templateData")
                         {
                             <div class="cp-input-wrap cp-input-wrap--top">@UiIcon.Render("list-tree")<textarea class="cp-input" id="@id" name="f_@f.Key" rows="3" maxlength="2000" placeholder="@f.Placeholder">@c.Settings.GetValueOrDefault(f.Key)</textarea></div>
+                            @if (c.Channel == NotificationChannelKind.ZaloOa) {<button class="cp-btn cp-btn--ghost cp-btn--sm" type="button" style="margin-top:6px" data-cp-zns-fill="@ZnsStandardTemplates.Payment.TemplateDataJson" data-cp-zns-target="@id">@UiIcon.Render("list-tree")<span>Dùng tham số chuẩn</span></button>}
                         }
                         else if (f.Secret)
                         {

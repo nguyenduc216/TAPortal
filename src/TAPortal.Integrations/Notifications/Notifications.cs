@@ -90,7 +90,7 @@ public static class NotificationCatalog
         _ => "Khách hàng của doanh nghiệp (số điện thoại của khách trên đơn hàng) khi đơn nhận tiền."
     };
 
-    public const string TemplateHelp = "JSON tham số mẫu ZNS → giá trị. Dùng được: {order_no} {amount} {paid} {total} {status} {company} {buyer} {time}.";
+    public const string TemplateHelp = "JSON tham số mẫu ZNS → giá trị. Dùng được: {order_no} {amount} {paid} {total} {status} {company} {buyer} {time}; mẫu chuẩn dùng {customer_name} {shop_name} {amount_number} {paid_number} {total_number} {paid_time}.";
 
     public const string OtpTemplateHelp = "Mẫu \"Template xác thực\" đã được Zalo duyệt, tham số OTP tên otp. Dùng gửi mã xác minh số điện thoại của tài khoản TA Portal và Hóa đơn tự động.";
 
@@ -339,7 +339,18 @@ public static class NotificationPlanner
     {
         ["order_no"] = t.OrderNo ?? "", ["amount"] = Money(t.Amount), ["paid"] = Money(t.PaidAfter), ["total"] = Money(t.OrderAmount),
         ["status"] = OrderStatusLabel(t.OrderStatus), ["company"] = t.CompanyName ?? "", ["buyer"] = t.BuyerName ?? "", ["time"] = Time(t.AtUtc),
+        // Standard template values (operator 2026-12-01, ZnsStandardTemplates): numbers without "₫" for ZBS "Số lượng / Số tiền"
+        // parameters, "HH:mm:ss dd/MM/yyyy" for "Thời gian", names cut to the ZBS parameter lengths.
+        ["customer_name"] = Cut(string.IsNullOrWhiteSpace(t.BuyerName) ? "Quý khách" : t.BuyerName.Trim(), 30),
+        ["shop_name"] = Cut((t.CompanyName ?? "").Trim(), 200),
+        ["amount_number"] = Number(t.Amount), ["paid_number"] = Number(t.PaidAfter), ["total_number"] = Number(t.OrderAmount),
+        ["paid_time"] = t.AtUtc.AddHours(7).ToString("HH:mm:ss dd/MM/yyyy", CultureInfo.InvariantCulture),
     };
+
+    /// <summary>A whole number of đồng as ZBS shows it: "1.250.000".</summary>
+    public static string Number(decimal? v) => decimal.Round(v ?? 0, 0, MidpointRounding.AwayFromZero).ToString("#,##0", Vi);
+
+    private static string Cut(string value, int max) => value.Length <= max ? value : value[..max];
 
     /// <summary>Fills a ZNS parameter map: each "{name}" placeholder is replaced by its value (unknown ones are kept).</summary>
     public static Dictionary<string, string> Fill(IReadOnlyDictionary<string, string> template, IReadOnlyDictionary<string, string> values) =>
