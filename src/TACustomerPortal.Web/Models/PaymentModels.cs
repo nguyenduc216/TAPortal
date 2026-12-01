@@ -130,6 +130,15 @@ public static class OrderSummary
 public sealed record OrderCreateVm(CustomerMembership Customer, bool Linked, bool ApiConfigured, IReadOnlyList<Contact> Contacts, IReadOnlyList<BankAccount> Banks, OrderInput Input,
     IReadOnlyList<Product>? Products = null, IReadOnlyDictionary<Guid, decimal>? BuyerPrices = null, Order? Editing = null);
 
+/// <summary>"Hoàn thành đơn hàng" (operator 2026-12-01): the amount paid outside the QR, how (CASH / TRANSFER), and whether to issue the e-invoice.</summary>
+public sealed class CompleteOrderInput
+{
+    public decimal? Amount { get; set; }
+    public string? Method { get; set; }
+    public string? Note { get; set; }
+    public bool IssueInvoice { get; set; }
+}
+
 public sealed class OrderInput
 {
     public Guid? ContactId { get; set; }

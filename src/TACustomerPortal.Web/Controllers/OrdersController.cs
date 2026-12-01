@@ -292,6 +292,59 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         }
     }
 
+    /// <summary>
+    /// "Hoàn thành đơn hàng" (operator 2026-12-01): the buyer paid outside the QR (cash or a transfer the QR did not catch).
+    /// Staff enter the amount, how it was paid and whether to issue the e-invoice; the order's payment, matching and invoice
+    /// steps follow the amount against the order total. Ticked + paid in full + invoicing set up: the invoice is issued now.
+    /// </summary>
+    [HttpPost]
+    public async Task<IActionResult> Complete(Guid id, CompleteOrderInput input, [FromServices] OrderInvoicer invoicer, [FromServices] IOrderInvoiceStore invoices,
+        [FromServices] IPaymentCollectionStore collections)
+    {
+        if (await Current() is not { } m) return SelectCustomer();
+        if (!CanManage(m)) return Forbid();
+        var order = await store.OrderAsync(m.CustomerId, id);
+        if (order is null) return NotFound();
+        var status = OrderMath.EffectiveStatus(order, clock.GetUtcNow().UtcDateTime);
+        string? error = null;
+        if (!OrderMath.CanComplete(status)) error = "Chỉ hoàn thành đơn đang chờ thanh toán, đã thu một phần hoặc đã hết hạn QR.";
+        else if ((await collections.OpenCollectionsByOrderAsync(m.CustomerId)).TryGetValue(order.Id, out var inside))
+            error = $"Đơn đang nằm trong phiếu thu gộp {inside.CollectionNo}: hủy phiếu thu đó trước khi hoàn thành đơn.";
+        else if (input.Amount is not > 0 || input.Amount > 999_999_999_999 || decimal.Truncate(input.Amount.Value) != input.Amount)
+            error = "Nhập số tiền khách đã thanh toán (số đồng, lớn hơn 0).";
+        else if (!ManualPaymentMethod.IsKnown(input.Method)) error = "Chọn hình thức thanh toán: tiền mặt hoặc chuyển khoản.";
+        else if (input.Note?.Trim().Length > 500) error = "Ghi chú tối đa 500 ký tự.";
+        if (error is not null)
+        {
+            Flash(error, error: true);
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        var settings = await invoices.SettingsAsync(m.CustomerId);
+        var issue = input.IssueInvoice && settings.IsReady;
+        var result = await payments.CompleteAsync(m.CustomerId, await store.MerchantIdAsync(m.CustomerId), order with { Status = status },
+            new ManualPayment(input.Amount!.Value, input.Method!, input.Note, issue), Actor);
+        if (result.Error is not null)
+        {
+            Flash(result.Error, error: true);
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        var done = result.Order;
+        var message = $"Đã ghi nhận {PaymentText.Money(input.Amount.Value)} ({ManualPaymentMethod.Label(input.Method!).ToLowerInvariant()}). "
+            + (done.Status == OrderStatus.Paid
+                ? $"Đơn {done.OrderNo} đã hoàn thành: đã thu {PaymentText.Money(done.PaidAmount)}" + (done.Overpaid > 0 ? $", dư {PaymentText.Money(done.Overpaid)}." : ".")
+                : $"Đơn còn thiếu {PaymentText.Money(done.Remaining)}, vẫn chờ thanh toán.");
+        var failed = false;
+        if (done.Status == OrderStatus.Paid && issue && done.InvoiceStatus != OrderInvoiceStatus.Issued)
+        {
+            var invoice = await invoicer.IssueAsync(m.CustomerId, id, manual: true, HttpContext.RequestAborted);
+            message += " " + invoice.Message;
+            failed = invoice.Status is not (OrderInvoiceStatus.Issued or OrderInvoiceStatus.Draft);
+        }
+        else if (done.Status == OrderStatus.Paid) message += input.IssueInvoice && !settings.IsReady ? " Chưa cài đặt hóa đơn điện tử nên chưa xuất hóa đơn." : " Không xuất hóa đơn điện tử.";
+        Flash(message, error: failed);
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
     [HttpPost]
     public async Task<IActionResult> Cancel(Guid id)
     {

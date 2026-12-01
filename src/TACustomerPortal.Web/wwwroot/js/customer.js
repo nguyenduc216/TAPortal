@@ -584,6 +584,24 @@ document.addEventListener("click", event => {
     }
 });
 
+// "Hoàn thành đơn hàng" (operator 2026-12-01): as the amount is typed, says what the order becomes (paid in full, overpaid,
+// or still short) against the order total and what was already recorded.
+document.addEventListener("input", event => {
+    const input = event.target.closest?.("[data-cp-complete-amount]");
+    const dialog = input?.closest("[data-cp-complete-dialog]");
+    const box = dialog?.querySelector("[data-cp-complete-summary]");
+    if (!box) return;
+    const money = n => new Intl.NumberFormat("vi-VN").format(n) + " ₫";
+    const amount = Number(dialog.dataset.amount), before = Number(dialog.dataset.paid), entered = Math.max(0, Math.floor(Number(input.value) || 0));
+    const after = before + entered;
+    const text = box.querySelector("span");
+    box.classList.toggle("is-partial", after < amount);
+    if (text) text.textContent = entered <= 0 ? "Nhập số tiền khách đã thanh toán."
+        : after < amount ? `Sau khi ghi nhận: đã thu ${money(after)}/${money(amount)}, còn thiếu ${money(amount - after)}. Đơn vẫn chờ thanh toán phần còn lại.`
+        : after > amount ? `Sau khi ghi nhận: đã thu ${money(after)}, dư ${money(after - amount)}. Đơn hoàn thành.`
+        : `Sau khi ghi nhận: đã thu đủ ${money(after)}. Đơn hoàn thành.`;
+});
+
 // Read-only dialogs opened by a button (order details: customer info, invoice email). Order-form dialogs have their own handler.
 document.addEventListener("click", event => {
     const opener = event.target.closest?.("[data-cp-show-dialog]");

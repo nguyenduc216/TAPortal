@@ -1201,3 +1201,9 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-bankguide__flags .is-on { color: var(--cp-green-700, #15803d); font-weight: 600; }
 .cp-bankguide__note { min-width: 220px; font-size: 12.5px; color: var(--cp-ink-2, #334155); line-height: 1.5; }
 .cp-bankguide__foot { margin: 12px 0 0; }
+/* "Hoàn thành đơn hàng" dialog (operator 2026-12-01, Orders/Details.cshtml): what the order becomes with the amount entered. */
+.cp-alert--ok { background: #ECFDF5; border-color: #A7F3D0; color: #065F46; margin-bottom: 0; }
+.cp-alert--ok.is-partial { background: #FFFBEB; border-color: #FCD34D; color: #92400E; }
+.cp-alert--ok .ta-icon { flex: none; width: 18px; height: 18px; }
+.cp-complete .cp-seg strong { display: flex; align-items: center; gap: 6px; }
+.cp-complete .cp-seg strong .ta-icon { width: 16px; height: 16px; }

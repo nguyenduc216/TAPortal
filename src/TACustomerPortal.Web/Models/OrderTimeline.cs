@@ -23,7 +23,10 @@ public static class OrderTimeline
     {
         var steps = new List<TimelineStep>();
         var payments = activity.Payments;
-        var count = payments.Select(p => p.TransactionId).Distinct().Count();
+        // Amounts recorded by hand ("Hoàn thành đơn hàng", operator 2026-12-01) count as payments of the order too.
+        var manual = activity.Manual;
+        var bankCount = payments.Select(p => p.TransactionId).Distinct().Count();
+        var count = bankCount + manual.Count;
         var paidFull = o.Amount > 0 && o.PaidAmount >= o.Amount;
         var cancelled = status is OrderStatus.Cancelled;
 
@@ -36,8 +39,11 @@ public static class OrderTimeline
                 [$"Lưu lúc {PaymentText.VietnamTime(o.CreatedAt)}"]));
 
         // Payment: how many transfers, and how much of the order they cover.
-        var payLines = payments.Select(p => $"{PaymentText.VietnamTime(p.At)} · {PaymentText.Money(p.Amount)}"
-            + (p.CollectionNo is string no ? $" (qua phiếu thu {no})" : "") + (p.Status == "REVIEW" ? " · cần đối soát" : "")).ToList();
+        var payLines = payments.Select(p => (p.At, Text: $"{PaymentText.VietnamTime(p.At)} · {PaymentText.Money(p.Amount)}"
+                + (p.CollectionNo is string no ? $" (qua phiếu thu {no})" : "") + (p.Status == "REVIEW" ? " · cần đối soát" : "")))
+            .Concat(manual.Select(p => (p.At, Text: $"{PaymentText.VietnamTime(p.At)} · {PaymentText.Money(p.Amount)} · {ManualPaymentMethod.Label(p.Method)} (ghi nhận tay)"
+                + (p.Note is string note ? $" · {note}" : ""))))
+            .OrderBy(x => x.At).Select(x => x.Text).ToList();
         var times = count == 0 ? "" : $" · {count} lần thanh toán";
         steps.Add(paidFull
             ? new("paid", "circle-check", "Thanh toán", TimelineState.Done, $"Đã thu đủ {PaymentText.Money(o.PaidAmount)}{times}", payLines)
@@ -54,13 +60,20 @@ public static class OrderTimeline
                     o.Overpaid > 0 ? $"Khách chuyển dư {PaymentText.Money(o.Overpaid)}" : o.PartnerDiffers ? "Lệch với số dịch vụ thanh toán báo về" : "Có giao dịch cần đối soát",
                     o.PartnerPaidAmount is decimal pa ? [$"Dịch vụ thanh toán báo {PaymentText.Money(pa)} · hệ thống ghi {PaymentText.Money(o.PaidAmount)}"] : [])
                 : o.PartnerPaidAmount is decimal partner
-                    ? new("matched", "circle-check", "Khớp số tiền", TimelineState.Done, $"Khớp {PaymentText.Money(partner)}", [$"Đối chiếu lúc {PaymentText.VietnamTime(o.PartnerCheckedAt)}"])
-                    : new("matched", "refresh", "Khớp số tiền", TimelineState.Todo, "Chưa đối chiếu với dịch vụ thanh toán", []));
+                    ? new("matched", "circle-check", "Khớp số tiền", TimelineState.Done, $"Khớp {PaymentText.Money(partner + o.ManualPaidAmount)}",
+                        [$"Đối chiếu lúc {PaymentText.VietnamTime(o.PartnerCheckedAt)}", .. o.ManualPaidAmount > 0 ? new[] { $"Gồm {PaymentText.Money(o.ManualPaidAmount)} ghi nhận tay" } : []])
+                    : bankCount == 0
+                        ? new("matched", "circle-check", "Khớp số tiền", TimelineState.Done, $"Ghi nhận tay {PaymentText.Money(o.ManualPaidAmount)}", ["Khách thanh toán ngoài mã QR."])
+                        : new("matched", "refresh", "Khớp số tiền", TimelineState.Todo, "Chưa đối chiếu với dịch vụ thanh toán", []));
 
         // The buyer told about the money (email / Zalo from the company's notification settings).
         var notices = activity.BuyerNotices;
         var noticeLines = notices.Select(n => $"{Channel(n.Channel)} → {n.Recipient}: {NoticeStatus(n)}").ToList();
-        steps.Add(count == 0
+        steps.Add(bankCount == 0 && manual.Count > 0
+            // Paid in person or confirmed by hand: the buyer already knows the money arrived, no message is sent.
+            ? new("notified", "circle-check", "Báo khách đã nhận tiền", TimelineState.Done, "Khách đã thanh toán trực tiếp",
+                [$"{string.Join(", ", manual.Select(p => ManualPaymentMethod.Label(p.Method)).Distinct())} · ghi nhận tay, không gửi tin báo."])
+            : count == 0
             ? new("notified", "bell", "Báo khách đã nhận tiền", cancelled ? TimelineState.Skipped : TimelineState.Todo, "Gửi khi có tiền về", [])
             : notices.Count == 0
                 ? new("notified", "bell", "Báo khách đã nhận tiền", TimelineState.Skipped, "Không gửi", ["Chưa bật kênh báo khách (Cài đặt thông báo) hoặc khách không có email / số Zalo."])

@@ -72,7 +72,7 @@ public sealed record Order(
     bool AutoIssueInvoice, string InvoiceStatus, string? LastError, DateTime CreatedAt, IReadOnlyList<OrderLine> Lines,
     decimal? PartnerPaidAmount = null, DateTime? PartnerCheckedAt = null,
     string? InvoiceCode = null, string? InvoiceNumber = null, DateTime? InvoiceIssuedAt = null, string? InvoiceError = null, DateTime? InvoiceEmailedAt = null,
-    bool? PricesIncludeTax = null)
+    bool? PricesIncludeTax = null, decimal ManualPaidAmount = 0)
 {
     /// <summary>How the prices were typed; orders from before migration 073 (NULL) were typed including VAT.</summary>
     public bool TypedIncludingTax => PricesIncludeTax ?? true;
@@ -81,7 +81,31 @@ public sealed record Order(
     public decimal Remaining => Math.Max(0, Amount - PaidAmount);
     public decimal Overpaid => Math.Max(0, PaidAmount - Amount);
     /// <summary>The payment service reported a different amount paid than the system counted from bank notifications.</summary>
-    public bool PartnerDiffers => PartnerPaidAmount is decimal p && p != PaidAmount;
+    /// <summary>
+    /// The payment service reported a different amount paid than the system counted from bank notifications. Amounts recorded
+    /// by hand (<see cref="ManualPaidAmount"/>, "Hoàn thành đơn hàng") never reach the payment service, so they are added to its figure.
+    /// </summary>
+    public bool PartnerDiffers => PartnerPaidAmount is decimal p && p + ManualPaidAmount != PaidAmount;
+}
+
+/// <summary>How a payment recorded by hand was made (dbo.CustomerOrderManualPayments.Method, migration 080).</summary>
+public static class ManualPaymentMethod
+{
+    public const string Cash = "CASH", Transfer = "TRANSFER";
+    public static bool IsKnown(string? method) => method is Cash or Transfer;
+    public static string Label(string method) => method == Cash ? "Tiền mặt" : "Chuyển khoản";
+}
+
+/// <summary>
+/// "Hoàn thành đơn hàng" (operator 2026-12-01): an amount the buyer paid outside the QR. <paramref name="IssueInvoice"/>: the
+/// order's automatic e-invoice setting from now on (ticked: issued once the order is paid in full; not ticked: not issued).
+/// </summary>
+public sealed record ManualPayment(decimal Amount, string Method, string? Note, bool IssueInvoice);
+
+/// <param name="Code">OK, NOT_FOUND, WRONG_STATE (cancelled, paid or waiting for reconciliation).</param>
+public sealed record ManualPaymentResult(string Code, string? Status = null, decimal PaidAmount = 0, decimal Amount = 0)
+{
+    public bool Ok => Code == "OK";
 }
 
 public static class OrderStatus
@@ -141,6 +165,14 @@ public interface IPaymentStore
 
     /// <summary>What happened to an order after it was created: its payments (direct or through a payment collection) and the messages sent to the buyer about them.</summary>
     Task<OrderActivity> OrderActivityAsync(Guid customerId, Guid orderId) => Task.FromResult(OrderActivity.Empty);
+
+    /// <summary>
+    /// Records an amount paid outside the QR (migration 080) and moves the order's payment status with it, in one transaction:
+    /// PAID when the order is covered (e-invoice queued when <see cref="ManualPayment.IssueInvoice"/>), else PARTIALLY_PAID.
+    /// Only for an order that is open or expired (not cancelled, not already paid, not waiting for reconciliation).
+    /// </summary>
+    Task<ManualPaymentResult> RecordManualPaymentAsync(Guid customerId, Guid orderId, ManualPayment payment, Guid actor) =>
+        throw new NotSupportedException();
 }
 
 /// <summary>A payment counted on an order. <paramref name="CollectionNo"/>: paid through that payment collection (only this order's share).</summary>
@@ -149,9 +181,13 @@ public sealed record OrderPayment(long TransactionId, decimal Amount, DateTime A
 /// <summary>A message to the buyer (email or Zalo) about a payment of the order, as queued in the notification outbox.</summary>
 public sealed record OrderNotice(long TransactionId, string Channel, string Recipient, string Status, DateTime CreatedAt, DateTime? SentAt, string? Subject, string Body, string? Error);
 
-public sealed record OrderActivity(IReadOnlyList<OrderPayment> Payments, IReadOnlyList<OrderNotice> BuyerNotices)
+/// <summary>An amount recorded by hand on the order ("Hoàn thành đơn hàng", migration 080).</summary>
+public sealed record OrderManualPayment(long Id, decimal Amount, string Method, DateTime At, string? Note);
+
+public sealed record OrderActivity(IReadOnlyList<OrderPayment> Payments, IReadOnlyList<OrderNotice> BuyerNotices, IReadOnlyList<OrderManualPayment>? ManualPayments = null)
 {
     public static readonly OrderActivity Empty = new([], []);
+    public IReadOnlyList<OrderManualPayment> Manual => ManualPayments ?? [];
 }
 
 public sealed class SqlPaymentStore(IConfiguration configuration) : IPaymentStore
@@ -297,7 +333,8 @@ UPDATE dbo.CustomerBuyers SET Code=@code,Name=@name,LegalName=@legal,TaxCode=@ta
     private const string OrderSelect = """
 SELECT o.Id,o.OrderNo,o.ContactId,c.Name,o.BankAccountId,o.Description,o.Amount,o.PaidAmount,o.Status,o.QrType,o.QrPayload,o.QrAccount,o.BillId,
  o.QrExpireMinutes,o.ExpiresAt,o.AutoIssueInvoice,o.InvoiceStatus,o.LastError,o.CreatedAt,o.PartnerPaidAmount,o.PartnerCheckedAt,
- o.InvoiceCode,o.InvoiceNumber,o.InvoiceIssuedAt,o.InvoiceError,o.InvoiceEmailedAt,o.PricesIncludeTax
+ o.InvoiceCode,o.InvoiceNumber,o.InvoiceIssuedAt,o.InvoiceError,o.InvoiceEmailedAt,o.PricesIncludeTax,
+ (SELECT ISNULL(SUM(mp.Amount),0) FROM dbo.CustomerOrderManualPayments mp WHERE mp.OrderId=o.Id)
 FROM dbo.CustomerOrders o LEFT JOIN dbo.CustomerBuyers c ON c.Id=o.ContactId AND c.CustomerId=o.CustomerId
 """;
 
@@ -305,7 +342,8 @@ FROM dbo.CustomerOrders o LEFT JOIN dbo.CustomerBuyers c ON c.Id=o.ContactId AND
         r.IsDBNull(4) ? null : r.GetGuid(4), S(r, 5), r.GetDecimal(6), r.GetDecimal(7), r.GetString(8), S(r, 9), S(r, 10), S(r, 11), S(r, 12), r.GetInt32(13),
         r.IsDBNull(14) ? null : r.GetDateTime(14), r.GetBoolean(15), r.GetString(16), S(r, 17), r.GetDateTime(18), lines,
         r.IsDBNull(19) ? null : r.GetDecimal(19), r.IsDBNull(20) ? null : r.GetDateTime(20),
-        S(r, 21), S(r, 22), r.IsDBNull(23) ? null : r.GetDateTime(23), S(r, 24), r.IsDBNull(25) ? null : r.GetDateTime(25), r.IsDBNull(26) ? null : r.GetBoolean(26));
+        S(r, 21), S(r, 22), r.IsDBNull(23) ? null : r.GetDateTime(23), S(r, 24), r.IsDBNull(25) ? null : r.GetDateTime(25), r.IsDBNull(26) ? null : r.GetBoolean(26),
+        r.GetDecimal(27));
 
     public async Task<IReadOnlyList<Order>> OrdersAsync(Guid customerId)
     {
@@ -352,6 +390,12 @@ ORDER BY 3,1
         await using (var r = await cmd.ExecuteReaderAsync())
             while (await r.ReadAsync())
                 payments.Add(new(r.GetInt64(0), r.GetDecimal(1), DateTime.SpecifyKind(r.GetDateTime(2), DateTimeKind.Utc), r.GetString(3), S(r, 4)));
+        var manual = new List<OrderManualPayment>();
+        await using (var cmd = Command(cn, "SELECT Id,Amount,Method,PaidAt,Note FROM dbo.CustomerOrderManualPayments WHERE CustomerId=@c AND OrderId=@o ORDER BY PaidAt,Id",
+            ("@c", customerId), ("@o", orderId)))
+        await using (var r = await cmd.ExecuteReaderAsync())
+            while (await r.ReadAsync())
+                manual.Add(new(r.GetInt64(0), r.GetDecimal(1), r.GetString(2), DateTime.SpecifyKind(r.GetDateTime(3), DateTimeKind.Utc), S(r, 4)));
         var notices = new List<OrderNotice>();
         if (payments.Count > 0)
         {
@@ -367,7 +411,33 @@ ORDER BY n.Id
                 notices.Add(new(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), DateTime.SpecifyKind(r.GetDateTime(4), DateTimeKind.Utc),
                     r.IsDBNull(5) ? null : DateTime.SpecifyKind(r.GetDateTime(5), DateTimeKind.Utc), S(r, 6), r.GetString(7), S(r, 8)));
         }
-        return new(payments, notices);
+        return new(payments, notices, manual);
+    }
+
+    public async Task<ManualPaymentResult> RecordManualPaymentAsync(Guid customerId, Guid orderId, ManualPayment p, Guid actor)
+    {
+        await using var cn = await Open();
+        await using var cmd = Command(cn, """
+SET XACT_ABORT ON;
+BEGIN TRAN;
+DECLARE @before decimal(18,0), @amountDue decimal(18,0), @status varchar(20);
+SELECT @before=PaidAmount,@amountDue=Amount,@status=Status FROM dbo.CustomerOrders WITH (UPDLOCK,HOLDLOCK) WHERE CustomerId=@c AND Id=@o;
+IF @status IS NULL BEGIN ROLLBACK; SELECT 'NOT_FOUND',NULL,CAST(0 AS decimal(18,0)),CAST(0 AS decimal(18,0)); RETURN; END
+IF @status NOT IN ('DRAFT','AWAITING_PAYMENT','PARTIALLY_PAID','EXPIRED') BEGIN ROLLBACK; SELECT 'WRONG_STATE',@status,@before,@amountDue; RETURN; END
+DECLARE @after decimal(18,0) = @before + @amount;
+DECLARE @new varchar(20) = CASE WHEN @after>=@amountDue THEN 'PAID' ELSE 'PARTIALLY_PAID' END;
+INSERT dbo.CustomerOrderManualPayments(CustomerId,OrderId,Amount,Method,Note,CreatedBy) VALUES(@c,@o,@amount,@method,@note,@actor);
+UPDATE dbo.CustomerOrders SET PaidAmount=@after,Status=@new,AutoIssueInvoice=@issue,
+ InvoiceStatus=CASE WHEN @new='PAID' AND @issue=1 AND InvoiceStatus='NONE' THEN 'PENDING' ELSE InvoiceStatus END,
+ PaidAt=CASE WHEN @new='PAID' AND PaidAt IS NULL THEN SYSUTCDATETIME() ELSE PaidAt END,
+ LastError=NULL,UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@actor
+WHERE CustomerId=@c AND Id=@o;
+COMMIT;
+SELECT 'OK',@new,@after,@amountDue;
+""", ("@c", customerId), ("@o", orderId), ("@amount", p.Amount), ("@method", p.Method),
+            ("@note", string.IsNullOrWhiteSpace(p.Note) ? null : p.Note.Trim().Length <= 500 ? p.Note.Trim() : p.Note.Trim()[..500]), ("@issue", p.IssueInvoice), ("@actor", actor));
+        await using var r = await cmd.ExecuteReaderAsync();
+        return await r.ReadAsync() ? new(r.GetString(0), S(r, 1), r.GetDecimal(2), r.GetDecimal(3)) : new("NOT_FOUND");
     }
 
     public async Task<(Guid Id, string OrderNo)> CreateOrderAsync(Guid customerId, NewOrder order, Guid actor)

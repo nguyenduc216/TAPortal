@@ -57,6 +57,9 @@ public static class OrderMath
     /// </summary>
     public static string TransferContent(string orderNo) => new(orderNo.Where(char.IsAsciiLetterOrDigit).ToArray());
 
+    /// <summary>"Hoàn thành đơn hàng": an order not paid in full that can still take money (not cancelled, nothing waiting for reconciliation).</summary>
+    public static bool CanComplete(string effectiveStatus) => effectiveStatus is OrderStatus.Draft or OrderStatus.Awaiting or OrderStatus.Partial or OrderStatus.Expired;
+
     public static string StatusFor(decimal amount, decimal paid) => paid >= amount ? OrderStatus.Paid : paid > 0 ? OrderStatus.Partial : OrderStatus.Awaiting;
 }
 
@@ -253,6 +256,23 @@ public sealed class OrderPayments(IPaymentStore store, ITingeeApi tingee, TimePr
         var cancelled = order with { Status = OrderStatus.Cancelled, LastError = null };
         await store.UpdateOrderAsync(customerId, cancelled, actor);
         return new(cancelled, null);
+    }
+
+    /// <summary>
+    /// "Hoàn thành đơn hàng" (operator 2026-12-01): records an amount the buyer paid outside the QR (cash or another transfer)
+    /// and moves the order with it. Paid in full: the dynamic QR is closed so it cannot be paid again. Less: the order stays
+    /// open for the rest (its QR still asks for the amount it was issued for; staff re-issue it for the remainder when needed).
+    /// </summary>
+    public async Task<OrderPaymentResult> CompleteAsync(Guid customerId, long? merchantId, Order order, ManualPayment payment, Guid actor)
+    {
+        var result = await store.RecordManualPaymentAsync(customerId, order.Id, payment, actor);
+        if (!result.Ok)
+            return new(order, result.Code == "WRONG_STATE" ? "Đơn đã thanh toán, đã hủy hoặc đang chờ đối soát: không ghi nhận thêm được." : "Không tìm thấy đơn hàng.");
+        var updated = await store.OrderAsync(customerId, order.Id) ?? order;
+        logger.LogInformation("ORDER_MANUAL_PAYMENT order={OrderNo} amount={Amount} method={Method} status={Status} invoice={Invoice}",
+            order.OrderNo, payment.Amount, payment.Method, result.Status, payment.IssueInvoice);
+        if (result.Status == OrderStatus.Paid && merchantId is long id) await CloseQrAsync(id, order);
+        return new(updated, null);
     }
 
     // Best effort: Tingee only deletes MB/BIDV/VietinBank dynamic QRs and answers success for inactive ones.

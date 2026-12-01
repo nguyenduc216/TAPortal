@@ -1241,6 +1241,22 @@ public sealed class SafeCustomerPaymentsTests
             if (i >= 0) Orders[i] = (customerId, order with { Lines = Orders[i].Order.Lines, PaidAmount = Orders[i].Order.PaidAmount });
             return Task.CompletedTask;
         }
+        public List<(Guid Order, ManualPayment Payment)> ManualPayments { get; } = [];
+        // Same rules as SqlPaymentStore.RecordManualPaymentAsync (migration 080).
+        public Task<ManualPaymentResult> RecordManualPaymentAsync(Guid customerId, Guid orderId, ManualPayment p, Guid actor)
+        {
+            var i = Orders.FindIndex(o => o.Customer == customerId && o.Order.Id == orderId);
+            if (i < 0) return Task.FromResult(new ManualPaymentResult("NOT_FOUND"));
+            var o = Orders[i].Order;
+            if (o.Status is not (OrderStatus.Draft or OrderStatus.Awaiting or OrderStatus.Partial or OrderStatus.Expired))
+                return Task.FromResult(new ManualPaymentResult("WRONG_STATE", o.Status, o.PaidAmount, o.Amount));
+            var after = o.PaidAmount + p.Amount;
+            var status = after >= o.Amount ? OrderStatus.Paid : OrderStatus.Partial;
+            ManualPayments.Add((orderId, p));
+            Orders[i] = (customerId, o with { PaidAmount = after, Status = status, AutoIssueInvoice = p.IssueInvoice, ManualPaidAmount = o.ManualPaidAmount + p.Amount,
+                InvoiceStatus = status == OrderStatus.Paid && p.IssueInvoice && o.InvoiceStatus == "NONE" ? "PENDING" : o.InvoiceStatus, LastError = null });
+            return Task.FromResult(new ManualPaymentResult("OK", status, after, o.Amount));
+        }
         public Task RecordPartnerPaidAsync(Guid customerId, Guid orderId, decimal partnerPaid)
         {
             var i = Orders.FindIndex(o => o.Customer == customerId && o.Order.Id == orderId);

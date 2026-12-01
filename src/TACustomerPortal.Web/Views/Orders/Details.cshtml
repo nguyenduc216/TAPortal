@@ -19,6 +19,8 @@
     // the payment link is shown only once a QR exists.
     var hasQr = o.QrPayload is not null || o.PaidAmount > 0;
     var askFirstQr = canIssue && firstQr;
+    // "Hoàn thành đơn hàng" (operator 2026-12-01): the buyer paid outside the QR (cash or another transfer).
+    var canComplete = Model.CanManage && OrderMath.CanComplete(Model.Status) && Model.InCollection is null;
 }
 @* Tiến độ đơn hàng on top, left to right (operator 2026-11-30): green done, red stopped, yellow skipped, grey not yet. *@
 <section class="cp-card cp-flow-card" aria-label="Tiến độ đơn hàng" data-cp-timeline>
@@ -88,6 +90,7 @@
                 @if (open || Model.Status is OrderStatus.Expired or OrderStatus.ExpiredPaid) {<form method="post" asp-action="Refresh" asp-route-id="@o.Id"><button class="cp-btn cp-btn--ghost" type="submit">@UiIcon.Render("refresh")<span>Kiểm tra thanh toán</span></button></form>}
                 @if (issued || draft) {<a class="cp-btn cp-btn--ghost" asp-action="InvoicePdf" asp-route-id="@o.Id" target="_blank" rel="noopener">@UiIcon.Render("file-text")<span>@(draft ? "Xem bản nháp PDF" : "Xem hóa đơn PDF")</span></a>}
                 @if (canInvoice) {<form method="post" asp-action="IssueInvoice" asp-route-id="@o.Id" onsubmit="return confirm('Xuất hóa đơn điện tử cho đơn @o.OrderNo? Hóa đơn được ký và gửi cơ quan thuế.')"><button class="cp-btn cp-btn--primary" type="submit">@UiIcon.Render("send")<span>@(o.InvoiceStatus is OrderInvoiceStatus.Failed or OrderInvoiceStatus.Draft ? "Xuất lại hóa đơn" : "Xuất hóa đơn")</span></button></form>}
+                @if (canComplete) {<button class="cp-btn cp-btn--primary" type="button" data-cp-show-dialog="completeDialog" data-cp-complete-open>@UiIcon.Render("circle-check")<span>Hoàn thành đơn</span></button>}
                 @if (Model.CanManage && OrderStatus.IsOpen(o.Status) && o.PaidAmount == 0) {<form method="post" asp-action="Cancel" asp-route-id="@o.Id" style="margin-left:auto" onsubmit="return confirm('Hủy đơn @o.OrderNo? Mã QR sẽ không còn dùng được.')"><button class="cp-btn cp-btn--danger" type="submit">@UiIcon.Render("ban")<span>Hủy đơn</span></button></form>}
             </div>
         </section>
@@ -203,6 +206,42 @@
     </section>
     </div>
 </div>
+@if (canComplete)
+{
+    var invoiceDefault = Model.InvoiceReady && o.AutoIssueInvoice;
+    <dialog class="cp-dialog" id="completeDialog" aria-labelledby="completeDialogTitle" data-cp-complete-dialog data-amount="@o.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-paid="@o.PaidAmount.ToString(System.Globalization.CultureInfo.InvariantCulture)">
+        <div class="cp-dialog__head"><strong id="completeDialogTitle">Hoàn thành đơn @o.OrderNo</strong><button type="button" class="cp-dialog__close" data-cp-dialog-close aria-label="Đóng">×</button></div>
+        <form method="post" asp-action="Complete" asp-route-id="@o.Id" class="cp-complete" data-cp-complete-form>
+            <p class="cp-muted" style="margin:0 0 12px">Dùng khi khách thanh toán ngoài mã QR (tiền mặt, hoặc chuyển khoản mà hệ thống không nhận được báo có). Tổng đơn @PaymentText.Money(o.Amount)@(o.PaidAmount > 0 ? $", đã ghi nhận {PaymentText.Money(o.PaidAmount)}" : "").</p>
+            <div class="cp-field">
+                <label class="cp-label" for="completeAmount">Số tiền khách đã thanh toán</label>
+                <div class="cp-input-wrap">@UiIcon.Render("cash")<input class="cp-input" id="completeAmount" name="Amount" type="number" min="1" step="1" max="999999999999" inputmode="numeric" required value="@o.Remaining.ToString("0", System.Globalization.CultureInfo.InvariantCulture)" data-cp-complete-amount /></div>
+                <div class="cp-hint">Mặc định là số còn phải thu. Nhập đúng số khách đã trả, hệ thống so với tổng đơn để cập nhật trạng thái.</div>
+            </div>
+            <div class="cp-field">
+                <span class="cp-label">Hình thức thanh toán</span>
+                <div class="cp-seg" role="radiogroup" aria-label="Hình thức thanh toán" style="margin-bottom:0">
+                    <label><input type="radio" name="Method" value="@ManualPaymentMethod.Cash" checked /><strong>@UiIcon.Render("cash") Tiền mặt</strong><small>Khách trả trực tiếp</small></label>
+                    <label><input type="radio" name="Method" value="@ManualPaymentMethod.Transfer" /><strong>@UiIcon.Render("building-bank") Chuyển khoản</strong><small>Chuyển ngoài mã QR</small></label>
+                </div>
+            </div>
+            <div class="cp-field">
+                <label class="cp-label" for="completeNote">Ghi chú <span class="cp-muted">(không bắt buộc)</span></label>
+                <input class="cp-input cp-input--plain" id="completeNote" name="Note" maxlength="500" placeholder="VD: thu tại quầy, người nhận tiền…" />
+            </div>
+            <label class="cp-check" style="margin-bottom:6px">
+                <input type="checkbox" name="IssueInvoice" value="true" checked="@invoiceDefault" disabled="@(!Model.InvoiceReady)" data-cp-complete-invoice />
+                <span><strong>Xuất hóa đơn điện tử</strong> khi đơn đã thu đủ</span>
+            </label>
+            <div class="cp-hint" style="margin-bottom:12px">@(Model.InvoiceReady ? "Tích: hệ thống xuất hóa đơn ngay khi đơn đủ tiền. Không tích: chỉ cập nhật đơn đã hoàn thành, không xuất hóa đơn." : "Chưa cài đặt hóa đơn điện tử nên không xuất được hóa đơn từ đơn này.")</div>
+            <div class="cp-alert cp-alert--ok" role="status" data-cp-complete-summary>@UiIcon.Render("info-circle")<span>Sau khi ghi nhận: đã thu đủ @PaymentText.Money(o.Amount). Đơn hoàn thành.</span></div>
+            <div class="cp-dialog__foot">
+                <button type="button" class="cp-btn cp-btn--ghost" data-cp-dialog-close>Để sau</button>
+                <button type="submit" class="cp-btn cp-btn--primary" data-cp-complete-submit>@UiIcon.Render("circle-check")<span>Xác nhận hoàn thành</span></button>
+            </div>
+        </form>
+    </dialog>
+}
 @if (askFirstQr)
 {
     <dialog class="cp-dialog" id="issueQrDialog" aria-labelledby="issueQrDialogTitle" data-cp-issue-qr-dialog>
