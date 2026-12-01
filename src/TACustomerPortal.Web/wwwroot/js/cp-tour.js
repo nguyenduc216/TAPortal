@@ -5,8 +5,9 @@
 // A page opts in with ViewData["Tour"] (rendered as data-cp-tour on <main>). The tour starts by itself the first time the
 // page is opened, and again on a later visit until it is finished or marked as read; within one browser session a closed
 // tour does not pop up again. The "?" button in the top bar replays it at any time. Steps whose element is missing or
-// hidden (no permission, empty list, menu folded away on a phone) are skipped. Read-state is kept per account in this
-// browser (localStorage); raising a tour's version shows it again to everyone.
+// hidden (no permission, empty list, menu folded away on a phone) are skipped. Read-state is kept for the account on the
+// server (operator 2026-12-01: once marked as read, a guide never opens by itself again, on any browser or device, even after
+// its version is raised), with a copy in this browser (localStorage).
 (() => {
     'use strict';
 
@@ -112,8 +113,32 @@
     const get = (area, key) => { try { return store(area)?.getItem(key); } catch { return null; } };
     const set = (area, key, value) => { try { store(area)?.setItem(key, value); } catch { /* storage unavailable: the tour simply shows again */ } };
     const keyOf = (id) => `cp.tour.${document.getElementById('cpMain')?.dataset.cpTourUser || ''}.${id}.v${tours[id].version}`;
-    const isRead = (id) => get('localStorage', keyOf(id)) === '1';
-    const markRead = (id) => set('localStorage', keyOf(id), '1');
+    // Guides the account marked as read, kept on the server (operator 2026-12-01); fetched once per full page load.
+    const main = () => document.getElementById('cpMain');
+    const readIds = new Set();
+    let serverReads = null;
+    const loadReads = () => serverReads ??= (async () => {
+        const url = main()?.dataset.cpTourReads;
+        if (!url) return [];
+        try {
+            const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+            const ids = response.ok ? await response.json() : [];
+            ids.forEach((id) => readIds.add(id));
+            return ids;
+        } catch { return []; }
+    })();
+    const isRead = (id) => readIds.has(id) || get('localStorage', keyOf(id)) === '1';
+    const markRead = (id) => {
+        readIds.add(id);
+        set('localStorage', keyOf(id), '1');
+        const url = main()?.dataset.cpTourRead;
+        const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
+        if (!url || !token) return;
+        const body = new FormData();
+        body.set('id', id);
+        body.set('__RequestVerificationToken', token);
+        fetch(url, { method: 'POST', body, credentials: 'same-origin' }).catch(() => { /* kept in this browser */ });
+    };
     const closedThisSession = (id) => get('sessionStorage', keyOf(id)) === '1';
     const markClosedThisSession = (id) => set('sessionStorage', keyOf(id), '1');
 
@@ -281,8 +306,16 @@
         window.clearTimeout(timer);
         syncHelp();
         const id = currentTour();
-        if (!id || isRead(id) || closedThisSession(id)) return;
-        timer = window.setTimeout(() => { if (currentTour() === id && !state) start(id); }, 700);
+        if (!id || closedThisSession(id)) return;
+        timer = window.setTimeout(async () => {
+            const onServer = await loadReads();
+            if (isRead(id)) {
+                // Marked in this browser before read-state was kept on the server: send it so other devices know too.
+                if (!onServer.includes(id)) markRead(id);
+                return;
+            }
+            if (currentTour() === id && !state && !closedThisSession(id)) start(id);
+        }, 700);
     };
 
     // A button that starts one guide by hand (data-cp-tour-start="id"), opening its dialog first (data-cp-tour-open="dialogId").
