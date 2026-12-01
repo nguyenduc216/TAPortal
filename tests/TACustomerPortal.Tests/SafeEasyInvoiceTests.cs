@@ -507,12 +507,53 @@ public sealed class SafeEasyInvoiceTests
         Assert.Contains($"/orders/invoicepdf/{order.Id}", html, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("data-cp-show-dialog=\"draftDialog\" title=\"Xem bản nháp PDF\"", html);   // the "Đã xuất nháp" badge opens it
         Assert.Contains("Ký số và phát hành", html);
+        Assert.Contains("Hủy bản nháp", html);
+        Assert.Contains("return confirm('Hủy hóa đơn nháp", html);   // both steps ask first
+        Assert.Contains("return confirm('Ký số và phát hành", html);
         Assert.DoesNotContain("Xuất lại hóa đơn", html);
 
         var r = await Post(c, $"/orders/issueinvoice/{order.Id}", await Token(c, $"/orders/details/{order.Id}"), new());
         Assert.Equal(HttpStatusCode.Redirect, r.StatusCode);
         Assert.Equal(("DH2611260001-ABCDEF12", OrderInvoiceStatus.Issued), (Assert.Single(easy.Issued).Ikey, invoices.Order(order.Id).InvoiceStatus));   // signed, not a new draft
         Assert.Empty(easy.Drafts);
+    }
+
+    // Operator 2026-12-01: the draft can be cancelled from the order (removeUnsignedInvoice), after a confirmation.
+    [Fact]
+    public async Task TheDraftIsRemovedOnEasyInvoiceAndTheOrderNoLongerIssuesByItself()
+    {
+        var invoices = new MemoryInvoiceStore();
+        var easy = new FakeEasyInvoice { Existing = k => new(k, 0, null, null, null, null, null, null) };   // there, unsigned
+        using var f = Factory("OWNER", out var payments, out _, invoiceStore: invoices, easyInvoice: easy);
+        invoices.Payments = payments;
+        payments.Merchants[A] = 9001;
+        invoices.Settings[A] = Connected(A) with { IssueMode = InvoiceIssueModes.Draft };
+        var order = PaidOrder() with { InvoiceStatus = OrderInvoiceStatus.Draft, InvoiceCode = "DH2611260001-ABCDEF12", InvoiceIssueMode = InvoiceIssueModes.Draft };
+        payments.Orders.Add((A, order));
+        var c = Client(f);
+        var r = await Post(c, $"/orders/removeinvoicedraft/{order.Id}", await Token(c, $"/orders/details/{order.Id}"), new());
+        Assert.Equal(HttpStatusCode.Redirect, r.StatusCode);
+        Assert.Equal(["DH2611260001-ABCDEF12"], easy.Removed);
+        var after = invoices.Order(order.Id);
+        Assert.Equal((OrderInvoiceStatus.None, false, null), (after.InvoiceStatus, after.AutoIssueInvoice, after.InvoiceIssueMode));
+        Assert.NotEqual("DH2611260001-ABCDEF12", after.InvoiceCode);   // a later invoice never reuses the deleted key
+        Assert.StartsWith("DH2611260001-", after.InvoiceCode);
+        Assert.Empty(await invoices.DueAsync(10, DateTime.UtcNow));   // not drafted again by itself
+        Assert.Contains("Không xuất hóa đơn", WebUtility.HtmlDecode(await c.GetStringAsync($"/orders/details/{order.Id}")));
+    }
+
+    [Fact]
+    public async Task ADraftSignedMeanwhileOnEasyInvoiceIsNotRemoved()
+    {
+        var (store, api, invoicer, customer, order) = Setup();
+        store.Settings[customer] = store.Settings[customer] with { IssueMode = InvoiceIssueModes.Draft };
+        await invoicer.IssueAsync(customer, order, manual: false);
+        var code = store.Order(order).InvoiceCode!;
+        api.Existing = k => new(k, 1, "0000777", "LK7", null, null, null, null);
+        var outcome = await invoicer.RemoveDraftAsync(customer, order, "DH261126-0001", code);
+        Assert.Equal(OrderInvoiceStatus.Issued, outcome.Status);
+        Assert.Empty(api.Removed);
+        Assert.Equal((OrderInvoiceStatus.Issued, "0000777"), (store.Order(order).InvoiceStatus, store.Order(order).InvoiceNumber));
     }
 
     // ---- helpers ---------------------------------------------------------------------------------------
@@ -595,6 +636,13 @@ public sealed class SafeEasyInvoiceTests
             Looked.AddRange(ikeys);
             LookedPatterns.Add(pattern);
             return Task.FromResult<IReadOnlyList<EasyInvoiceInfo>>(ikeys.Select(k => Existing(k)).OfType<EasyInvoiceInfo>().ToList());
+        }
+
+        public List<string> Removed { get; } = [];
+        public Task RemoveDraftAsync(EasyInvoiceCredentials login, string pattern, string ikey, CancellationToken ct = default)
+        {
+            Removed.Add(ikey);
+            return Task.CompletedTask;
         }
 
         public Task<byte[]> GetPdfAsync(EasyInvoiceCredentials login, string pattern, string ikey, CancellationToken ct = default)

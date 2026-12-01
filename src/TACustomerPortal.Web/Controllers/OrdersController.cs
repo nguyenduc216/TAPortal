@@ -263,6 +263,24 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         return RedirectToAction(nameof(Details), new { id });
     }
 
+    /// <summary>Deletes the order's invoice draft on SoftDreams EasyInvoice, after the user confirmed it (operator 2026-12-01).</summary>
+    [HttpPost]
+    public async Task<IActionResult> RemoveInvoiceDraft(Guid id, [FromServices] OrderInvoicer invoicer)
+    {
+        if (await Current() is not { } m) return SelectCustomer();
+        if (!CanManage(m)) return Forbid();
+        var order = await store.OrderAsync(m.CustomerId, id);
+        if (order is null) return NotFound();
+        if (order.InvoiceStatus != OrderInvoiceStatus.Draft || order.InvoiceCode is not string code)
+        {
+            Flash("Đơn không có hóa đơn nháp để hủy.", error: true);
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        var result = await invoicer.RemoveDraftAsync(m.CustomerId, id, order.OrderNo, code, HttpContext.RequestAborted);
+        Flash(result.Message, error: result.Status != OrderInvoiceStatus.None);
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
     /// <summary>PDF of the issued invoice, opened in the browser.</summary>
     [HttpGet]
     public async Task<IActionResult> InvoicePdf(Guid id, [FromServices] ITingeeInvoiceApi invoices, [FromServices] IOrderInvoiceStore settingsStore)

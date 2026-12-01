@@ -145,6 +145,17 @@ UPDATE dbo.CustomerOrders SET InvoiceStatus='DRAFT',InvoiceError=@note,InvoiceNe
 WHERE Id=@id AND CustomerId=@c AND InvoiceStatus='PENDING'
 """, ("@id", orderId), ("@c", customerId), ("@note", Cut(note, 500)));
 
+    public async Task<bool> DraftRemovedAsync(Guid customerId, Guid orderId, string newInvoiceCode, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, null, """
+UPDATE dbo.CustomerOrders SET InvoiceStatus='NONE',InvoiceCode=@code,AutoIssueInvoice=0,InvoiceIssueMode=NULL,InvoiceError=NULL,
+  InvoiceNextAttemptAt=NULL,InvoiceLockedUntil=NULL,UpdatedAt=SYSUTCDATETIME()
+WHERE Id=@id AND CustomerId=@c AND InvoiceStatus='DRAFT'
+""", ("@id", orderId), ("@c", customerId), ("@code", newInvoiceCode));
+        return await cmd.ExecuteNonQueryAsync(ct) == 1;
+    }
+
     public Task RetryLaterAsync(Guid customerId, Guid orderId, DateTime nextAttemptAt, string error, CancellationToken ct = default) => Execute(ct, """
 UPDATE dbo.CustomerOrders SET InvoiceStatus='PENDING',InvoiceError=@error,InvoiceNextAttemptAt=@next,InvoiceLockedUntil=NULL,UpdatedAt=SYSUTCDATETIME()
 WHERE Id=@id AND CustomerId=@c AND InvoiceStatus='PENDING'
