@@ -732,6 +732,10 @@ textarea.cp-input { height: auto; min-height: 72px; padding-top: 8px; padding-bo
 .cp-logo-frame--square img { object-fit: cover; }
 .cp-dialog { width: min(480px, calc(100vw - 24px)); max-height: min(680px, calc(100vh - 24px)); padding: 18px; border: 0; border-radius: 16px; background: var(--cp-surface); color: var(--cp-ink); box-shadow: var(--cp-shadow-lg); }
 .cp-dialog--wide { width: min(760px, calc(100vw - 24px)); }
+/* The invoice draft PDF fills the screen (operator 2026-12-01). */
+.cp-dialog--full { width: calc(100vw - 32px); max-width: none; height: calc(100vh - 32px); max-height: none; }
+.cp-dialog--full[open] { display: flex; flex-direction: column; }
+.cp-dialog--full .cp-pdf { flex: 1; height: auto; min-height: 0; }
 .cp-dialog::backdrop { background: rgba(15, 23, 42, .45); }
 .cp-dialog__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; font-size: 16px; }
 .cp-dialog__close { width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--cp-ink-3); font-size: 22px; line-height: 1; cursor: pointer; }

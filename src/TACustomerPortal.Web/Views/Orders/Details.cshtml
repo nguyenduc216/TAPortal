@@ -305,7 +305,7 @@
 @if (draft)
 {
     var draftProvider = Model.InvoiceProvider ?? "phần mềm hóa đơn";
-    <dialog class="cp-dialog cp-dialog--wide" id="draftDialog" aria-labelledby="draftDialogTitle" data-cp-draft-dialog data-cp-pdf-src="@Url.Action("InvoicePdf", new { id = o.Id })">
+    <dialog class="cp-dialog cp-dialog--full" id="draftDialog" aria-labelledby="draftDialogTitle" data-cp-draft-dialog data-cp-pdf-src="@Url.Action("InvoicePdf", new { id = o.Id })">
         <div class="cp-dialog__head"><strong id="draftDialogTitle">Hóa đơn nháp của đơn @o.OrderNo</strong><button type="button" class="cp-dialog__close" data-cp-dialog-close aria-label="Đóng">×</button></div>
         <div class="cp-pdf" data-cp-pdf-frame><span class="cp-muted" data-cp-pdf-status>Đang tải bản nháp từ @draftProvider…</span></div>
         @if (signDraft)
