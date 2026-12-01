@@ -34,7 +34,7 @@ Operator 2026-12-01: khách không chuyển khoản theo QR (trả tiền mặt 
 - Script / absolute path: database/migrations/080-order-manual-payments.sql
 - Thứ tự chạy: sau 079; chạy migration trước khi deploy TACustomerPortal.Web (OrderSelect đọc bảng mới)
 - Preflight / Verify / Rollback: 147-verify-order-manual-payments.sql / 148-rollback-order-manual-payments.sql
-- Execution: NOT_EXECUTED
+- Execution: EXECUTED 2026-12-01 03:35:58Z (dry-run PASS, gates PASS, VERIFY_STATUS=PASS)
 
 ## Test và kết quả
 - SafeOrderCompleteTests (12) + SafeReleaseRegressionTests pass.
