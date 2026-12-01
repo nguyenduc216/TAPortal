@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 using TAPortal.Shared;
 using TAPortal.Integrations;
 using TAPortal.Integrations.Tingee;
+using TAPortal.Integrations.Notifications;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = TingeeWebhookEndpoints.MaxBodyBytes);
@@ -20,6 +21,8 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["Database:ConnectionString"
     builder.Services.AddHostedService<OrderInvoiceWorker>();
     // Payment notifications (Zalo OA / Telegram / SMTP) are planned and sent from here (NotificationDispatcher).
     TAPortal.Integrations.Notifications.NotificationServiceCollectionExtensions.AddNotifications(builder.Services, worker: true);
+    // Zalo OA chat with the buyers (operator 2026-12-01): webhook /zalo/oa, QR picture answers (ZaloOaChat).
+    TAPortal.Integrations.Notifications.ZaloOaChatEndpoints.AddZaloOaChat(builder.Services);
 }
 builder.Services.AddTingee(builder.Configuration);
 
@@ -44,9 +47,14 @@ app.MapGet("/", async (HttpContext http) =>
 {
     var report = await WebhookHealth.CheckAsync(http.RequestServices, http.RequestAborted);
     http.Response.Headers.CacheControl = "no-store";
-    return Results.Content(WebhookHealth.Page(report), "text/html; charset=utf-8", statusCode: report.Healthy ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
+    var page = WebhookHealth.Page(report);
+    // Zalo domain verification by meta tag (the code set in Admin → Zalo OA hệ thống); the file method is /zalo_verifier<code>.html.
+    if (http.RequestServices.GetService<TAPortal.Integrations.Notifications.ZaloOaChat>() is { } chat && await chat.SettingsAsync(http.RequestAborted) is { Verifier: string code })
+        page = page.Replace("<head>", $"<head><meta name=\"zalo-platform-site-verification\" content=\"{code}\" />", StringComparison.OrdinalIgnoreCase);
+    return Results.Content(page, "text/html; charset=utf-8", statusCode: report.Healthy ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
 });
 app.MapTingeeWebhooks();
+app.MapZaloOaChat();
 
 app.Run();
 

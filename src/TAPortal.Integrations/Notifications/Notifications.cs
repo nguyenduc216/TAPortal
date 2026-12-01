@@ -120,8 +120,14 @@ public static class NotificationCatalog
             new("templateId", "Mã mẫu ZNS báo thanh toán", false, false, null, "file-text", "Để trống nếu chưa gửi tin báo thanh toán qua Zalo."),
             new("templateData", "Tham số mẫu báo thanh toán (JSON)", false, false, "{\"order_code\":\"{order_no}\",\"amount\":\"{amount}\"}", "list-tree", TemplateHelp),
             new("sharedTaxCodes", "Doanh nghiệp dùng chung OA (mã số thuế)", false, false, "0101234567, 0312345678-001", "building", SharedTaxCodesHelp),
+            new("oaSecretKey", "OA Secret Key (webhook)", true, false, null, "lock", OaSecretKeyHelp),
+            new("zaloVerifier", "Mã xác thực domain Zalo", false, false, "ABcd12EF34gh", "hash", ZaloVerifierHelp),
         ]
         : Fields(channel);
+
+    public const string OaSecretKeyHelp = "Lấy ở developers.zalo.me → ứng dụng → Webhook, sau khi đặt Webhook URL https://webhook.hoadontudong.vn/zalo/oa. Có khóa này hệ thống mới nhận tin khách nhắn vào OA: khách nhắn mã đơn (ví dụ DH261201-0002) thì OA mời khách chia sẻ số điện thoại Zalo; sau đó OA gửi ảnh mã QR các đơn đang chờ thanh toán của số đó (doanh nghiệp dùng chung OA), và các đơn mới của số đó trong 7 ngày kể từ lần khách nhắn gần nhất.";
+
+    public const string ZaloVerifierHelp = "Khi xác thực domain webhook.hoadontudong.vn ở developers.zalo.me, Zalo cho file zalo_verifier<MÃ>.html hoặc thẻ meta content=\"<MÃ>\": nhập <MÃ> vào đây, lưu, rồi bấm Xác thực bên Zalo.";
 
     public static IReadOnlyList<ChannelField> Fields(string channel) => channel switch
     {
@@ -178,6 +184,7 @@ public static class NotificationCatalog
         if (V("templateId") is string tpl && !TemplateId(tpl)) errors.Add("Mã mẫu ZNS chỉ gồm chữ và số.");
         if (V("sharedTaxCodes") is string shared && TaxCodes(shared) is null) errors.Add("Mã số thuế dùng chung OA: 10 chữ số, hoặc 10 chữ số kèm -001 cho chi nhánh, cách nhau bởi dấu phẩy.");
         if (V("templateData") is string data && TemplateData(data) is null) errors.Add("Tham số mẫu ZNS phải là JSON dạng {\"tên_tham_số\":\"giá trị\"}.");
+        if (V("zaloVerifier") is string verifier && !ZaloOaChatText.Verifier(verifier)) errors.Add("Mã xác thực domain Zalo chỉ gồm chữ, số, dấu - và _ (tối đa 100 ký tự).");
         return errors;
     }
 
