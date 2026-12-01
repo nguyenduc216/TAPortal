@@ -1163,21 +1163,29 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-standee__credit { margin: auto 0 10px; padding-top: 6px; font-size: 10px; color: #94a3b8; }
 
 @media print {
+    /* Operator 2026-12-01: the whole standee on one sheet (A5 or A4), "Người nhận" and the hint included. Sizes follow the
+       page height (vh is the sheet in print), so A4 is the same picture larger; only the sheet prints, no second page. */
+    html, body { height: 100%; overflow: hidden; margin: 0; }
     body * { visibility: hidden !important; }
     .cp-standee, .cp-standee * { visibility: visible !important; }
-    .cp-standee { position: fixed; inset: 0; margin: 0; max-width: none; width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; box-shadow: none;
+    .cp-standee { position: fixed; inset: 0; margin: 0; max-width: none; width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; box-shadow: none; overflow: hidden;
         -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .cp-standee [hidden] { display: none !important; }
-    .cp-standee__banner-name { font-size: 30px; }
-    .cp-standee__avatar { width: 130px; height: 130px; margin-top: -65px; }
-    .cp-standee__head h2 { font-size: 28px; }
-    .cp-standee__tagline, .cp-standee__line, .cp-standee__account { font-size: 16px; }
-    .cp-standee__cta { font-size: 20px; }
-    .cp-standee__qr { width: 40%; }
-    .cp-standee__banner { border-radius: 0; }   /* A5: about 59 mm, leaves room for the texts on 210 mm */
-    .cp-standee__number { font-size: 20px; }
-    .cp-standee__hint { font-size: 14px; }
-    .cp-standee__credit { font-size: 11px; }
+    .cp-standee__banner { aspect-ratio: auto; height: 16vh; border-radius: 0; }
+    .cp-standee__banner-name { font-size: 3.4vh; padding-bottom: 5.5vh; }
+    .cp-standee__avatar { width: 13vh; height: 13vh; margin-top: -6.5vh; }
+    .cp-standee__avatar span { font-size: 4vh; }
+    .cp-standee__head { padding-top: 1vh; }
+    .cp-standee__head h2 { font-size: 3.3vh; }
+    .cp-standee__tagline, .cp-standee__line { font-size: 1.9vh; margin-top: .4vh; }
+    .cp-standee__line svg { width: 1.9vh; height: 1.9vh; }
+    .cp-standee__cta { font-size: 2.4vh; margin: 1.4vh 0 1vh; padding: .8vh 2.4vh; }
+    .cp-standee__qr { width: 28vh; padding: 1vh; }
+    .cp-standee__account { width: calc(100% - 10vh); margin-top: 1.4vh; padding: .4vh 1.6vh; font-size: 1.9vh; }
+    .cp-standee__account div { padding: .7vh 0; }
+    .cp-standee__number { font-size: 2.4vh; }
+    .cp-standee__hint { font-size: 1.6vh; margin-top: .8vh; }
+    .cp-standee__credit { font-size: 1.3vh; margin-bottom: 1.2vh; }
 }
 
 /* In-page notice of a push (operator 2026-11-30): bottom right on computers, top on phones. */

@@ -231,6 +231,17 @@ public sealed class SafeAdminTaxInvoiceTests
         Assert.DoesNotContain("STRING_AGG", m079 + v145 + r146);
     }
 
+    // The admin shell swaps page content in place and fires "ta:load" (ta-shell.js): a script that only ran on the first
+    // page load never set up the CAPTCHA box when the tab was opened from another page (operator 2026-12-01).
+    [Fact]
+    public void ScriptSetsUpAgainAfterEveryShellSwap()
+    {
+        var js = File.ReadAllText(Path.Combine(RepoRoot(), "src", "TAPortal.Web", "wwwroot", "js", "ta-taxinvoice.js"));
+        Assert.Contains("addEventListener('ta:load', init)", js);
+        Assert.Contains("data-ta-captcha", js);
+        Assert.Contains("dataset.taBound", js);
+    }
+
     // ---- Customer workspace ---------------------------------------------------------------------------------
     [Fact]
     public async Task WorkspaceTabAsksForAnAccountWhenTheCustomerHasNone()
