@@ -31,7 +31,7 @@ Operator 2026-12-01:
 - Script / absolute path: database/migrations/081-product-price-includes-tax.sql
 - Thứ tự chạy: sau 080; chạy trước khi deploy TACustomerPortal.Web (ProductStore đọc cột mới)
 - Preflight / Verify / Rollback: 149-verify-product-price-includes-tax.sql / 150-rollback-product-price-includes-tax.sql
-- Execution: PENDING
+- Execution: EXECUTED 2026-12-01 05:55:23Z (dry-run PASS, gates PASS, VERIFY_STATUS=PASS)
 
 ## Test và kết quả
 - TACustomerPortal.Tests: 967 pass.
