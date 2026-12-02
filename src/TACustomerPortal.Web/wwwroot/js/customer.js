@@ -66,6 +66,13 @@ document.addEventListener("change", event => {
     const label = event.target.form?.querySelector("[data-cp-product-price-label]");
     if (label) label.textContent = event.target.checked ? "Đơn giá gồm VAT (₫)" : "Đơn giá chưa VAT (₫)";
 });
+// Product form (operator 2026-12-03): "QR và trang bán hàng" ticked shows the QR part, else the explanation.
+document.addEventListener("change", event => {
+    if (!event.target.matches?.("[data-cp-sale-switch]")) return;
+    const card = event.target.closest("[data-cp-product-sale]");
+    card?.querySelector("[data-cp-sale-on]")?.toggleAttribute("hidden", !event.target.checked);
+    card?.querySelector("[data-cp-sale-off]")?.toggleAttribute("hidden", event.target.checked);
+});
 const updateTotals = form => {
     syncPriceViews(form);
     let total = 0;

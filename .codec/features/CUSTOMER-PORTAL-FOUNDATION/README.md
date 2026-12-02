@@ -121,3 +121,4 @@ CHECKPOINT_4A: PASS (existing artifact integrity, isolated localhost startup and
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261202T150657Z-6BF733` | 2026-12-02 | Đơn hàng: lịch sử (ai tạo, QR, hủy, hóa đơn, tin Zalo/email và nội dung) | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261202T201400Z-006C51` | 2026-12-02 | Sản phẩm: mô tả, QR nội bộ, trang bán hàng tự tạo đơn; khách hàng không giới hạn lượt giao dịch | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261202T212236Z-F0D69D` | 2026-12-02 | Zalo OA tự trải nghiệm: lời chào bước 1, danh sách lựa chọn bước 2, link mời có sẵn số điện thoại | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `CUSTOMER-PORTAL-FOUNDATION-CHG-20261202T235154Z-ED1D98` | 2026-12-02 | Sản phẩm: ô bật trang bán hàng trên tiêu đề QR; Zalo OA của T.A lấy sản phẩm đã bật trang bán | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |

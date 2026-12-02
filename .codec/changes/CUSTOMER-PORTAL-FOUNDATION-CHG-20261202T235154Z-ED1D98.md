@@ -1,0 +1,46 @@
+# Change CUSTOMER-PORTAL-FOUNDATION-CHG-20261202T235154Z-ED1D98
+
+- Feature ID: `CUSTOMER-PORTAL-FOUNDATION`
+- Change ID: `CUSTOMER-PORTAL-FOUNDATION-CHG-20261202T235154Z-ED1D98`
+- Created UTC: 2026-12-02T23:51:54.955453+00:00
+- Tiêu đề: Sản phẩm: ô bật trang bán hàng trên tiêu đề QR; Zalo OA của T.A lấy sản phẩm đã bật trang bán
+- Trạng thái: IMPLEMENTED
+
+## Yêu cầu và phạm vi
+Operator 2026-12-03: ô "Hiện trong lựa chọn của Zalo OA" trên form sản phẩm không hợp lý vì hệ thống dùng cho nhiều đơn vị.
+- Ô tích đặt ngay trên tiêu đề "QR và trang bán hàng": chỉ khi tích, sản phẩm mới có link trang bán hàng và QR nội bộ; không tích thì không có (trang /sp/{token} trả 404).
+- Lựa chọn bước 2 của Zalo OA của T.A = sản phẩm của tài khoản T.A trên Hóa đơn tự động (mã số thuế dùng chung OA) có tích trang bán hàng.
+- Bỏ tích giữ nguyên token: tích lại mở lại đúng link cũ.
+- One-off dữ liệu 093 (verify 173, rollback 174): tạo 3 sản phẩm gói của T.A, đã EXECUTED 2026-12-02T23:41Z, không commit. Số 093/173/174 giữ chỗ.
+
+## File thay đổi (relative path, thao tác ADD/MODIFY/DELETE)
+- ADD database/migrations/094-product-sale-page-switch.sql, database/scripts/175-verify-product-sale-page-switch.sql, database/scripts/176-rollback-product-sale-page-switch.sql
+- MODIFY src/TACustomerPortal.Web/{Controllers/ProductsController.cs, Models/ProductModels.cs, Services/ProductStore.cs, Views/Products/Edit.cshtml, wwwroot/css/customer.css, wwwroot/js/customer.js}
+- MODIFY src/TAPortal.Integrations/Notifications/ZaloOaChat.cs (menu lọc SalePageOn)
+- MODIFY tests/TACustomerPortal.Tests/SafeCustomerProductsTests.cs
+
+## Migration SQL (KHÔNG tự chạy)
+- Database: TAPortalSys
+- Script: database/migrations/094-product-sale-page-switch.sql (thêm cột CustomerProducts.SalePageOn bit NOT NULL default 0)
+- Thứ tự chạy: sau 092 (093 giữ chỗ)
+- Preflight / Verify / Rollback: 175 / 175 / 176. Cột ShowOnZaloOa (092) không còn được đọc.
+- Execution: NOT_EXECUTED
+
+## Test và kết quả
+- dotnet test TACustomerPortal.Tests Release: 1013 passed, 0 failed.
+
+## Publish
+- Project:
+- Destination (chỉ từ config):
+- Trạng thái: NOT_PUBLISHED
+- Artifact SHA256:
+- Smoke test:
+
+## Git
+- Branch:
+- Commit SHA:
+- PR:
+- Merge: PENDING_APPROVAL
+- Merge SHA:
+
+## Rủi ro, quyết định và việc còn lại

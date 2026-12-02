@@ -35,9 +35,9 @@ public sealed class ProductsController(ICurrentCustomerContext customer, IProduc
         if (!CanManage(m)) return Forbid();
         if (await products.ProductAsync(m.CustomerId, id) is not { } p) return NotFound();
         var input = new ProductInput { Id = p.Id, Name = p.Name, UnitName = p.UnitName, Price = p.Price, PriceIncludesTax = p.PriceIncludesTax, TaxRate = p.TaxRateCode, IsActive = p.IsActive,
-            Description = p.Description, ShowOnZaloOa = p.ShowOnZaloOa };
+            Description = p.Description, SalePageOn = p.SalePageOn };
         ViewData["SharesOa"] = await SharesOaAsync(m);
-        return View(new ProductEditVm(input, Version(p), await products.ProductPricesAsync(m.CustomerId, id), await SaleUrlAsync(m.CustomerId, id)));
+        return View(new ProductEditVm(input, Version(p), await products.ProductPricesAsync(m.CustomerId, id), p.SalePageOn ? await SaleUrlAsync(m.CustomerId, id) : null));
     }
 
     [HttpPost]
@@ -59,12 +59,21 @@ public sealed class ProductsController(ICurrentCustomerContext customer, IProduc
         if (!ModelState.IsValid)
         {
             Response.StatusCode = StatusCodes.Status400BadRequest;
-            return View("Edit", new ProductEditVm(input, existing is null ? null : Version(existing), existing is null ? [] : await products.ProductPricesAsync(m.CustomerId, existing.Id)));
+            ViewData["SharesOa"] = await SharesOaAsync(m);
+            return View("Edit", new ProductEditVm(input, existing is null ? null : Version(existing), existing is null ? [] : await products.ProductPricesAsync(m.CustomerId, existing.Id),
+                existing is { SalePageOn: true } ? await SaleUrlAsync(m.CustomerId, existing.Id) : null));
         }
         var product = new Product(input.Id, input.Name.Trim(), string.IsNullOrWhiteSpace(input.UnitName) ? null : input.UnitName.Trim(), input.Price!.Value, input.TaxRate, input.IsActive, null,
             PriceIncludesTax: input.PriceIncludesTax, Description: string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim(),
-            ShowOnZaloOa: input.ShowOnZaloOa && await SharesOaAsync(m));
-        await products.SaveProductAsync(m.CustomerId, product, picture, removeImage, Actor);
+            SalePageOn: input.SalePageOn);
+        var id = await products.SaveProductAsync(m.CustomerId, product, picture, removeImage, Actor);
+        // Ticking "QR và trang bán hàng" makes the link and QR at once and comes back to them (operator 2026-12-03).
+        if (product.SalePageOn && id != Guid.Empty)
+        {
+            await products.SaleTokenAsync(m.CustomerId, id);
+            Flash(input.Id == Guid.Empty ? $"Đã thêm sản phẩm {product.Name} và tạo trang bán hàng." : $"Đã cập nhật sản phẩm {product.Name}.");
+            return RedirectToAction(nameof(Edit), new { id });
+        }
         Flash(input.Id == Guid.Empty ? $"Đã thêm sản phẩm {product.Name}." : $"Đã cập nhật sản phẩm {product.Name}.");
         return RedirectToAction(nameof(Index));
     }
@@ -101,7 +110,7 @@ public sealed class ProductsController(ICurrentCustomerContext customer, IProduc
 
     private static string? Version(Product p) => p.ImageAt is DateTime at ? LogoImage.Version(at) : null;
 
-    /// <summary>Whether this company shares the system Zalo OA (T.A itself): only its products can be listed in the OA's step 2.</summary>
+    /// <summary>Whether this company shares the system Zalo OA (T.A itself): its products with the sale page on are the OA's step-2 choices.</summary>
     private async Task<bool> SharesOaAsync(CustomerMembership m)
     {
         if (m.TaxCode is null || HttpContext.RequestServices.GetService<TAPortal.Integrations.Notifications.NotificationSettings>() is not { } settings) return false;

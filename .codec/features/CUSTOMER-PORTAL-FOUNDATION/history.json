@@ -1143,5 +1143,15 @@
     "migration_status": "NOT_EXECUTED",
     "publish_status": "NOT_PUBLISHED",
     "merge_status": "PENDING_APPROVAL"
+  },
+  {
+    "change_id": "CUSTOMER-PORTAL-FOUNDATION-CHG-20261202T235154Z-ED1D98",
+    "created_at": "2026-12-02T23:51:54.955453+00:00",
+    "title": "Sản phẩm: ô bật trang bán hàng trên tiêu đề QR; Zalo OA của T.A lấy sản phẩm đã bật trang bán",
+    "status": "PLANNED",
+    "commit_sha": null,
+    "migration_status": "NOT_EXECUTED",
+    "publish_status": "NOT_PUBLISHED",
+    "merge_status": "PENDING_APPROVAL"
   }
 ]

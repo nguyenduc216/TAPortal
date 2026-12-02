@@ -35,6 +35,9 @@ public sealed class ProductInput
     [StringLength(2000, ErrorMessage = "Mô tả tối đa 2000 ký tự.")]
     public string? Description { get; set; }
 
-    /// <summary>Operator 2026-12-03: listed in step 2 of the system Zalo OA (companies sharing the OA only).</summary>
-    public bool ShowOnZaloOa { get; set; }
+    /// <summary>
+    /// Operator 2026-12-03: "QR và trang bán hàng" ticked: the product has its sale page and QR. For the company sharing the
+    /// system Zalo OA (T.A) these products are also the OA's step-2 choices.
+    /// </summary>
+    public bool SalePageOn { get; set; }
 }

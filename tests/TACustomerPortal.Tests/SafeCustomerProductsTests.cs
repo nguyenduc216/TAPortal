@@ -274,8 +274,19 @@ public sealed class SafeCustomerProductsTests
         var product = Store(f).Add(A, "Gói Tiêu chuẩn", 899_000m, "8", "Gói") with { Description = "2.000 giao dịch tiền về\n3 workspace" };
         Store(f).Products[^1] = (A, product);
         var c = Client(f);
+        // Operator 2026-12-03: no sale page until "QR và trang bán hàng" is ticked on the product.
+        var off = WebUtility.HtmlDecode(await c.GetStringAsync($"/products/edit/{product.Id}"));
+        Assert.Contains("name=\"Description\"", off);
+        Assert.Contains("data-cp-sale-switch", off);
+        Assert.DoesNotContain("ShowOnZaloOa", off);
+        Assert.False(Regex.IsMatch(off, SaleUrl));
+        Assert.Empty(Store(f).SaleTokens);
+        var fields = new Dictionary<string, string> { ["Name"] = "Gói Tiêu chuẩn", ["UnitName"] = "Gói", ["Price"] = "899000", ["PriceIncludesTax"] = "true", ["TaxRate"] = "8",
+            ["IsActive"] = "true", ["Description"] = "2.000 giao dịch tiền về\n3 workspace", ["SalePageOn"] = "true" };
+        var on = await Post(c, $"/products/edit/{product.Id}", await Token(c, $"/products/edit/{product.Id}"), fields);
+        Assert.Equal(HttpStatusCode.Redirect, on.StatusCode);
+        Assert.EndsWith($"/edit/{product.Id}", on.Headers.Location!.OriginalString, StringComparison.OrdinalIgnoreCase);
         var edit = WebUtility.HtmlDecode(await c.GetStringAsync($"/products/edit/{product.Id}"));
-        Assert.Contains("name=\"Description\"", edit);
         var url = Regex.Match(edit, SaleUrl).Value;
         Assert.StartsWith("https://app.hoadontudong.vn/sp/", url);
         var path = new Uri(url).AbsolutePath;
@@ -309,6 +320,15 @@ public sealed class SafeCustomerProductsTests
         Assert.Equal(buy.Headers.Location, again.Headers.Location);
         Assert.Single(store.Orders, x => x.Customer == A);
         Assert.Single(store.Contacts, x => x.Customer == A);
+
+        // Unticked: the page closes; ticked again: the same link opens again.
+        fields["SalePageOn"] = "false";
+        Assert.Equal(HttpStatusCode.Redirect, (await Post(c, $"/products/edit/{product.Id}", await Token(c, $"/products/edit/{product.Id}"), fields)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await anon.GetAsync(path)).StatusCode);
+        Assert.False(Regex.IsMatch(WebUtility.HtmlDecode(await c.GetStringAsync($"/products/edit/{product.Id}")), SaleUrl));
+        fields["SalePageOn"] = "true";
+        await Post(c, $"/products/edit/{product.Id}", await Token(c, $"/products/edit/{product.Id}"), fields);
+        Assert.Equal(HttpStatusCode.OK, (await anon.GetAsync(path)).StatusCode);
 
         // Off sale: the page closes.
         await Store(f).SetActiveAsync(A, product.Id, false, Guid.Empty);
@@ -356,7 +376,7 @@ public sealed class SafeCustomerProductsTests
         }
         public Task<SaleProduct?> SaleProductAsync(string token)
         {
-            var hit = Products.FirstOrDefault(p => SaleTokens.TryGetValue(p.Product.Id, out var t) && t == token && p.Product.IsActive);
+            var hit = Products.FirstOrDefault(p => SaleTokens.TryGetValue(p.Product.Id, out var t) && t == token && p.Product.IsActive && p.Product.SalePageOn);
             return Task.FromResult(hit.Product is null ? null : new SaleProduct(hit.Customer, "Công ty A", "0101234567", With(hit.Product)));
         }
 
