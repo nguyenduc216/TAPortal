@@ -1,0 +1,227 @@
+@model RecurringVm
+@{
+    ViewData["Title"] = "Thu định kỳ";
+    ViewData["Eyebrow"] = "Thanh toán";
+    ViewData["Subtitle"] = "Danh sách khách thu tiền hằng tháng: rà soát, cập nhật số tiền và nội dung, tạo QR của tháng rồi gửi qua Zalo.";
+    var period = RecurringMath.Input(Model.Period);
+    var label = RecurringMath.Label(Model.Period);
+    var month = Model.Board.Month;
+    var billed = month.Count(r => r.Current is not null);
+    var sent = month.Count(r => r.Current is not null && r.Run?.SendStatus == RecurringSendStatus.Sent);
+    var manage = Model.CanManage;
+}
+@if (!Model.Linked) { <partial name="_PaymentsNotLinked" /> }
+<nav class="cp-stats" aria-label="Thu định kỳ" data-cp-recurring-tabs>
+    <a class="cp-card cp-stat" asp-action="Index" asp-route-tab="@RecurringTabs.Month" asp-route-period="@period" aria-current="@(Model.Tab == RecurringTabs.Month ? "page" : null)" data-cp-tab="month">
+        <div class="cp-stat__top"><span class="cp-stat__label">Tháng @label</span><span class="cp-blob cp-blob--blue">@UiIcon.Render("calendar")</span></div>
+        <div class="cp-stat__value">@month.Count khách · @PaymentText.Money(month.Sum(r => r.Current?.Amount ?? r.Plan.Amount))</div>
+        <div class="cp-stat__hint">Đã tạo QR @billed/@month.Count · đã gửi Zalo @sent</div>
+    </a>
+    <a class="cp-card cp-stat" asp-action="Index" asp-route-tab="@RecurringTabs.Debt" asp-route-period="@period" aria-current="@(Model.Tab == RecurringTabs.Debt ? "page" : null)" data-cp-tab="debt">
+        <div class="cp-stat__top"><span class="cp-stat__label">Công nợ</span><span class="cp-blob cp-blob--red">@UiIcon.Render("alert-triangle")</span></div>
+        <div class="cp-stat__value">@Model.Board.Debtors.Count khách</div>
+        <div class="cp-stat__hint">Còn nợ @PaymentText.Money(Model.Board.Debtors.Sum(r => r.Debt)) · chưa tạo QR tháng này</div>
+    </a>
+    <a class="cp-card cp-stat" asp-action="Index" asp-route-tab="@RecurringTabs.Paused" asp-route-period="@period" aria-current="@(Model.Tab == RecurringTabs.Paused ? "page" : null)" data-cp-tab="paused">
+        <div class="cp-stat__top"><span class="cp-stat__label">Tạm ngưng</span><span class="cp-blob cp-blob--ink">@UiIcon.Render("clock")</span></div>
+        <div class="cp-stat__value">@Model.Board.Paused.Count khách</div>
+        <div class="cp-stat__hint">Không tạo QR cho đến khi thu trở lại</div>
+    </a>
+</nav>
+<section class="cp-card">
+    <div class="cp-toolbar">
+        <form method="get" asp-action="Index" class="cp-recurring__month" data-cp-recurring-month>
+            <input type="hidden" name="tab" value="@Model.Tab" />
+            <a class="cp-btn cp-btn--ghost cp-btn--sm" asp-action="Index" asp-route-tab="@Model.Tab" asp-route-period="@RecurringMath.Input(RecurringMath.Add(Model.Period, -1))" aria-label="Tháng trước">‹</a>
+            <div class="cp-input-wrap">@UiIcon.Render("calendar")<input class="cp-input" type="month" name="period" value="@period" aria-label="Tháng" onchange="this.form.submit()" /></div>
+            <a class="cp-btn cp-btn--ghost cp-btn--sm" asp-action="Index" asp-route-tab="@Model.Tab" asp-route-period="@RecurringMath.Input(RecurringMath.Add(Model.Period, 1))" aria-label="Tháng sau">›</a>
+            @if (Model.Period != Model.ThisPeriod) {<a class="cp-linkbtn" asp-action="Index" asp-route-tab="@Model.Tab">Về tháng này</a>}
+        </form>
+        <div class="cp-search">@UiIcon.Render("search")<input class="cp-input" type="search" aria-label="Tìm khách hàng" placeholder="Tìm theo khách hàng, nội dung..." oninput="taFilterRows(this.value,'recurringTable')" /></div>
+        @if (manage) {<div class="cp-toolbar__end"><button class="cp-btn cp-btn--primary" type="button" data-cp-plan-new>@UiIcon.Render("plus")<span>Thêm khách định kỳ</span></button></div>}
+    </div>
+    @if (Model.Rows.Count == 0)
+    {
+        <div class="cp-empty" data-cp-empty>@UiIcon.Render("calendar")<p>@(Model.Tab switch
+        {
+            RecurringTabs.Debt => "Không có khách định kỳ nào còn nợ.",
+            RecurringTabs.Paused => "Không có khách nào đang tạm ngưng.",
+            _ => "Chưa có khách thu định kỳ. Bấm \"Thêm khách định kỳ\" để thêm khách, số tiền và nội dung thu hằng tháng."
+        })</p></div>
+    }
+    else
+    {
+        <div class="cp-table-wrap">
+            <table class="cp-table" id="recurringTable" data-cp-recurring-table="@Model.Tab">
+                <thead><tr>
+                    @if (manage && Model.Tab == RecurringTabs.Month) {<th style="width:34px"><input type="checkbox" aria-label="Chọn tất cả" data-cp-check-all /></th>}
+                    <th>Ngày gửi</th><th>Khách hàng</th><th>Nội dung tháng @label</th><th class="cp-num">Số tiền</th>
+                    @if (Model.Tab == RecurringTabs.Debt) {<th class="cp-num">Còn nợ</th><th>Đơn còn nợ</th>}
+                    else if (Model.Tab == RecurringTabs.Month) {<th>Đơn hàng</th><th>Gửi Zalo</th>}
+                    @if (manage) {<th class="cp-actions">Thao tác</th>}
+                </tr></thead>
+                <tbody>
+                @foreach (var r in Model.Rows)
+                {
+                    var date = RecurringMath.SendDate(Model.Period, r.Plan.SendDay);
+                    var due = Model.Tab == RecurringTabs.Month && r.Current is null && Model.Period == Model.ThisPeriod && Model.Today >= date;
+                    var content = r.Current?.Description ?? RecurringMath.Content(r.Plan.Content, Model.Period);
+                    <tr data-ta-row data-cp-plan="@r.Plan.Id">
+                        @if (manage && Model.Tab == RecurringTabs.Month) {<td><input type="checkbox" name="planIds" value="@r.Plan.Id" form="recurringRun" aria-label="Chọn @r.Contact.Name" data-cp-check /></td>}
+                        <td>@date.ToString("dd/MM")@if (due) {<span class="cp-badge cp-badge--gold" style="margin-left:6px">Đến hạn</span>}</td>
+                        <td><strong>@r.Contact.Name</strong>
+                            @if (r.Contact.Phone is { Length: > 0 } phone) {<div class="cp-muted">@phone</div>}
+                            @if (Model.Zalo.TryGetValue(r.Plan.Id, out var zalo)) {<div class="cp-muted" title="@TAPortal.Integrations.Notifications.ZaloOaChatText.BuyerNote(zalo)" data-cp-zalo-state="@zalo.State">@RecurringText.Zalo(zalo)</div>}
+                            @if (Model.Tab == RecurringTabs.Month && r.Debts.Count > 0) {<div><span class="cp-badge cp-badge--red">Còn nợ @PaymentText.Money(r.Debt)</span></div>}
+                        </td>
+                        <td>@content</td>
+                        <td class="cp-num">@PaymentText.Money(r.Current?.Amount ?? r.Plan.Amount)</td>
+                        @if (Model.Tab == RecurringTabs.Debt)
+                        {
+                            <td class="cp-num">@PaymentText.Money(r.Debt)</td>
+                            <td>@for (var i = 0; i < r.Debts.Count; i++) {var d = r.Debts[i];@(i > 0 ? ", " : "")<a class="cp-link" asp-controller="Orders" asp-action="Details" asp-route-id="@d.Id" title="@d.Description">@d.OrderNo</a>}</td>
+                        }
+                        else if (Model.Tab == RecurringTabs.Month)
+                        {
+                            <td>@if (r.Order is { } o)
+                                {
+                                    var (statusLabel, statusCss) = PaymentText.OrderStatus(r.OrderStatus!);
+                                    <a class="cp-link" asp-controller="Orders" asp-action="Details" asp-route-id="@o.Id">@o.OrderNo</a> <span class="cp-badge @statusCss">@statusLabel</span>
+                                }
+                                else {<span class="cp-muted">—</span>}</td>
+                            <td>@{ var (sendLabel, sendCss) = RecurringText.Send(r); }<span class="cp-badge @sendCss" title="@(r.Run?.SendError)" data-cp-send="@(r.Run?.SendStatus ?? "NONE")">@sendLabel</span>
+                                @if (r.Run is { SendStatus: RecurringSendStatus.Failed, SendError: { } why } && r.Current is not null) {<div class="cp-error" style="font-size:12px">@PartnerText.Scrub(why)</div>}</td>
+                        }
+                        @if (manage)
+                        {
+                            <td class="cp-actions">
+                                <button type="button" class="cp-btn cp-btn--ghost cp-btn--sm" data-cp-plan-edit data-id="@r.Plan.Id" data-contact="@r.Plan.ContactId" data-content="@r.Plan.Content"
+                                        data-amount="@r.Plan.Amount.ToString("0")" data-tax="@r.Plan.TaxRateCode" data-day="@r.Plan.SendDay" data-name="@r.Contact.Name">@UiIcon.Render("pencil")<span>Sửa thẻ</span></button>
+                                @if (Model.Tab == RecurringTabs.Debt)
+                                {
+                                    <a class="cp-btn cp-btn--ghost cp-btn--sm" asp-controller="Collections" asp-action="Create" asp-route-contactId="@r.Contact.Id">@UiIcon.Render("cash")<span>Thu gộp công nợ</span></a>
+                                    <form method="post" asp-action="BillThisMonth" asp-route-id="@r.Plan.Id" asp-route-value="true" asp-route-period="@period" asp-route-tab="@RecurringTabs.Debt">
+                                        <button class="cp-btn cp-btn--primary cp-btn--sm" type="submit" title="Chuyển sang bảng tháng @label để chỉ tạo QR tháng này; khoản nợ cũ giữ nguyên">Chỉ thu tháng này</button>
+                                    </form>
+                                }
+                                else if (Model.Tab == RecurringTabs.Month && r.Run?.BillDespiteDebt == true && r.Current is null && r.Debts.Count > 0)
+                                {
+                                    <form method="post" asp-action="BillThisMonth" asp-route-id="@r.Plan.Id" asp-route-value="false" asp-route-period="@period" asp-route-tab="@RecurringTabs.Month">
+                                        <button class="cp-btn cp-btn--ghost cp-btn--sm" type="submit">Về Công nợ</button>
+                                    </form>
+                                }
+                                @if (r.Plan.IsActive)
+                                {
+                                    <form method="post" asp-action="SetActive" asp-route-id="@r.Plan.Id" asp-route-active="false" asp-route-period="@period" asp-route-tab="@Model.Tab" onsubmit="return confirm('Tạm ngưng thu định kỳ của @r.Contact.Name?')">
+                                        <button class="cp-btn cp-btn--ghost cp-btn--sm" type="submit">Tạm ngưng</button>
+                                    </form>
+                                }
+                                else if (r.Contact.IsActive)
+                                {
+                                    <form method="post" asp-action="SetActive" asp-route-id="@r.Plan.Id" asp-route-active="true" asp-route-period="@period" asp-route-tab="@Model.Tab">
+                                        <button class="cp-btn cp-btn--primary cp-btn--sm" type="submit">Thu trở lại</button>
+                                    </form>
+                                }
+                            </td>
+                        }
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        @if (manage && Model.Tab == RecurringTabs.Month)
+        {
+            <form method="post" asp-action="Run" id="recurringRun" class="cp-card__foot cp-recurring__bar" data-cp-recurring-run>
+                <input type="hidden" name="period" value="@period" />
+                <span class="cp-muted" data-cp-check-count>Chưa chọn khách nào</span>
+                <label class="cp-recurring__days">Hiệu lực QR
+                    <select class="cp-input cp-input--plain" name="qrDays" data-cp-native>@foreach (var d in new[] { 1, 3, 5, 7, 10, 15, 30 }) {<option value="@d" selected="@(d == Model.DefaultQrDays)">@d ngày</option>}</select>
+                </label>
+                <button class="cp-btn cp-btn--ghost" type="submit" name="act" value="qr" data-cp-confirm="Tạo đơn và mã QR tháng @label cho các khách đã chọn? Sau khi tạo QR, số tiền của đơn không sửa được nữa.">@UiIcon.Render("qrcode")<span>Tạo QR</span></button>
+                <button class="cp-btn cp-btn--ghost" type="submit" name="act" value="zalo" data-cp-confirm="Gửi mã QR tháng @label qua Zalo cho các khách đã chọn?">@UiIcon.Render("send")<span>Gửi Zalo</span></button>
+                <button class="cp-btn cp-btn--primary" type="submit" name="act" value="qr-zalo" data-cp-confirm="Tạo mã QR tháng @label và gửi ngay qua Zalo cho các khách đã chọn?">@UiIcon.Render("send")<span>Tạo QR và gửi Zalo</span></button>
+            </form>
+        }
+    }
+    <p class="cp-muted" style="margin:12px 16px">Nội dung có <span class="cp-code">{thang}</span> và <span class="cp-code">{nam}</span> tự đổi theo tháng, ví dụ "@RecurringMath.Example" thành "@RecurringMath.Content(RecurringMath.Example, Model.Period)". Nội dung chuyển khoản trong QR là mã đơn hàng, để tiền về tự khớp vào đúng đơn.</p>
+</section>
+
+@if (manage)
+{
+    <dialog class="cp-dialog" id="planDialog" aria-labelledby="planDialogTitle" data-cp-plan-dialog>
+        <form method="post" asp-action="SavePlan" asp-route-period="@period" asp-route-tab="@Model.Tab">
+            <div class="cp-dialog__head"><strong id="planDialogTitle" data-cp-plan-title>Thêm khách định kỳ</strong><button type="button" class="cp-dialog__close" data-cp-dialog-close aria-label="Đóng">×</button></div>
+            <input type="hidden" name="Id" data-cp-plan-id />
+            <div class="cp-field">
+                <label class="cp-label" for="plan-contact">Khách hàng</label>
+                <select class="cp-input cp-input--plain" id="plan-contact" name="ContactId" required data-cp-plan-contact>
+                    <option value="">— Chọn khách hàng —</option>
+                    @foreach (var c in Model.Contacts) {<option value="@c.Id">@c.Code — @c.Name@(c.Phone is { Length: > 0 } p ? " · " + p : "")</option>}
+                </select>
+            </div>
+            <div class="cp-field">
+                <label class="cp-label" for="plan-content">Nội dung thu hằng tháng</label>
+                <div class="cp-input-wrap">@UiIcon.Render("file-text")<input class="cp-input" id="plan-content" name="Content" maxlength="@RecurringMath.MaxContent" required placeholder="@RecurringMath.Example" data-cp-plan-content /></div>
+                <span class="cp-muted">Dùng {thang} và {nam} để nội dung tự đổi theo tháng.</span>
+            </div>
+            <div class="cp-grid cp-grid--2">
+                <div class="cp-field">
+                    <label class="cp-label" for="plan-amount">Số tiền (đã gồm VAT)</label>
+                    <div class="cp-input-wrap">@UiIcon.Render("cash")<input class="cp-input" id="plan-amount" name="Amount" type="number" min="1" step="1" required inputmode="numeric" data-cp-plan-amount /></div>
+                </div>
+                <div class="cp-field">
+                    <label class="cp-label" for="plan-day">Ngày gửi hằng tháng</label>
+                    <div class="cp-input-wrap">@UiIcon.Render("calendar")<input class="cp-input" id="plan-day" name="SendDay" type="number" min="1" max="31" value="5" required data-cp-plan-day /></div>
+                </div>
+            </div>
+            <div class="cp-field">
+                <label class="cp-label" for="plan-tax">Thuế suất</label>
+                <select class="cp-input cp-input--plain" id="plan-tax" name="TaxRate" data-cp-plan-tax>@foreach (var t in OrderMath.TaxRates) {<option value="@t.Code" selected="@(t.Code == "-1")">@t.Label</option>}</select>
+            </div>
+            <p class="cp-muted" data-cp-plan-note hidden>Thay đổi áp dụng cho các tháng chưa tạo QR. Đơn đã tạo QR giữ nguyên số tiền; muốn đổi thì hủy đơn đó rồi tạo QR lại.</p>
+            <div class="cp-dialog__foot">
+                <button type="button" class="cp-btn cp-btn--ghost" data-cp-dialog-close>Hủy</button>
+                <button type="submit" class="cp-btn cp-btn--primary">@UiIcon.Render("check")<span>Lưu</span></button>
+            </div>
+        </form>
+    </dialog>
+    <script>
+        // "Thu định kỳ": the add/edit dialog, ticking rows and confirming the month's actions.
+        (() => {
+            const dialog = document.querySelector("[data-cp-plan-dialog]");
+            const field = name => dialog.querySelector(`[data-cp-plan-${name}]`);
+            const open = data => {
+                field("title").textContent = data.id ? `Sửa thẻ: ${data.name}` : "Thêm khách định kỳ";
+                field("id").value = data.id || "";
+                field("contact").value = data.contact || "";
+                field("content").value = data.content || "";
+                field("amount").value = data.amount || "";
+                field("day").value = data.day || "5";
+                field("tax").value = data.tax || "-1";
+                field("note").hidden = !data.id;
+                dialog.showModal();
+            };
+            document.querySelector("[data-cp-plan-new]")?.addEventListener("click", () => open({}));
+            document.querySelectorAll("[data-cp-plan-edit]").forEach(b => b.addEventListener("click", () => open(b.dataset)));
+            dialog.addEventListener("click", e => { if (e.target === dialog) dialog.close(); });
+
+            const checks = [...document.querySelectorAll("[data-cp-check]")];
+            const all = document.querySelector("[data-cp-check-all]");
+            const count = document.querySelector("[data-cp-check-count]");
+            const update = () => {
+                const n = checks.filter(c => c.checked).length;
+                if (count) count.textContent = n ? `Đã chọn ${n} khách` : "Chưa chọn khách nào";
+                if (all) { all.checked = n > 0 && n === checks.length; all.indeterminate = n > 0 && n < checks.length; }
+            };
+            all?.addEventListener("change", () => { checks.forEach(c => { if (c.closest("tr").style.display !== "none") c.checked = all.checked; }); update(); });
+            checks.forEach(c => c.addEventListener("change", update));
+            document.querySelector("[data-cp-recurring-run]")?.addEventListener("submit", e => {
+                const n = checks.filter(c => c.checked).length;
+                if (!n) { e.preventDefault(); alert("Chọn ít nhất một khách hàng trong bảng."); return; }
+                const message = e.submitter?.dataset.cpConfirm;
+                if (message && !confirm(`${message} (${n} khách)`)) e.preventDefault();
+            });
+            update();
+        })();
+    </script>
+}

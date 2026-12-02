@@ -1237,3 +1237,12 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-alert--ok .ta-icon { flex: none; width: 18px; height: 18px; }
 .cp-complete .cp-seg strong { display: flex; align-items: center; gap: 6px; }
 .cp-complete .cp-seg strong .ta-icon { width: 16px; height: 16px; }
+/* "Thu định kỳ" (operator 2026-12-02): month picker and the bar of actions under the table. */
+.cp-recurring__month { display: flex; align-items: center; gap: 6px; }
+.cp-recurring__month .cp-input-wrap { width: auto; min-width: 180px; }
+.cp-recurring__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: flex-end; }
+.cp-recurring__bar [data-cp-check-count] { margin-right: auto; }
+.cp-recurring__days { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--cp-ink-2); }
+.cp-recurring__days select { width: auto; }
+#recurringTable td.cp-actions { white-space: normal; min-width: 210px; }
+#recurringTable td.cp-actions > * { margin: 2px 0 2px 4px; vertical-align: middle; }

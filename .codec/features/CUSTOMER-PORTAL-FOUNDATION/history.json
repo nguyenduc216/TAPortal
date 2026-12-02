@@ -1093,5 +1093,15 @@
     "migration_status": "NOT_EXECUTED",
     "publish_status": "NOT_PUBLISHED",
     "merge_status": "PENDING_APPROVAL"
+  },
+  {
+    "change_id": "CUSTOMER-PORTAL-FOUNDATION-CHG-20261202T043659Z-589F91",
+    "created_at": "2026-12-02T04:36:59.880912+00:00",
+    "title": "Thu định kỳ: bảng lịch gửi QR hằng tháng qua Zalo, tab công nợ",
+    "status": "IMPLEMENTED",
+    "commit_sha": null,
+    "migration_status": "NOT_EXECUTED",
+    "publish_status": "NOT_PUBLISHED",
+    "merge_status": "PENDING_APPROVAL"
   }
 ]

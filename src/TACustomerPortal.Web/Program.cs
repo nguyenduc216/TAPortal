@@ -34,6 +34,8 @@ builder.Services.AddScoped<OrderPayments>();
 builder.Services.AddScoped<IOrderPageStore, SqlOrderPageStore>();
 builder.Services.AddScoped<IPaymentCollectionStore, SqlPaymentCollectionStore>();
 builder.Services.AddScoped<CollectionPayments>();
+builder.Services.AddScoped<IRecurringStore, SqlRecurringStore>();
+builder.Services.AddScoped<RecurringBilling>();
 TAPortal.Integrations.Branding.LogoServiceCollectionExtensions.AddLogos(builder.Services);
 builder.Services.AddScoped<TAPortal.Integrations.Tingee.IOrderInvoiceStore, TAPortal.Integrations.Tingee.SqlOrderInvoiceStore>();
 builder.Services.AddScoped<TAPortal.Integrations.Tingee.OrderInvoicer>();
