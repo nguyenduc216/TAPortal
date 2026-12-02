@@ -42,7 +42,7 @@ Operator 2026-12-02: mỗi đơn có phần lịch sử (ẩn, bấm mới hiệ
 - Thanh toán: cách khớp (QR riêng của đơn / QR tĩnh - chuyển khoản khớp theo nội dung / phiếu thu gộp / đối soát tay bởi ai), ngân hàng, mã giao dịch, nội dung chuyển khoản, ghi chú đối soát.
 - Mã QR: ghi rõ QR động riêng của đơn hay QR tĩnh.
 - Hóa đơn: mọi kết quả từ SqlOrderInvoiceStore ghi vào lịch sử (đã xuất + số + mã tra cứu, nháp, lỗi / tự thử lại, email).
-- Safe tests 1005/1005.
+- Safe tests 1005/1005. DEPLOYED invoice + webhooks + portal 2026-12-02 16:33 UTC, source 8cf42ca, artifacts invoice e4c4c0e8fb807fc3ea914388f7b8696dcd3d5efb6c5902f3a9d22fd77f187a19, webhooks 78987f8909ac8762f68572f2d430045786d4b590285bf7bd7c09804cc2723b30, portal 7fb036118fa2b2643d05afc3c1c0f5bcb95963a17d194eaea728612664fe398b, health 200.
 
 ## Rủi ro, quyết định và việc còn lại
 - Chưa ghi: sửa đơn nháp, đổi thông tin xuất hóa đơn của người mua (đã hiện ở mục riêng), phiếu thu gộp.
