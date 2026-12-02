@@ -112,7 +112,7 @@
                                 }
                                 @if (r.Plan.IsActive)
                                 {
-                                    <form method="post" asp-action="SetActive" asp-route-id="@r.Plan.Id" asp-route-active="false" asp-route-period="@period" asp-route-tab="@Model.Tab" onsubmit="return confirm('Tạm ngưng thu định kỳ của @r.Contact.Name?')">
+                                    <form method="post" asp-action="SetActive" asp-route-id="@r.Plan.Id" asp-route-active="false" asp-route-period="@period" asp-route-tab="@Model.Tab" onsubmit="return confirm('Tạm ngưng thu định kỳ của khách hàng này? Có thể thu trở lại ở thẻ Tạm ngưng.')">
                                         <button class="cp-btn cp-btn--ghost cp-btn--sm" type="submit">Tạm ngưng</button>
                                     </form>
                                 }
