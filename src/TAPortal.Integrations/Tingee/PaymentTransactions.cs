@@ -282,6 +282,7 @@ public static class PaymentTxText
     public static string Flag(string flag) => flag switch
     {
         PaymentTxFlag.Overpaid => "Trả dư",
+        PaymentTxFlag.AlreadyPaid => "Đơn đã thanh toán, nhận thêm tiền trùng mã",
         PaymentTxFlag.OrderCancelled => "Đơn hủy có giao dịch",
         PaymentTxFlag.QrExpired => "QR hết hạn có giao dịch",
         PaymentTxFlag.PartnerMismatch => "Lệch đối soát",

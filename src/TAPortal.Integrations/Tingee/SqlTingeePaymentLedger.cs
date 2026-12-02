@@ -41,7 +41,8 @@ public sealed class SqlTingeePaymentLedger(IConfiguration configuration) : ITing
         var billFilter = bills.Count == 0 ? "" : " OR o.BillId IN (" + string.Join(",", bills.Select((_, i) => "@b" + i)) + ")";
         await using var cn = await Open(ct);
         await using var cmd = new SqlCommand($"""
-SELECT o.CustomerId,o.Id,o.OrderNo,o.BillId,o.Amount,o.PaidAmount,o.QrType,o.QrAccount,m.MerchantId,o.Status,o.ExpiresAt
+SELECT o.CustomerId,o.Id,o.OrderNo,o.BillId,o.Amount,o.PaidAmount,o.QrType,o.QrAccount,m.MerchantId,o.Status,o.ExpiresAt,
+ (SELECT ISNULL(SUM(t.Amount),0) FROM dbo.PaymentTransactions t WHERE t.OrderId=o.Id AND t.MatchedBy='CONTENT' AND t.Status IN ('MATCHED','REVIEW','RESOLVED'))
 FROM dbo.CustomerOrders o
 LEFT JOIN dbo.CustomerBankAccounts b ON b.Id=o.BankAccountId AND b.CustomerId=o.CustomerId
 OUTER APPLY (SELECT TOP 1 tm.MerchantId FROM dbo.TingeeMerchants tm WHERE tm.CustomerId=o.CustomerId ORDER BY tm.CreatedAt DESC) m
@@ -60,7 +61,7 @@ WHERE o.CreatedAt<=@received
             var recurring = !r.IsDBNull(6) && r.GetString(6) == TingeeQrTypes.Recurring;
             list.Add(new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), r.GetDecimal(4), r.GetDecimal(5),
                 recurring && !r.IsDBNull(7) ? r.GetString(7) : null, recurring && !r.IsDBNull(8) ? r.GetInt64(8) : null, r.GetString(9),
-                r.IsDBNull(10) ? null : DateTime.SpecifyKind(r.GetDateTime(10), DateTimeKind.Utc)));
+                r.IsDBNull(10) ? null : DateTime.SpecifyKind(r.GetDateTime(10), DateTimeKind.Utc), recurring ? r.GetDecimal(11) : 0));
         }
         return list;
     }

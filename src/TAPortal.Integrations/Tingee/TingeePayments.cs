@@ -64,9 +64,11 @@ public sealed record TingeePaymentNotice(string? TransactionCode, decimal Amount
 /// An order on the receiving account the money arrived in, in any state: cancelled and expired orders are candidates too,
 /// so money paid to them is recorded against them (CANCELLED_PAID / EXPIRED_PAID) instead of disappearing. MerchantId,
 /// QrAccount and BillId are set for a dynamic QR, whose total is also read from Tingee for reconciliation.
+/// <paramref name="OffQrPaid"/>: money found by the order number in the transfer content (not through the dynamic QR's bill,
+/// e.g. paid to the root account from a ZNS transfer request, operator 2026-12-02): Tingee's bill never counts it.
 /// </summary>
 public sealed record TingeePaymentCandidate(Guid CustomerId, Guid OrderId, string OrderNo, string? BillId, decimal Amount, decimal PaidAmount,
-    string? QrAccount = null, long? MerchantId = null, string Status = TingeeOrderStatus.Awaiting, DateTime? ExpiresAtUtc = null)
+    string? QrAccount = null, long? MerchantId = null, string Status = TingeeOrderStatus.Awaiting, DateTime? ExpiresAtUtc = null, decimal OffQrPaid = 0)
 {
     public decimal Remaining => Math.Max(0, Amount - PaidAmount);
     public bool IsDynamicQr => BillId is not null && QrAccount is not null && MerchantId is not null;
@@ -138,6 +140,11 @@ public static class PaymentTxStatus
 public static class PaymentTxFlag
 {
     public const string Overpaid = "OVERPAID", OrderCancelled = "ORDER_CANCELLED", QrExpired = "QR_EXPIRED", PartnerMismatch = "PARTNER_MISMATCH";
+    /// <summary>
+    /// Operator 2026-12-02: a new payment whose content names an order that was already paid in full (a repeated payment, not
+    /// a small overpayment): kept on the order for the accountant to refund or record.
+    /// </summary>
+    public const string AlreadyPaid = "ALREADY_PAID";
     /// <summary>Money paid to a payment collection that had been cancelled (still split over its orders).</summary>
     public const string CollectionCancelled = "COLLECTION_CANCELLED";
 }
@@ -153,7 +160,8 @@ public static class TingeePaymentRules
     /// partner also reports a total (dynamic QR) both are kept and a difference is flagged. The order becomes
     /// CANCELLED_PAID when it was cancelled, EXPIRED_PAID when its QR had expired before the money arrived, otherwise
     /// AWAITING_PAYMENT / PARTIALLY_PAID / PAID from the amount paid. Overpayment, a cancelled/expired order and a partner
-    /// difference make the transaction REVIEW instead of MATCHED.
+    /// difference make the transaction REVIEW instead of MATCHED. A payment to an order already paid in full is ALREADY_PAID
+    /// (operator 2026-12-02) instead of OVERPAID. The partner total never holds money paid outside the QR (OffQrPaid).
     /// </summary>
     public static TingeePaymentApplication Decide(long inboxId, TingeePaymentNotice notice, DateTime receivedAtUtc, TingeePaymentCandidate order, string matchedBy, decimal? partnerPaid)
     {
@@ -163,8 +171,9 @@ public static class TingeePaymentRules
         if (order.Status is TingeeOrderStatus.Cancelled or TingeeOrderStatus.CancelledPaid) { status = TingeeOrderStatus.CancelledPaid; flags.Add(PaymentTxFlag.OrderCancelled); }
         else if (IsExpired(order, receivedAtUtc)) { status = TingeeOrderStatus.ExpiredPaid; flags.Add(PaymentTxFlag.QrExpired); }
         else status = TingeeOrderStatus.For(order.Amount, after);
-        if (after > order.Amount) flags.Add(PaymentTxFlag.Overpaid);
-        if (partnerPaid is decimal p && p != after) flags.Add(PaymentTxFlag.PartnerMismatch);
+        if (order.Amount > 0 && order.PaidAmount >= order.Amount && status != TingeeOrderStatus.CancelledPaid) flags.Add(PaymentTxFlag.AlreadyPaid);
+        else if (after > order.Amount) flags.Add(PaymentTxFlag.Overpaid);
+        if (partnerPaid is decimal p && p + order.OffQrPaid != after) flags.Add(PaymentTxFlag.PartnerMismatch);
         return new(inboxId, notice, receivedAtUtc, order, matchedBy, order.PaidAmount, after, partnerPaid, status,
             flags.Count == 0 ? PaymentTxStatus.Matched : PaymentTxStatus.Review, flags);
     }
@@ -290,9 +299,11 @@ public sealed class TingeePaymentProcessor(ITingeePaymentLedger ledger, ITingeeA
         }
 
         decimal? partner = null;
-        if (order.IsDynamicQr)
+        // Operator 2026-12-02: money found by the order number in the content did not go through the dynamic QR's bill (e.g. the
+        // root account from a ZNS transfer request), so the bill is not asked: it would never count it.
+        if (order.IsDynamicQr && how == TingeeMatchedBy.BillId)
         {
-            var expected = order.PaidAmount + notice.Amount;
+            var expected = order.PaidAmount - order.OffQrPaid + notice.Amount;
             try
             {
                 var bill = (await tingee.GetDynamicQrStatusAsync(order.MerchantId!.Value, order.QrAccount!, order.BillId!, ct)).BillInfo;

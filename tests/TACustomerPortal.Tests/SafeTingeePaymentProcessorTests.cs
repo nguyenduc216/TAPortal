@@ -50,6 +50,11 @@ public sealed class SafeTingeePaymentProcessorTests
         var over = D(open with { PaidAmount = 250 });
         Assert.Equal((TingeeOrderStatus.Paid, PaymentTxStatus.Review, PaymentTxFlag.Overpaid), (over.OrderStatus, over.TxStatus, over.Flags.Single()));
 
+        // Operator 2026-12-02: money naming an order already paid in full is a repeated payment, marked for the accountant.
+        var again = D(open with { PaidAmount = 300, Status = TingeeOrderStatus.Paid });
+        Assert.Equal((TingeeOrderStatus.Paid, PaymentTxStatus.Review, PaymentTxFlag.AlreadyPaid, 400m), (again.OrderStatus, again.TxStatus, again.Flags.Single(), again.PaidAfter));
+        Assert.Equal("Đơn đã thanh toán, nhận thêm tiền trùng mã", PaymentTxText.Flag(PaymentTxFlag.AlreadyPaid));
+
         var expired = D(open with { ExpiresAtUtc = now.AddMinutes(-1) });
         Assert.Equal((TingeeOrderStatus.ExpiredPaid, PaymentTxStatus.Review, PaymentTxFlag.QrExpired), (expired.OrderStatus, expired.TxStatus, expired.Flags.Single()));
         Assert.Equal(TingeeOrderStatus.ExpiredPaid, D(open with { Status = TingeeOrderStatus.Expired }).OrderStatus);
@@ -104,6 +109,28 @@ public sealed class SafeTingeePaymentProcessorTests
         var second = ledger.Transactions[1];
         Assert.Equal((300_000m, 100_000m, PaymentTxStatus.Review, PaymentTxFlag.PartnerMismatch), (second.After!.Value, second.Partner!.Value, second.Status, second.Flags));
         Assert.Equal(("QRA", "BILL1"), tingee.DeletedQrs.Single());
+    }
+
+    // Operator 2026-12-02: a dynamic-QR order paid to the root account (ZNS transfer request) is found by the order number in
+    // the content; Tingee's bill never counts that money, so it is not asked and nothing is flagged, now or for a later QR payment.
+    [Fact]
+    public async Task ADynamicQrOrderPaidToTheRootAccountIsMatchedByContentWithoutAPartnerMismatch()
+    {
+        var (ledger, tingee, processor) = Setup();
+        ledger.Orders.Add(Order("DH261105-0003", 300_000, bill: "BILL1", qrAccount: "QRA", merchant: 9001));
+        tingee.Status = new() { BillInfo = new() { Amount = 300_000, TotalAmountPaid = 0 } };
+        ledger.Add(1, """{"transactionCode":"FT1","amount":100000,"content":"DH2611050003","accountNumber":"12345678"}""");
+        Assert.Equal(1, await processor.RunOnceAsync());                                   // applied at once: no waiting on the bill
+        Assert.Equal((100_000m, TingeeOrderStatus.Partial), (ledger.Orders.Single().PaidAmount, ledger.Orders.Single().Status));
+        Assert.Equal((PaymentTxStatus.Matched, (string?)null, (decimal?)null), (ledger.Transactions[0].Status, ledger.Transactions[0].Flags, ledger.Transactions[0].Partner));
+
+        // The rest through the QR: the bill counts 200 000 only, which is right once the root-account money is added.
+        ledger.Orders[0] = ledger.Orders[0] with { OffQrPaid = 100_000 };
+        tingee.Status = new() { BillInfo = new() { Amount = 300_000, TotalAmountPaid = 200_000 } };
+        ledger.Add(2, """{"transactionCode":"FT2","amount":200000,"vaAccountNumber":"VQR1","additionalData":[{"name":"billId","value":"BILL1"}]}""");
+        Assert.Equal(1, await processor.RunOnceAsync());
+        Assert.Equal((300_000m, TingeeOrderStatus.Paid), (ledger.Orders.Single().PaidAmount, ledger.Orders.Single().Status));
+        Assert.Equal((PaymentTxStatus.Matched, 200_000m), (ledger.Transactions[1].Status, ledger.Transactions[1].Partner!.Value));
     }
 
     [Fact]

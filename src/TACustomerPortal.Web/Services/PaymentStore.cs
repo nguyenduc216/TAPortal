@@ -72,8 +72,13 @@ public sealed record Order(
     bool AutoIssueInvoice, string InvoiceStatus, string? LastError, DateTime CreatedAt, IReadOnlyList<OrderLine> Lines,
     decimal? PartnerPaidAmount = null, DateTime? PartnerCheckedAt = null,
     string? InvoiceCode = null, string? InvoiceNumber = null, DateTime? InvoiceIssuedAt = null, string? InvoiceError = null, DateTime? InvoiceEmailedAt = null,
-    bool? PricesIncludeTax = null, decimal ManualPaidAmount = 0, string? InvoiceIssueMode = null)
+    bool? PricesIncludeTax = null, decimal ManualPaidAmount = 0, string? InvoiceIssueMode = null, decimal OffQrPaid = 0, int RepeatPayments = 0)
 {
+    /// <summary>
+    /// Operator 2026-12-02: payments still to review that named this order after it was paid in full (flag ALREADY_PAID):
+    /// the accountant refunds or records them.
+    /// </summary>
+    public bool HasRepeatPayment => RepeatPayments > 0;
     /// <summary>How the prices were typed; orders from before migration 073 (NULL) were typed including VAT.</summary>
     public bool TypedIncludingTax => PricesIncludeTax ?? true;
     /// <summary>Lines can still be changed: no QR yet and no money (operator 2026-11-29: save first, then "Tạo QR").</summary>
@@ -83,9 +88,10 @@ public sealed record Order(
     /// <summary>The payment service reported a different amount paid than the system counted from bank notifications.</summary>
     /// <summary>
     /// The payment service reported a different amount paid than the system counted from bank notifications. Amounts recorded
-    /// by hand (<see cref="ManualPaidAmount"/>, "Hoàn thành đơn hàng") never reach the payment service, so they are added to its figure.
+    /// by hand (<see cref="ManualPaidAmount"/>, "Hoàn thành đơn hàng") and, for a dynamic QR, money found by the order number in the
+    /// transfer content (<see cref="OffQrPaid"/>, operator 2026-12-02) never reach the payment service, so they are added to its figure.
     /// </summary>
-    public bool PartnerDiffers => PartnerPaidAmount is decimal p && p + ManualPaidAmount != PaidAmount;
+    public bool PartnerDiffers => PartnerPaidAmount is decimal p && p + ManualPaidAmount + OffQrPaid != PaidAmount;
 }
 
 /// <summary>How a payment recorded by hand was made (dbo.CustomerOrderManualPayments.Method, migration 080).</summary>
@@ -334,7 +340,9 @@ UPDATE dbo.CustomerBuyers SET Code=@code,Name=@name,LegalName=@legal,TaxCode=@ta
 SELECT o.Id,o.OrderNo,o.ContactId,c.Name,o.BankAccountId,o.Description,o.Amount,o.PaidAmount,o.Status,o.QrType,o.QrPayload,o.QrAccount,o.BillId,
  o.QrExpireMinutes,o.ExpiresAt,o.AutoIssueInvoice,o.InvoiceStatus,o.LastError,o.CreatedAt,o.PartnerPaidAmount,o.PartnerCheckedAt,
  o.InvoiceCode,o.InvoiceNumber,o.InvoiceIssuedAt,o.InvoiceError,o.InvoiceEmailedAt,o.PricesIncludeTax,
- (SELECT ISNULL(SUM(mp.Amount),0) FROM dbo.CustomerOrderManualPayments mp WHERE mp.OrderId=o.Id),o.InvoiceIssueMode
+ (SELECT ISNULL(SUM(mp.Amount),0) FROM dbo.CustomerOrderManualPayments mp WHERE mp.OrderId=o.Id),o.InvoiceIssueMode,
+ CASE WHEN o.QrType='RECURRING' THEN (SELECT ISNULL(SUM(t.Amount),0) FROM dbo.PaymentTransactions t WHERE t.OrderId=o.Id AND t.MatchedBy='CONTENT' AND t.Status IN ('MATCHED','REVIEW','RESOLVED')) ELSE 0 END,
+ (SELECT COUNT(*) FROM dbo.PaymentTransactions t WHERE t.OrderId=o.Id AND t.Status='REVIEW' AND t.Flags LIKE '%ALREADY_PAID%')
 FROM dbo.CustomerOrders o LEFT JOIN dbo.CustomerBuyers c ON c.Id=o.ContactId AND c.CustomerId=o.CustomerId
 """;
 
@@ -343,7 +351,7 @@ FROM dbo.CustomerOrders o LEFT JOIN dbo.CustomerBuyers c ON c.Id=o.ContactId AND
         r.IsDBNull(14) ? null : r.GetDateTime(14), r.GetBoolean(15), r.GetString(16), S(r, 17), r.GetDateTime(18), lines,
         r.IsDBNull(19) ? null : r.GetDecimal(19), r.IsDBNull(20) ? null : r.GetDateTime(20),
         S(r, 21), S(r, 22), r.IsDBNull(23) ? null : r.GetDateTime(23), S(r, 24), r.IsDBNull(25) ? null : r.GetDateTime(25), r.IsDBNull(26) ? null : r.GetBoolean(26),
-        r.GetDecimal(27), S(r, 28));
+        r.GetDecimal(27), S(r, 28), r.GetDecimal(29), r.GetInt32(30));
 
     public async Task<IReadOnlyList<Order>> OrdersAsync(Guid customerId)
     {
