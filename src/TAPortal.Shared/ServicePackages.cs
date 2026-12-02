@@ -53,14 +53,37 @@ public static class ServicePurchaseVia
     public const string Admin = "ADMIN";
 }
 
+/// <summary>
+/// A plan tier (migration 089, operator 2026-12-02/03): "Cơ bản", "Tiêu chuẩn", "Doanh nghiệp". The list price is shown struck
+/// through next to the sale price; the limits apply to the account that bought the plan. A null overage price means the
+/// service stops syncing payments when the transactions run out (Cơ bản); otherwise each extra transaction costs that price.
+/// </summary>
+public sealed record ServicePlanTier(decimal? ListPrice, int MaxWorkspaces, int MaxBankAccountsPerWorkspace, int MaxUsers, int CustomTemplates,
+    bool Webhook, bool Api, decimal? OverageUnitPrice)
+{
+    /// <summary>Percent off the list price, rounded; null without a list price above the sale price.</summary>
+    public int? DiscountPercent(decimal price) => ListPrice is decimal l && l > price && l > 0 ? (int)Math.Round((l - price) * 100 / l, MidpointRounding.AwayFromZero) : null;
+
+    /// <summary>What the tier gives, one line each, as the customer reads it.</summary>
+    public IReadOnlyList<string> Lines() =>
+    [
+        MaxWorkspaces == 1 ? "1 workspace (doanh nghiệp/chi nhánh)" : $"{MaxWorkspaces} workspace (doanh nghiệp/chi nhánh)",
+        MaxWorkspaces == 1 ? $"{MaxBankAccountsPerWorkspace} tài khoản ngân hàng kết nối" : $"{MaxBankAccountsPerWorkspace} tài khoản ngân hàng mỗi workspace",
+        MaxUsers == 1 ? "1 người dùng" : $"{MaxUsers} người dùng, phân quyền Quản trị/Nhân viên",
+        $"Thư viện mẫu phiếu đề nghị thanh toán + {CustomTemplates} mẫu riêng",
+        Webhook && Api ? "Webhook và API" : Webhook ? "Webhook" : "Không có webhook/API",
+        OverageUnitPrice is decimal o ? $"Vượt gói: {ServicePackageRules.Money(o)}/giao dịch, không gián đoạn" : "Hết giao dịch: tạm dừng đồng bộ tiền về đến khi mua gói mới",
+    ];
+}
+
 public sealed record ServicePackage(Guid Id, string Code, string Name, string PackageType, int InvoiceQuota, int TransactionQuota,
-    decimal Price, int? ValidityDays, string? Description, bool IsActive, int SortOrder, DateTime CreatedAt);
+    decimal Price, int? ValidityDays, string? Description, bool IsActive, int SortOrder, DateTime CreatedAt, ServicePlanTier? Plan = null);
 
 public sealed record ServicePurchase(Guid Id, string PurchaseNo, Guid CustomerId, string CustomerCode, string CustomerName, Guid PackageId,
     string PackageCode, string PackageName, string PackageType, int InvoiceQuota, int TransactionQuota, decimal Amount, int? ValidityDays,
     string Status, string RequestedVia, string? RequestedByName, DateTime CreatedAt, decimal? PaidAmount, DateTime? PaidAt, string? PaymentMethod,
     string? PaymentReference, string? ConfirmedByName, DateTime? ExpiresAt, int InvoicesRemaining, int TransactionsRemaining,
-    DateTime? CancelledAt, string? CancelledByName, string? CancelReason)
+    DateTime? CancelledAt, string? CancelledByName, string? CancelReason, ServicePlanTier? Plan = null)
 {
     public bool IsExpired(DateTime nowUtc) => Status == ServicePurchaseStatus.Paid && ExpiresAt is DateTime e && e <= nowUtc;
     public bool CountsTowardsBalance(DateTime nowUtc) => Status == ServicePurchaseStatus.Paid && !IsExpired(nowUtc);
@@ -105,10 +128,42 @@ public sealed class ServicePackageInput
     [Range(0, 9999, ErrorMessage = "Thứ tự hiển thị từ 0 đến 9999.")]
     public int SortOrder { get; set; }
 
+    /// <summary>A plan tier (Cơ bản / Tiêu chuẩn / Doanh nghiệp) with the limits below; otherwise a plain top-up package.</summary>
+    public bool IsPlan { get; set; }
+
+    [Range(typeof(decimal), "0", "100000000000", ErrorMessage = "Giá gốc không hợp lệ.")]
+    public decimal? ListPrice { get; set; }
+
+    [Range(1, 1000, ErrorMessage = "Số workspace từ 1 đến 1000.")]
+    public int? MaxWorkspaces { get; set; }
+
+    [Range(1, 1000, ErrorMessage = "Số tài khoản ngân hàng mỗi workspace từ 1 đến 1000.")]
+    public int? MaxBankAccountsPerWorkspace { get; set; }
+
+    [Range(1, 10000, ErrorMessage = "Số người dùng từ 1 đến 10000.")]
+    public int? MaxUsers { get; set; }
+
+    [Range(0, 1000, ErrorMessage = "Số mẫu riêng từ 0 đến 1000.")]
+    public int? CustomTemplates { get; set; }
+
+    public bool HasWebhook { get; set; }
+    public bool HasApi { get; set; }
+
+    [Range(typeof(decimal), "0", "1000000", ErrorMessage = "Giá vượt gói không hợp lệ.")]
+    public decimal? OverageUnitPrice { get; set; }
+
+    /// <summary>The tier described by the form; null for a plain package.</summary>
+    public ServicePlanTier? Tier() => IsPlan
+        ? new(ListPrice, MaxWorkspaces ?? 1, MaxBankAccountsPerWorkspace ?? 1, MaxUsers ?? 1, CustomTemplates ?? 0, HasWebhook, HasApi, OverageUnitPrice)
+        : null;
+
     public static ServicePackageInput From(ServicePackage p) => new()
     {
         Code = p.Code, Name = p.Name, PackageType = p.PackageType, InvoiceQuota = p.InvoiceQuota, TransactionQuota = p.TransactionQuota,
-        Price = p.Price, ValidityDays = p.ValidityDays, Description = p.Description, IsActive = p.IsActive, SortOrder = p.SortOrder
+        Price = p.Price, ValidityDays = p.ValidityDays, Description = p.Description, IsActive = p.IsActive, SortOrder = p.SortOrder,
+        IsPlan = p.Plan is not null, ListPrice = p.Plan?.ListPrice, MaxWorkspaces = p.Plan?.MaxWorkspaces, MaxBankAccountsPerWorkspace = p.Plan?.MaxBankAccountsPerWorkspace,
+        MaxUsers = p.Plan?.MaxUsers, CustomTemplates = p.Plan?.CustomTemplates, HasWebhook = p.Plan?.Webhook ?? false, HasApi = p.Plan?.Api ?? false,
+        OverageUnitPrice = p.Plan?.OverageUnitPrice
     };
 }
 
@@ -122,7 +177,23 @@ public static class ServicePackageRules
             yield return (nameof(input.InvoiceQuota), "Vui lòng nhập số lượng hóa đơn lớn hơn 0.");
         if (ServicePackageTypes.HasTransactions(input.PackageType) && input.TransactionQuota <= 0)
             yield return (nameof(input.TransactionQuota), "Vui lòng nhập số lượng giao dịch lớn hơn 0.");
+        if (!input.IsPlan) yield break;
+        if (!ServicePackageTypes.HasTransactions(input.PackageType))
+            yield return (nameof(input.PackageType), "Hạng gói phải có số lượng giao dịch: chọn gói tra soát giao dịch hoặc gói combo.");
+        if (input.MaxWorkspaces is null) yield return (nameof(input.MaxWorkspaces), "Vui lòng nhập số workspace.");
+        if (input.MaxBankAccountsPerWorkspace is null) yield return (nameof(input.MaxBankAccountsPerWorkspace), "Vui lòng nhập số tài khoản ngân hàng mỗi workspace.");
+        if (input.MaxUsers is null) yield return (nameof(input.MaxUsers), "Vui lòng nhập số người dùng.");
+        if (input.CustomTemplates is null) yield return (nameof(input.CustomTemplates), "Vui lòng nhập số mẫu phiếu riêng (0 nếu không có).");
+        if (input.ListPrice is decimal l && l < input.Price) yield return (nameof(input.ListPrice), "Giá gốc phải lớn hơn hoặc bằng giá bán.");
+        if (input.HasApi && !input.HasWebhook) yield return (nameof(input.HasApi), "Gói có API thì phải có webhook.");
     }
+
+    /// <summary>
+    /// The plan the company is on: its latest paid, unexpired purchase of a plan tier; null when it has none (no plan bought,
+    /// or the last one expired).
+    /// </summary>
+    public static ServicePurchase? CurrentPlan(IEnumerable<ServicePurchase> purchases, DateTime nowUtc) =>
+        purchases.Where(p => p.Plan is not null && p.CountsTowardsBalance(nowUtc)).OrderByDescending(p => p.PaidAt ?? p.CreatedAt).FirstOrDefault();
 
     /// <summary>Trims text and clears the quantity that the package type does not include.</summary>
     public static void Normalize(ServicePackageInput input)
@@ -132,6 +203,11 @@ public static class ServicePackageRules
         input.Description = string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim();
         if (!ServicePackageTypes.HasInvoices(input.PackageType)) input.InvoiceQuota = 0;
         if (!ServicePackageTypes.HasTransactions(input.PackageType)) input.TransactionQuota = 0;
+        if (!input.IsPlan)
+        {
+            input.ListPrice = null; input.MaxWorkspaces = null; input.MaxBankAccountsPerWorkspace = null; input.MaxUsers = null;
+            input.CustomTemplates = null; input.HasWebhook = false; input.HasApi = false; input.OverageUnitPrice = null;
+        }
     }
 
     public static DateTime? ExpiresAt(DateTime paidAtUtc, int? validityDays) => validityDays is int d ? paidAtUtc.AddDays(d) : null;
@@ -195,12 +271,16 @@ public sealed class SqlServicePackageStore(IConfiguration configuration, TimePro
     private SqlConnection Connection() =>
         new(configuration["Database:ConnectionString"] ?? throw new InvalidOperationException("Configure Database__ConnectionString"));
 
-    private const string PackageColumns = "Id,Code,Name,PackageType,InvoiceQuota,TransactionQuota,Price,ValidityDays,Description,IsActive,SortOrder,CreatedAt";
+    private const string PackageColumns = "Id,Code,Name,PackageType,InvoiceQuota,TransactionQuota,Price,ValidityDays,Description,IsActive,SortOrder,CreatedAt," + TierColumns;
+
+    /// <summary>The plan-tier columns of migration 089, the same in both tables (a purchase snapshots its package).</summary>
+    private const string TierColumns = "IsPlan,ListPrice,MaxWorkspaces,MaxBankAccountsPerWorkspace,MaxUsers,CustomTemplates,HasWebhook,HasApi,OverageUnitPrice";
 
     private const string PurchaseSelect = """
 SELECT p.Id,p.PurchaseNo,p.CustomerId,c.Code AS CustomerCode,c.Name AS CustomerName,p.PackageId,p.PackageCode,p.PackageName,p.PackageType,p.InvoiceQuota,p.TransactionQuota,p.Amount,p.ValidityDays,
  p.Status,p.RequestedVia,ru.DisplayName AS RequestedByName,p.CreatedAt,p.PaidAmount,p.PaidAt,p.PaymentMethod,p.PaymentReference,cu.DisplayName AS ConfirmedByName,p.ExpiresAt,
- p.InvoicesRemaining,p.TransactionsRemaining,p.CancelledAt,xu.DisplayName AS CancelledByName,p.CancelReason
+ p.InvoicesRemaining,p.TransactionsRemaining,p.CancelledAt,xu.DisplayName AS CancelledByName,p.CancelReason,
+ p.IsPlan,p.ListPrice,p.MaxWorkspaces,p.MaxBankAccountsPerWorkspace,p.MaxUsers,p.CustomTemplates,p.HasWebhook,p.HasApi,p.OverageUnitPrice
 FROM dbo.ServicePackagePurchases p
 JOIN dbo.Customers c ON c.Id=p.CustomerId
 LEFT JOIN dbo.Users ru ON ru.Id=p.RequestedBy
@@ -244,8 +324,9 @@ LEFT JOIN dbo.Users xu ON xu.Id=p.CancelledBy
             }
             var target = id ?? Guid.NewGuid();
             var sql = id is null
-                ? "INSERT dbo.ServicePackages(Id,Code,Name,PackageType,InvoiceQuota,TransactionQuota,Price,ValidityDays,Description,IsActive,SortOrder,CreatedBy) VALUES(@id,@code,@name,@type,@inv,@trx,@price,@days,@desc,@active,@sort,@actor)"
-                : "UPDATE dbo.ServicePackages SET Code=@code,Name=@name,PackageType=@type,InvoiceQuota=@inv,TransactionQuota=@trx,Price=@price,ValidityDays=@days,Description=@desc,IsActive=@active,SortOrder=@sort,UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@actor WHERE Id=@id";
+                ? "INSERT dbo.ServicePackages(Id,Code,Name,PackageType,InvoiceQuota,TransactionQuota,Price,ValidityDays,Description,IsActive,SortOrder,CreatedBy," + TierColumns + ") VALUES(@id,@code,@name,@type,@inv,@trx,@price,@days,@desc,@active,@sort,@actor,@plan,@list,@ws,@banks,@users,@tpl,@hook,@api,@over)"
+                : "UPDATE dbo.ServicePackages SET Code=@code,Name=@name,PackageType=@type,InvoiceQuota=@inv,TransactionQuota=@trx,Price=@price,ValidityDays=@days,Description=@desc,IsActive=@active,SortOrder=@sort," +
+                  "IsPlan=@plan,ListPrice=@list,MaxWorkspaces=@ws,MaxBankAccountsPerWorkspace=@banks,MaxUsers=@users,CustomTemplates=@tpl,HasWebhook=@hook,HasApi=@api,OverageUnitPrice=@over,UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@actor WHERE Id=@id";
             await using (var save = new SqlCommand(sql, cn, tx))
             {
                 save.Parameters.AddWithValue("@id", target);
@@ -260,11 +341,21 @@ LEFT JOIN dbo.Users xu ON xu.Id=p.CancelledBy
                 save.Parameters.AddWithValue("@active", input.IsActive);
                 save.Parameters.AddWithValue("@sort", input.SortOrder);
                 save.Parameters.AddWithValue("@actor", actor);
+                var tier = input.Tier();
+                save.Parameters.AddWithValue("@plan", tier is not null);
+                save.Parameters.AddWithValue("@list", (object?)tier?.ListPrice ?? DBNull.Value);
+                save.Parameters.AddWithValue("@ws", (object?)tier?.MaxWorkspaces ?? DBNull.Value);
+                save.Parameters.AddWithValue("@banks", (object?)tier?.MaxBankAccountsPerWorkspace ?? DBNull.Value);
+                save.Parameters.AddWithValue("@users", (object?)tier?.MaxUsers ?? DBNull.Value);
+                save.Parameters.AddWithValue("@tpl", (object?)tier?.CustomTemplates ?? DBNull.Value);
+                save.Parameters.AddWithValue("@hook", tier?.Webhook ?? false);
+                save.Parameters.AddWithValue("@api", tier?.Api ?? false);
+                save.Parameters.AddWithValue("@over", (object?)tier?.OverageUnitPrice ?? DBNull.Value);
                 if (await save.ExecuteNonQueryAsync() == 0) { await tx.RollbackAsync(); return (ServicePackageSaveOutcome.NotFound, null); }
             }
             await AuditSql.WriteOrThrowAsync(cn, tx, RequireAudit, actor, id is null ? "SERVICE_PACKAGE_CREATED" : "SERVICE_PACKAGE_UPDATED", "dbo.ServicePackages", target.ToString(), "{}",
                 AuditSql.Json(("code", input.Code), ("type", input.PackageType), ("invoices", input.InvoiceQuota), ("transactions", input.TransactionQuota),
-                    ("price", input.Price), ("validityDays", input.ValidityDays), ("active", input.IsActive)), null);
+                    ("price", input.Price), ("validityDays", input.ValidityDays), ("active", input.IsActive), ("plan", input.IsPlan)), null);
             await tx.CommitAsync();
             return (ServicePackageSaveOutcome.Saved, target);
         }
@@ -347,8 +438,10 @@ FROM dbo.ServicePackagePurchases WHERE CustomerId=@c AND Status='PAID' AND (Expi
                 {
                     var no = ServicePackageRules.NewPurchaseNo(clock.GetUtcNow().UtcDateTime);
                     await using var insert = new SqlCommand("""
-INSERT dbo.ServicePackagePurchases(Id,PurchaseNo,CustomerId,PackageId,PackageCode,PackageName,PackageType,InvoiceQuota,TransactionQuota,Amount,ValidityDays,Status,RequestedVia,RequestedBy)
-SELECT @id,@no,c.Id,s.Id,s.Code,s.Name,s.PackageType,s.InvoiceQuota,s.TransactionQuota,s.Price,s.ValidityDays,'PENDING',@via,@actor
+INSERT dbo.ServicePackagePurchases(Id,PurchaseNo,CustomerId,PackageId,PackageCode,PackageName,PackageType,InvoiceQuota,TransactionQuota,Amount,ValidityDays,Status,RequestedVia,RequestedBy,
+ IsPlan,ListPrice,MaxWorkspaces,MaxBankAccountsPerWorkspace,MaxUsers,CustomTemplates,HasWebhook,HasApi,OverageUnitPrice)
+SELECT @id,@no,c.Id,s.Id,s.Code,s.Name,s.PackageType,s.InvoiceQuota,s.TransactionQuota,s.Price,s.ValidityDays,'PENDING',@via,@actor,
+ s.IsPlan,s.ListPrice,s.MaxWorkspaces,s.MaxBankAccountsPerWorkspace,s.MaxUsers,s.CustomTemplates,s.HasWebhook,s.HasApi,s.OverageUnitPrice
 FROM dbo.ServicePackages s CROSS JOIN dbo.Customers c
 WHERE s.Id=@pkg AND s.IsActive=1 AND c.Id=@c AND c.IsDeleted=0
 """, cn, tx);
@@ -435,7 +528,13 @@ WHERE Id=@id AND Status='PENDING'
     private async Task<bool> ExistsAsync(Guid id) => await PurchaseAsync(id) is not null;
 
     private static ServicePackage ReadPackage(SqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetInt32(4), r.GetInt32(5),
-        r.GetDecimal(6), r.IsDBNull(7) ? null : r.GetInt32(7), r.IsDBNull(8) ? null : r.GetString(8), r.GetBoolean(9), r.GetInt32(10), r.GetDateTime(11));
+        r.GetDecimal(6), r.IsDBNull(7) ? null : r.GetInt32(7), r.IsDBNull(8) ? null : r.GetString(8), r.GetBoolean(9), r.GetInt32(10), r.GetDateTime(11), ReadTier(r, 12));
+
+    /// <summary>The nine tier columns starting at <paramref name="at"/> (order of <see cref="TierColumns"/>); null when not a plan.</summary>
+    private static ServicePlanTier? ReadTier(SqlDataReader r, int at) => !r.GetBoolean(at) ? null : new(
+        r.IsDBNull(at + 1) ? null : r.GetDecimal(at + 1), r.IsDBNull(at + 2) ? 1 : r.GetInt32(at + 2), r.IsDBNull(at + 3) ? 1 : r.GetInt32(at + 3),
+        r.IsDBNull(at + 4) ? 1 : r.GetInt32(at + 4), r.IsDBNull(at + 5) ? 0 : r.GetInt32(at + 5), r.GetBoolean(at + 6), r.GetBoolean(at + 7),
+        r.IsDBNull(at + 8) ? null : r.GetDecimal(at + 8));
 
     private static ServicePurchase ReadPurchase(SqlDataReader r)
     {
@@ -443,6 +542,6 @@ WHERE Id=@id AND Status='PENDING'
         DateTime? D(int i) => r.IsDBNull(i) ? null : r.GetDateTime(i);
         return new(r.GetGuid(0), r.GetString(1), r.GetGuid(2), r.GetString(3), r.GetString(4), r.GetGuid(5), r.GetString(6), r.GetString(7), r.GetString(8),
             r.GetInt32(9), r.GetInt32(10), r.GetDecimal(11), r.IsDBNull(12) ? null : r.GetInt32(12), r.GetString(13), r.GetString(14), S(15), r.GetDateTime(16),
-            r.IsDBNull(17) ? null : r.GetDecimal(17), D(18), S(19), S(20), S(21), D(22), r.GetInt32(23), r.GetInt32(24), D(25), S(26), S(27));
+            r.IsDBNull(17) ? null : r.GetDecimal(17), D(18), S(19), S(20), S(21), D(22), r.GetInt32(23), r.GetInt32(24), D(25), S(26), S(27), ReadTier(r, 28));
     }
 }

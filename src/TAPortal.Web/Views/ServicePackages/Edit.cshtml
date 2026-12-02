@@ -69,6 +69,54 @@
         </div>
         @if (!isNew) {<p class="form-hint mb-0 mt-3">Sửa gói không ảnh hưởng các giao dịch đã tạo: mỗi giao dịch lưu lại thông tin gói tại thời điểm mua.</p>}
     </div>
+    <div class="card-header border-top"><h2 class="card-title">@UiIcon.Render("package")Hạng gói</h2></div>
+    <div class="card-body" data-sp-tier>
+        <label class="form-check mb-3"><input class="form-check-input" type="checkbox" name="Input.IsPlan" value="true" checked="@i.IsPlan" data-sp-is-plan /> <span class="form-check-label">Đây là hạng gói (Cơ bản / Tiêu chuẩn / Doanh nghiệp) có giới hạn workspace, tài khoản ngân hàng, người dùng</span></label>
+        <input type="hidden" name="Input.IsPlan" value="false" />
+        <span asp-validation-for="Input.IsPlan" class="invalid-feedback d-block"></span>
+        <div class="ta-form-grid ta-form-grid--3" data-sp-tier-fields>
+            <div>
+                <label class="form-label" for="Input_ListPrice">Giá gốc (VND, gồm VAT)</label>
+                <div class="ta-input-icon">@UiIcon.Render("cash")<input class="form-control" id="Input_ListPrice" name="Input.ListPrice" type="number" min="0" step="1000" value="@i.ListPrice?.ToString("0")" /></div>
+                <div class="form-hint">Hiện gạch ngang cạnh giá bán. Để trống nếu không giảm giá.</div>
+                <span asp-validation-for="Input.ListPrice" class="invalid-feedback d-block"></span>
+            </div>
+            <div>
+                <label class="form-label" for="Input_OverageUnitPrice">Giá mỗi giao dịch vượt gói (VND)</label>
+                <div class="ta-input-icon">@UiIcon.Render("arrows-exchange")<input class="form-control" id="Input_OverageUnitPrice" name="Input.OverageUnitPrice" type="number" min="0" step="1" value="@i.OverageUnitPrice?.ToString("0")" /></div>
+                <div class="form-hint">Để trống: hết giao dịch thì tạm dừng đồng bộ (gói Cơ bản).</div>
+                <span asp-validation-for="Input.OverageUnitPrice" class="invalid-feedback d-block"></span>
+            </div>
+            <div>
+                <label class="form-label required" for="Input_MaxWorkspaces">Số workspace</label>
+                <div class="ta-input-icon">@UiIcon.Render("building")<input class="form-control" id="Input_MaxWorkspaces" name="Input.MaxWorkspaces" type="number" min="1" value="@i.MaxWorkspaces" /></div>
+                <span asp-validation-for="Input.MaxWorkspaces" class="invalid-feedback d-block"></span>
+            </div>
+            <div>
+                <label class="form-label required" for="Input_MaxBankAccountsPerWorkspace">Tài khoản ngân hàng mỗi workspace</label>
+                <div class="ta-input-icon">@UiIcon.Render("building-bank")<input class="form-control" id="Input_MaxBankAccountsPerWorkspace" name="Input.MaxBankAccountsPerWorkspace" type="number" min="1" value="@i.MaxBankAccountsPerWorkspace" /></div>
+                <span asp-validation-for="Input.MaxBankAccountsPerWorkspace" class="invalid-feedback d-block"></span>
+            </div>
+            <div>
+                <label class="form-label required" for="Input_MaxUsers">Số người dùng</label>
+                <div class="ta-input-icon">@UiIcon.Render("users")<input class="form-control" id="Input_MaxUsers" name="Input.MaxUsers" type="number" min="1" value="@i.MaxUsers" /></div>
+                <div class="form-hint">Tính cả chủ tài khoản.</div>
+                <span asp-validation-for="Input.MaxUsers" class="invalid-feedback d-block"></span>
+            </div>
+            <div>
+                <label class="form-label required" for="Input_CustomTemplates">Số mẫu phiếu đề nghị thanh toán riêng</label>
+                <div class="ta-input-icon">@UiIcon.Render("file-text")<input class="form-control" id="Input_CustomTemplates" name="Input.CustomTemplates" type="number" min="0" value="@i.CustomTemplates" /></div>
+                <span asp-validation-for="Input.CustomTemplates" class="invalid-feedback d-block"></span>
+            </div>
+            <div class="d-flex flex-column justify-content-end gap-1">
+                <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="Input.HasWebhook" value="true" checked="@i.HasWebhook" /> <span class="form-check-label">Có webhook</span></label>
+                <input type="hidden" name="Input.HasWebhook" value="false" />
+                <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="Input.HasApi" value="true" checked="@i.HasApi" /> <span class="form-check-label">Có API</span></label>
+                <input type="hidden" name="Input.HasApi" value="false" />
+                <span asp-validation-for="Input.HasApi" class="invalid-feedback d-block"></span>
+            </div>
+        </div>
+    </div>
     <div class="card-footer d-flex gap-2 justify-content-end">
         <a class="btn" asp-action="Index">@UiIcon.Render("arrow-left")<span>Quay lại</span></a>
         <button class="btn btn-primary" type="submit">@UiIcon.Render("device-floppy")<span>@(isNew ? "Tạo gói" : "Lưu gói")</span></button>

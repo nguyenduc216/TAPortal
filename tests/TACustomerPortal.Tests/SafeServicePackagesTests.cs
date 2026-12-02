@@ -36,7 +36,7 @@ public sealed class SafeServicePackagesTests
         var sql = (string)typeof(SqlServicePackageStore).GetField("PurchaseSelect", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
         var list = Regex.Match(sql, @"SELECT\s+(.*?)\s+FROM\s", RegexOptions.Singleline).Groups[1].Value;
         var names = list.Split(',').Select(c => c.Trim()).Select(c => Regex.Match(c, @"(?:\s+AS\s+|\.)(\w+)$", RegexOptions.IgnoreCase).Groups[1].Value).ToList();
-        Assert.Equal(28, names.Count);
+        Assert.Equal(37, names.Count);
         Assert.All(names, n => Assert.False(string.IsNullOrEmpty(n)));
         Assert.Equal(names.Count, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
     }
@@ -56,6 +56,51 @@ public sealed class SafeServicePackagesTests
     {
         var input = new ServicePackageInput { Code = "x", Name = "x", PackageType = type, InvoiceQuota = invoices, TransactionQuota = transactions };
         Assert.Equal(valid, !ServicePackageRules.Validate(input).Any());
+    }
+
+    // Operator 2026-12-02/03: plan tiers (Cơ bản / Tiêu chuẩn / Doanh nghiệp) carry limits; they need transactions and a list
+    // price not below the sale price; a plain package carries none.
+    [Fact]
+    public void PlanTiersNeedTransactionsAndTheirLimits()
+    {
+        ServicePackageInput Plan() => new() { Code = "x", Name = "x", PackageType = ServicePackageTypes.Transaction, TransactionQuota = 1000, Price = 499_000, IsPlan = true,
+            ListPrice = 600_000, MaxWorkspaces = 1, MaxBankAccountsPerWorkspace = 1, MaxUsers = 1, CustomTemplates = 1 };
+        Assert.Empty(ServicePackageRules.Validate(Plan()));
+        var noLimits = Plan(); noLimits.MaxUsers = null; noLimits.CustomTemplates = null;
+        Assert.Equal(["MaxUsers", "CustomTemplates"], ServicePackageRules.Validate(noLimits).Select(e => e.Field));
+        var invoiceOnly = Plan(); invoiceOnly.PackageType = ServicePackageTypes.Invoice; invoiceOnly.InvoiceQuota = 10;
+        Assert.Contains(ServicePackageRules.Validate(invoiceOnly), e => e.Field == "PackageType");
+        var cheapList = Plan(); cheapList.ListPrice = 400_000;
+        Assert.Contains(ServicePackageRules.Validate(cheapList), e => e.Field == "ListPrice");
+        var apiNoHook = Plan(); apiNoHook.HasApi = true;
+        Assert.Contains(ServicePackageRules.Validate(apiNoHook), e => e.Field == "HasApi");
+
+        var plain = Plan(); plain.IsPlan = false; plain.HasWebhook = true;
+        ServicePackageRules.Normalize(plain);
+        Assert.Equal(((decimal?)null, (int?)null, false), (plain.ListPrice, plain.MaxUsers, plain.HasWebhook));
+        Assert.Null(plain.Tier());
+
+        var basic = new ServicePlanTier(600_000, 1, 1, 1, 1, false, false, null);
+        Assert.Equal(17, basic.DiscountPercent(499_000));
+        Assert.Null(basic.DiscountPercent(600_000));
+        Assert.Contains("Hết giao dịch: tạm dừng đồng bộ tiền về đến khi mua gói mới", basic.Lines());
+        var business = new ServicePlanTier(3_000_000, 10, 5, 10, 5, true, true, 600);
+        Assert.Equal(40, business.DiscountPercent(1_799_000));
+        Assert.Equal(["10 workspace (doanh nghiệp/chi nhánh)", "5 tài khoản ngân hàng mỗi workspace", "10 người dùng, phân quyền Quản trị/Nhân viên",
+            "Thư viện mẫu phiếu đề nghị thanh toán + 5 mẫu riêng", "Webhook và API", "Vượt gói: 600đ/giao dịch, không gián đoạn"], business.Lines());
+    }
+
+    [Fact]
+    public void TheCurrentPlanIsTheLatestPaidUnexpiredPlanPurchase()
+    {
+        var tier = new ServicePlanTier(600_000, 1, 1, 1, 1, false, false, null);
+        var old = Lot(ServicePurchaseStatus.Paid, 1000, 0, expires: Now.AddDays(10)) with { Plan = tier, PaidAt = Now.AddDays(-300), PackageCode = "OLD" };
+        var latest = Lot(ServicePurchaseStatus.Paid, 2000, 0, expires: Now.AddDays(300)) with { Plan = tier, PaidAt = Now.AddDays(-1), PackageCode = "NEW" };
+        var topUp = Lot(ServicePurchaseStatus.Paid, 500, 0, expires: null) with { PaidAt = Now };                                    // not a plan
+        var pending = Lot(ServicePurchaseStatus.Pending, 5000, 0, expires: null) with { Plan = tier, PackageCode = "PENDING" };
+        var expired = Lot(ServicePurchaseStatus.Paid, 5000, 0, expires: Now.AddMinutes(-1)) with { Plan = tier, PaidAt = Now, PackageCode = "EXPIRED" };
+        Assert.Equal("NEW", ServicePackageRules.CurrentPlan([old, latest, topUp, pending, expired], Now)!.PackageCode);
+        Assert.Null(ServicePackageRules.CurrentPlan([topUp, pending, expired], Now));
     }
 
     [Fact]
@@ -106,7 +151,16 @@ public sealed class SafeServicePackagesTests
         Assert.Equal(HttpStatusCode.BadRequest, dup.StatusCode);
         Assert.Contains("Mã gói đã được dùng.", WebUtility.HtmlDecode(await dup.Content.ReadAsStringAsync()));
 
+        var plan = Package("STD", ServicePackageTypes.Transaction, invoices: "0", transactions: "2000", days: "365");
+        plan["Input.IsPlan"] = "true"; plan["Input.ListPrice"] = "1200000"; plan["Input.MaxWorkspaces"] = "3"; plan["Input.MaxBankAccountsPerWorkspace"] = "2";
+        plan["Input.MaxUsers"] = "3"; plan["Input.CustomTemplates"] = "3"; plan["Input.HasWebhook"] = "true"; plan["Input.OverageUnitPrice"] = "600";
+        Assert.Equal(HttpStatusCode.Redirect, (await Post(c, "/servicepackages/create", token, plan)).StatusCode);
+        Assert.Equal(new ServicePlanTier(1_200_000, 3, 2, 3, 3, true, false, 600), store.Packages.Single(p => p.Code == "STD").Plan);
+        Assert.Contains("data-sp-tier", WebUtility.HtmlDecode(await c.GetStringAsync($"/servicepackages/edit/{store.Packages.Single(p => p.Code == "STD").Id}")));
+
         var list = WebUtility.HtmlDecode(await c.GetStringAsync("/servicepackages"));
+        Assert.Contains("data-sp-plan-limits", list);
+        Assert.Contains("3 workspace · 2 TK ngân hàng/workspace · 3 người dùng · 3 mẫu riêng · webhook · vượt gói 600đ/GD", list);
         Assert.Contains("data-sp-package=\"HD-500\"", list);
         Assert.Contains("Gói hóa đơn", list);
         Assert.Contains("990.000đ", list);
@@ -256,7 +310,7 @@ public sealed class MemoryServicePackageStore(TimeProvider clock) : IServicePack
     public ServicePurchase AddPurchase(Guid customerId, ServicePackage p, string status = ServicePurchaseStatus.Pending)
     {
         var x = new ServicePurchase(Guid.NewGuid(), ServicePackageRules.NewPurchaseNo(Now), customerId, Customers[customerId].Code, Customers[customerId].Name, p.Id, p.Code, p.Name,
-            p.PackageType, p.InvoiceQuota, p.TransactionQuota, p.Price, p.ValidityDays, status, ServicePurchaseVia.Customer, null, Now, null, null, null, null, null, null, 0, 0, null, null, null);
+            p.PackageType, p.InvoiceQuota, p.TransactionQuota, p.Price, p.ValidityDays, status, ServicePurchaseVia.Customer, null, Now, null, null, null, null, null, null, 0, 0, null, null, null, p.Plan);
         Purchases.Add(x);
         return x;
     }
@@ -269,7 +323,7 @@ public sealed class MemoryServicePackageStore(TimeProvider clock) : IServicePack
         if (Packages.Any(p => p.Code == i.Code && p.Id != id)) return Task.FromResult<(ServicePackageSaveOutcome, Guid?)>((ServicePackageSaveOutcome.CodeTaken, null));
         var index = Packages.FindIndex(p => p.Id == id);
         if (id is not null && index < 0) return Task.FromResult<(ServicePackageSaveOutcome, Guid?)>((ServicePackageSaveOutcome.NotFound, null));
-        var p = new ServicePackage(id ?? Guid.NewGuid(), i.Code, i.Name, i.PackageType, i.InvoiceQuota, i.TransactionQuota, i.Price, i.ValidityDays, i.Description, i.IsActive, i.SortOrder, Now);
+        var p = new ServicePackage(id ?? Guid.NewGuid(), i.Code, i.Name, i.PackageType, i.InvoiceQuota, i.TransactionQuota, i.Price, i.ValidityDays, i.Description, i.IsActive, i.SortOrder, Now, i.Tier());
         if (index < 0) Packages.Add(p); else Packages[index] = p;
         return Task.FromResult<(ServicePackageSaveOutcome, Guid?)>((ServicePackageSaveOutcome.Saved, p.Id));
     }

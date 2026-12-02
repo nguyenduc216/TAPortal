@@ -517,6 +517,33 @@ public sealed class SafeCustomerPaymentsTests
         Assert.Equal(ServicePurchaseStatus.Pending, packages.Purchases.Single(p => p.CustomerId == B).Status);
     }
 
+    // Operator 2026-12-02/03: the plan tiers come first, list price struck through and percent off, what every plan includes,
+    // then the plan the company is on; plain top-up packages follow under "Mua thêm số lượng".
+    [Fact]
+    public async Task PlanTiersShowListPriceDiscountLimitsAndTheCurrentPlan()
+    {
+        var packages = new MemoryServicePackageStore(TimeProvider.System);
+        var basic = packages.Add("CO-BAN", ServicePackageTypes.Transaction, 0, 1000, 499_000, 365);
+        packages.Packages[^1] = basic = basic with { Plan = new ServicePlanTier(600_000, 1, 1, 1, 1, false, false, null) };
+        var business = packages.Add("DOANH-NGHIEP", ServicePackageTypes.Transaction, 0, 5000, 1_799_000, 365);
+        packages.Packages[^1] = business = business with { Plan = new ServicePlanTier(3_000_000, 10, 5, 10, 5, true, true, 600) };
+        packages.Add("TOPUP", ServicePackageTypes.Transaction, 0, 500, 200_000, null);
+        var bought = packages.AddPurchase(A, basic);
+        await packages.ConfirmPaidAsync(bought.Id, 499_000, "CASH", null, UserId);
+        using var f = Factory("OWNER", out _, out _, packages);
+        var html = WebUtility.HtmlDecode(await Client(f).GetStringAsync("/servicepackages"));
+        Assert.Contains("data-sp-current-plan=\"CO-BAN\"", html);
+        Assert.Contains("data-sp-common", html);
+        Assert.Contains("Tự xuất hóa đơn điện tử khi đơn thanh toán đủ", html);
+        Assert.Contains("3.000.000đ", html);
+        Assert.Contains("-40%", html);
+        Assert.Contains("≈ 360đ / giao dịch", html);
+        Assert.Contains("Vượt gói: 600đ/giao dịch, không gián đoạn", html);
+        Assert.Contains("Gia hạn / mua thêm", html);
+        Assert.Contains("Mua thêm số lượng", html);
+        Assert.True(html.IndexOf("data-sp-package=\"DOANH-NGHIEP\"", StringComparison.Ordinal) < html.IndexOf("data-sp-package=\"TOPUP\"", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task ViewersSeePackagesButCannotBuy()
     {

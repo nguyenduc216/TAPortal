@@ -28,10 +28,10 @@
                     {
                         <tr data-sp-package="@p.Code">
                             <td data-label="Mã gói"><span class="ta-code">@p.Code</span></td>
-                            <td data-label="Tên gói"><strong>@p.Name</strong>@if (p.Description is not null) {<div class="text-secondary small">@p.Description</div>}</td>
+                            <td data-label="Tên gói"><strong>@p.Name</strong>@if (p.Plan is not null) {<span class="ta-badge ta-badge--info ms-1" data-sp-plan-badge>Hạng gói</span>}@if (p.Description is not null) {<div class="text-secondary small">@p.Description</div>}@if (p.Plan is { } t) {<div class="text-secondary small" data-sp-plan-limits>@t.MaxWorkspaces workspace · @t.MaxBankAccountsPerWorkspace TK ngân hàng/workspace · @t.MaxUsers người dùng · @t.CustomTemplates mẫu riêng@(t.Webhook ? " · webhook" : "")@(t.Api ? " · API" : "") · @(t.OverageUnitPrice is decimal o ? "vượt gói " + ServicePackageRules.Money(o) + "/GD" : "hết thì dừng đồng bộ")</div>}</td>
                             <td data-label="Loại"><span class="ta-badge @TypeBadge(p.PackageType)">@ServicePackageTypes.Label(p.PackageType)</span></td>
                             <td data-label="Số lượng">@ServicePackageRules.Quantities(p.InvoiceQuota, p.TransactionQuota)</td>
-                            <td data-label="Giá" class="text-end">@ServicePackageRules.Money(p.Price)</td>
+                            <td data-label="Giá" class="text-end">@if (p.Plan?.ListPrice is decimal lp && lp > p.Price) {<div class="text-secondary small text-decoration-line-through">@ServicePackageRules.Money(lp)</div>}@ServicePackageRules.Money(p.Price)</td>
                             <td data-label="Thời hạn">@ServicePackageRules.Validity(p.ValidityDays)</td>
                             <td data-label="Trạng thái"><span class="ta-badge @(p.IsActive ? "ta-badge--success" : "ta-badge--neutral")">@(p.IsActive ? "Đang bán" : "Ngừng bán")</span></td>
                             <td class="text-end text-nowrap">

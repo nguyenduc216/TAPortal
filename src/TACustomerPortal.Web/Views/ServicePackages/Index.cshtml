@@ -4,6 +4,9 @@
     ViewData["Eyebrow"] = "Dịch vụ";
     ViewData["Subtitle"] = "Mua thêm lượt tra soát giao dịch và hóa đơn điện tử cho doanh nghiệp. Giá đã gồm VAT.";
     var b = Model.Balance;
+    var current = ServicePackageRules.CurrentPlan(Model.Purchases, Model.NowUtc);
+    var plans = Model.Packages.Where(p => p.Plan is not null).ToList();
+    var others = Model.Packages.Where(p => p.Plan is null).ToList();
     string Badge(string tone) => tone switch { "success" => "cp-badge--green", "warning" => "cp-badge--gold", "danger" => "cp-badge--red", _ => "cp-badge--soft" };
 }
 <style>
@@ -21,6 +24,13 @@
     .cp-plan__desc { margin: 0; font-size: 13px; }
     .cp-plan__buy { margin-top: auto; }
     .cp-plan__buy .cp-btn { width: 100%; justify-content: center; }
+    .cp-plan--tier { border-width: 2px; }
+    .cp-plan--current { border-color: var(--cp-green-700); }
+    .cp-plan__list-price { font-size: 13px; color: var(--cp-muted, #64748B); text-decoration: line-through; }
+    .cp-plan__unit { font-size: 12.5px; color: var(--cp-muted, #64748B); }
+    .cp-plan-common { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 18px; margin: 0; padding: 0; list-style: none; font-size: 13.5px; }
+    .cp-plan-common li { display: flex; gap: 8px; }
+    .cp-plan-common .ta-icon { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--cp-green-700); }
 </style>
 <div class="cp-grid" data-sp-balance>
     <section class="cp-card cp-stat" data-sp-balance-transactions="@b.Transactions">
@@ -40,14 +50,70 @@
     </section>
 </div>
 
-<div class="cp-section"><h2>Chọn gói</h2><p>@(Model.CanManage ? "Sau khi bạn đặt mua, Hóa đơn tự động xác nhận thanh toán và số lượng được cộng ngay vào doanh nghiệp." : "Chỉ chủ sở hữu hoặc quản trị doanh nghiệp được mua gói.")</p></div>
+@if (current?.Plan is { } ct)
+{
+    <section class="cp-card cp-plan cp-plan--tier cp-plan--current" style="margin-top:14px" data-sp-current-plan="@current.PackageCode">
+        <div class="cp-plan__head"><span class="cp-blob">@UiIcon.Render("package")</span><h4>Gói hiện tại: @current.PackageName</h4><span class="cp-badge cp-badge--green">Đang dùng</span></div>
+        <ul class="cp-plan__list">
+            @foreach (var line in ct.Lines()) {<li>@UiIcon.Render("check")<span>@line</span></li>}
+            <li>@UiIcon.Render("calendar")<span>@(current.ExpiresAt is null ? "Không hết hạn" : "Hết hạn ngày " + ServicePackageRules.Local(current.ExpiresAt, "dd/MM/yyyy"))</span></li>
+        </ul>
+    </section>
+}
+
+@if (plans.Count > 0)
+{
+    <div class="cp-section"><h2>Bảng giá gói dịch vụ</h2><p>Giá đã gồm VAT, dùng trong 12 tháng. Chỉ tính phí hệ thống: phí Zalo OA/ZNS và phí hóa đơn điện tử doanh nghiệp trả trực tiếp cho nhà cung cấp.</p></div>
+    <section class="cp-card" style="padding:16px 18px" data-sp-common>
+        <h3 class="cp-plan-group" style="margin-top:0">Mọi gói đều có</h3>
+        <ul class="cp-plan-common">
+            <li>@UiIcon.Render("check")<span>QR thanh toán riêng cho từng đơn và trang thanh toán gửi cho khách</span></li>
+            <li>@UiIcon.Render("check")<span>Tự xác nhận tiền về, khớp theo mã đơn</span></li>
+            <li>@UiIcon.Render("check")<span>Tự xuất hóa đơn điện tử khi đơn thanh toán đủ</span></li>
+            <li>@UiIcon.Render("check")<span>Gửi tin qua Zalo OA và ZNS của chính doanh nghiệp</span></li>
+            <li>@UiIcon.Render("check")<span>Cảnh báo trả dư, nhận trùng tiền cho kế toán</span></li>
+        </ul>
+    </section>
+    <div class="cp-plans" style="margin-top:14px" data-sp-group="PLAN">
+        @foreach (var p in plans)
+        {
+            var t = p.Plan!;
+            var off = t.DiscountPercent(p.Price);
+            var isCurrent = current?.PackageId == p.Id;
+            <article class="cp-card cp-plan cp-plan--tier @(isCurrent ? "cp-plan--current" : "")" data-sp-package="@p.Code">
+                <div class="cp-plan__head"><span class="cp-blob">@UiIcon.Render("package")</span><h4>@p.Name</h4>@if (off is int o) {<span class="cp-badge cp-badge--gold" data-sp-discount>-@o%</span>}</div>
+                <div>
+                    @if (t.ListPrice is decimal lp && lp > p.Price) {<div class="cp-plan__list-price" data-sp-list-price>@ServicePackageRules.Money(lp)</div>}
+                    <div class="cp-plan__price">@ServicePackageRules.Money(p.Price)<span>gồm VAT</span></div>
+                    @if (p.TransactionQuota > 0) {<div class="cp-plan__unit">≈ @ServicePackageRules.Money(Math.Round(p.Price / p.TransactionQuota)) / giao dịch</div>}
+                </div>
+                <ul class="cp-plan__list">
+                    @if (p.TransactionQuota > 0) {<li>@UiIcon.Render("check")<span><strong>@ServicePackageRules.Number(p.TransactionQuota)</strong> giao dịch tiền về</span></li>}
+                    @if (p.InvoiceQuota > 0) {<li>@UiIcon.Render("check")<span><strong>@ServicePackageRules.Number(p.InvoiceQuota)</strong> hóa đơn điện tử</span></li>}
+                    @foreach (var line in t.Lines()) {<li>@UiIcon.Render("check")<span>@line</span></li>}
+                    <li>@UiIcon.Render("calendar")<span>@(p.ValidityDays is int d ? $"Sử dụng trong {ServicePackageRules.Number(d)} ngày" : "Không giới hạn thời gian")</span></li>
+                </ul>
+                @if (p.Description is not null) {<p class="cp-muted cp-plan__desc">@p.Description</p>}
+                @if (Model.CanManage)
+                {
+                    <form method="post" asp-action="Buy" class="cp-plan__buy" onsubmit="return confirm('Đặt mua @p.Name với giá @ServicePackageRules.Money(p.Price)?')">
+                        <input type="hidden" name="packageId" value="@p.Id" />
+                        <button class="cp-btn cp-btn--primary" type="submit">@UiIcon.Render("plus")<span>@(isCurrent ? "Gia hạn / mua thêm" : "Mua gói")</span></button>
+                    </form>
+                }
+            </article>
+        }
+    </div>
+}
+
+<div class="cp-section" style="@(plans.Count > 0 && others.Count == 0 ? "display:none" : null)"><h2>@(plans.Count > 0 ? "Mua thêm số lượng" : "Chọn gói")</h2><p>@(Model.CanManage ? "Sau khi bạn đặt mua, Hóa đơn tự động xác nhận thanh toán và số lượng được cộng ngay vào doanh nghiệp." : "Chỉ chủ sở hữu hoặc quản trị doanh nghiệp được mua gói.")</p></div>
 @if (Model.Packages.Count == 0)
 {
     <section class="cp-card"><div class="cp-empty" data-sp-no-packages>@UiIcon.Render("package")<p>Hiện chưa có gói dịch vụ đang mở bán. Vui lòng liên hệ bộ phận hỗ trợ Hóa đơn tự động.</p></div></section>
 }
 else
 {
-    foreach (var group in ServicePackageTypes.All.Select(t => (Type: t, Items: Model.Packages.Where(p => p.PackageType == t).ToList())).Where(g => g.Items.Count > 0))
+    foreach (var group in ServicePackageTypes.All.Select(t => (Type: t, Items: others.Where(p => p.PackageType == t).ToList())).Where(g => g.Items.Count > 0))
     {
         <h3 class="cp-plan-group">@ServicePackageTypes.Label(group.Type)</h3>
         <div class="cp-plans" data-sp-group="@group.Type">
