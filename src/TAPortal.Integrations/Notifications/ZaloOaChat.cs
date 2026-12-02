@@ -57,6 +57,15 @@ public static partial class ZaloOaChatText
         $"Mã QR thanh toán đơn hàng {o.OrderNo} của {o.CompanyName}.\nSố tiền cần thanh toán: {Money(Math.Max(0, o.Amount - o.PaidAmount))}.\n" +
         $"Quét mã bằng ứng dụng ngân hàng để thanh toán được xác nhận tự động, hoặc mở: {payUrl}";
 
+    /// <summary>Operator 2026-12-02: once the order's e-invoice is issued, its number, lookup code and the "Xem hóa đơn" link.</summary>
+    public static string InvoiceCaption(ZaloOaInvoice i, string viewUrl) =>
+        $"Hóa đơn điện tử đơn hàng {i.OrderNo} của {i.CompanyName} đã được xuất.\n" +
+        (i.InvoiceNumber is { Length: > 0 } no ? $"Số hóa đơn: {no}\n" : "") +
+        (i.IssuedAtUtc is DateTime at ? $"Ngày xuất: {at.AddHours(7).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}\n" : "") +
+        $"Tổng tiền: {Money(i.Amount)}\n" +
+        (i.LookupCode is { Length: > 0 } code ? $"Mã tra cứu: {code}\n" : "") +
+        $"Xem hóa đơn: {viewUrl}";
+
     public const string NotFound = "Không tìm thấy đơn hàng đang chờ thanh toán với mã này cho số điện thoại Zalo của bạn. Vui lòng kiểm tra lại mã đơn, hoặc mở đường dẫn thanh toán trong tin nhắn người bán gửi.";
     /// <summary>The event result recorded when the share-phone card was sent (also how "asked in the last 7 days" is found).</summary>
     public const string AskedResult = "Đã gửi yêu cầu chia sẻ số điện thoại";
@@ -177,6 +186,10 @@ public sealed record ZaloOaEvent(string EventName, string? UserId, string? Messa
 /// <summary>An open order of a company sharing T.A's OA, with what the chat needs.</summary>
 public sealed record ZaloOaOrder(Guid OrderId, Guid CustomerId, string OrderNo, string CompanyName, decimal Amount, decimal PaidAmount, string? Token, string? BuyerPhone);
 
+/// <summary>An order whose e-invoice was issued, as the chat announces it (operator 2026-12-02).</summary>
+public sealed record ZaloOaInvoice(Guid OrderId, Guid CustomerId, string OrderNo, string CompanyName, string? Token, string? BuyerPhone,
+    string? InvoiceNumber, string? LookupCode, DateTime? IssuedAtUtc, decimal Amount);
+
 public sealed record ZaloOaPhoneCheck(long Id, string Phone, string CodeHash);
 
 /// <summary>Whether the OA can send a buyer's QR now: Off (no OA), NoPhone, NotLinked, Closed (linked, no interaction in 7 days), Open.</summary>
@@ -224,9 +237,14 @@ public interface IZaloOaChatStore
     Task<ZaloOaOrder?> OrderAsync(Guid customerId, Guid orderId, CancellationToken ct = default);
     /// <summary>Records that the order's QR went to a chat; false when it was recorded already (sent once only).</summary>
     Task<bool> MarkOrderSentAsync(Guid orderId, string userId, string result, CancellationToken ct = default);
+    /// <summary>Orders of those companies whose e-invoice was issued since <paramref name="sinceUtc"/>, with a buyer phone, not announced in a chat yet.</summary>
+    Task<IReadOnlyList<ZaloOaInvoice>> IssuedInvoicesAsync(DateTime sinceUtc, IReadOnlySet<string> taxCodes, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<ZaloOaInvoice>>([]);
+    /// <summary>Records that the order's issued invoice went to a chat; false when it was recorded already (sent once only).</summary>
+    Task<bool> MarkInvoiceSentAsync(Guid orderId, string userId, string result, CancellationToken ct = default) => Task.FromResult(false);
 }
 
-public sealed class SqlZaloOaChatStore(IConfiguration configuration) : IZaloOaChatStore
+public sealed partial class SqlZaloOaChatStore(IConfiguration configuration) : IZaloOaChatStore
 {
     private async Task<SqlConnection> Open(CancellationToken ct)
     {
@@ -486,6 +504,49 @@ ELSE BEGIN INSERT dbo.ZaloOaOrderSends(OrderId,UserId,Result) VALUES(@o,@u,@r); 
     }
 }
 
+public sealed partial class SqlZaloOaChatStore
+{
+    public async Task<IReadOnlyList<ZaloOaInvoice>> IssuedInvoicesAsync(DateTime sinceUtc, IReadOnlySet<string> taxCodes, CancellationToken ct = default)
+    {
+        if (taxCodes.Count == 0) return [];
+        var args = new List<(string, object?)> { ("@since", sinceUtc) };
+        var filter = TaxFilter(taxCodes, args);
+        await using var cn = await Open(ct);
+        // Before migration 087 the table is missing: nothing to send rather than an error every few seconds.
+        await using var cmd = Command(cn, $"""
+IF OBJECT_ID(N'dbo.ZaloOaInvoiceSends', N'U') IS NOT NULL
+SELECT TOP (50) {OrderColumns},o.InvoiceNumber,o.InvoiceLookupCode,o.InvoiceIssuedAt {OrderJoins}
+WHERE o.InvoiceStatus='ISSUED' AND o.InvoiceIssuedAt>=@since AND b.Phone IS NOT NULL AND {filter}
+  AND NOT EXISTS (SELECT 1 FROM dbo.ZaloOaInvoiceSends s WHERE s.OrderId=o.Id)
+ORDER BY o.InvoiceIssuedAt
+""", [.. args]);
+        var list = new List<ZaloOaInvoice>();
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+            while (await r.ReadAsync(ct))
+                list.Add(new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.IsDBNull(6) ? null : r.GetString(6), r.IsDBNull(7) ? null : r.GetString(7),
+                    r.IsDBNull(8) ? null : r.GetString(8), r.IsDBNull(9) ? null : r.GetString(9),
+                    r.IsDBNull(10) ? null : DateTime.SpecifyKind(r.GetDateTime(10), DateTimeKind.Utc), r.GetDecimal(4)));
+        for (var i = 0; i < list.Count; i++)
+            if (list[i].Token is null)
+            {
+                var o = list[i];
+                list[i] = o with { Token = await TokenAsync(cn, new ZaloOaOrder(o.OrderId, o.CustomerId, o.OrderNo, o.CompanyName, o.Amount, 0, null, o.BuyerPhone), ct) };
+            }
+        return list;
+    }
+
+    public async Task<bool> MarkInvoiceSentAsync(Guid orderId, string userId, string result, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, """
+IF EXISTS (SELECT 1 FROM dbo.ZaloOaInvoiceSends WHERE OrderId=@o) SELECT 0;
+ELSE BEGIN INSERT dbo.ZaloOaInvoiceSends(OrderId,UserId,Result) VALUES(@o,@u,@r); SELECT 1; END
+""", ("@o", orderId), ("@u", userId), ("@r", result.Length <= 500 ? result : result[..500]));
+        try { return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct)) == 1; }
+        catch (SqlException ex) when (ex.Number is 2601 or 2627) { return false; }
+    }
+}
+
 /// <summary>T.A's SYSTEM Zalo OA as the chat uses it: on, App ID, OA Secret Key, the shared companies, the verification code.</summary>
 public sealed record ZaloOaChatSettings(NotificationChannel Channel, string AppId, string? OaSecretKey, IReadOnlySet<string> TaxCodes, string? Verifier);
 
@@ -550,6 +611,7 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
             await chats.MarkEventAsync(e.Id, result, ct);
         }
         if (settings is not null) sent += await SendNewOrdersAsync(settings, ct);
+        if (settings is not null) sent += await SendIssuedInvoicesAsync(settings, ct);
         return sent;
     }
 
@@ -722,6 +784,29 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
             var error = await ReplyAsync(settings, user, ZaloOaChatText.QrCaption(o, PayUrl(o.Token)), QrUrl(o.Token), ct);
             if (error is null) sent++;
             else logger.LogWarning("ZALO_OA_ORDER_QR_FAILED order={Order} error={Error}", o.OrderId, error);
+        }
+        return sent;
+    }
+
+    /// <summary>
+    /// Operator 2026-12-02: each e-invoice issued in the last <see cref="NewOrderWindow"/> is announced, once, to the buyer's
+    /// linked chat that is still inside Zalo's 7-day window, with a "Xem hóa đơn" link (the payment page shows the invoice).
+    /// </summary>
+    private async Task<int> SendIssuedInvoicesAsync(ZaloOaChatSettings settings, CancellationToken ct)
+    {
+        if (settings.TaxCodes.Count == 0) return 0;
+        var now = clock.GetUtcNow().UtcDateTime;
+        var users = await chats.ChatUsersAsync(now - ZaloOaChatText.ChatWindow + TimeSpan.FromMinutes(5), ct);
+        if (users.Count == 0) return 0;
+        var sent = 0;
+        foreach (var i in await chats.IssuedInvoicesAsync(now - NewOrderWindow, settings.TaxCodes, ct))
+        {
+            if (i.Token is null || NotificationCatalog.ZaloPhone(i.BuyerPhone) is not string phone || !users.TryGetValue(TemporaryPasswordZns.LocalPhone(phone), out var user)) continue;
+            // Claimed before sending: a second worker or a restart never sends the same invoice twice.
+            if (!await chats.MarkInvoiceSentAsync(i.OrderId, user, "Đang gửi", ct)) continue;
+            var error = await ReplyAsync(settings, user, ZaloOaChatText.InvoiceCaption(i, PayUrl(i.Token) + "#invoice"), null, ct);
+            if (error is null) sent++;
+            else logger.LogWarning("ZALO_OA_INVOICE_FAILED order={Order} error={Error}", i.OrderId, error);
         }
         return sent;
     }

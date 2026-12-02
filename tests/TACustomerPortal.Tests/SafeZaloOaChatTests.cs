@@ -166,11 +166,52 @@ public sealed class SafeZaloOaChatTests
             Task.FromResult(Users.Where(u => u.Value.Phone == phone).OrderByDescending(u => u.Value.Last).Select(u => ((string, DateTime)?)(u.Key, u.Value.Last)).FirstOrDefault());
         public Task<ZaloOaOrder?> OrderAsync(Guid customerId, Guid orderId, CancellationToken ct = default) =>
             Task.FromResult(Orders.FirstOrDefault(o => o.CustomerId == customerId && o.OrderId == orderId));
+        public List<ZaloOaInvoice> Invoices { get; } = [];
+        public Dictionary<Guid, string> InvoiceSent { get; } = [];
+        public Task<IReadOnlyList<ZaloOaInvoice>> IssuedInvoicesAsync(DateTime sinceUtc, IReadOnlySet<string> taxCodes, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<ZaloOaInvoice>>(Invoices.Where(i => !InvoiceSent.ContainsKey(i.OrderId)).ToList());
+        public Task<bool> MarkInvoiceSentAsync(Guid orderId, string userId, string result, CancellationToken ct = default) => Task.FromResult(InvoiceSent.TryAdd(orderId, userId));
     }
 
     private sealed class FixedClock(DateTime now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    [Fact]
+    public async Task AnIssuedInvoiceIsSentOnceToTheBuyersChatWithTheViewLink()
+    {
+        // Operator 2026-12-02: once an order's e-invoice is issued, the buyer's linked chat gets its number, lookup code and link.
+        var store = new SafeNotificationTests.MemoryNotificationStore();
+        var transport = new ChatTransport();
+        var chats = new MemoryChatStore();
+        var settings = new NotificationSettings(store, new SafeNotificationTests.PlainProtector(), transport, TimeProvider.System);
+        var chat = new ZaloOaChat(store, new SafeNotificationTests.PlainProtector(), transport, chats, new FixedClock(chats.Now),
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["CustomerPortal:PublicBaseUrl"] = "https://hoadon.example.vn/" }).Build(),
+            NullLogger<ZaloOaChat>.Instance);
+        Assert.Empty(await settings.SaveAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, true, [], new Dictionary<string, string?>
+        {
+            ["appId"] = AppId, ["appSecret"] = "s", ["refreshToken"] = "r", ["otpTemplateId"] = "674675", ["sharedTaxCodes"] = "4020032682", ["oaSecretKey"] = OaKey
+        }, [], Actor));
+        chats.Users["881"] = ("0912345678", chats.Now.AddHours(-1));
+        chats.Users["882"] = ("0987654321", chats.Now.AddDays(-8));            // outside Zalo's 7-day window
+        var mine = new ZaloOaInvoice(Guid.NewGuid(), Guid.NewGuid(), "DH261202-0002", "Công ty A", "tok_9", "0912 345 678", "00000125", "A1B2C3D4E5",
+            new DateTime(2026, 12, 1, 2, 30, 0, DateTimeKind.Utc), 2_160_000m);
+        chats.Invoices.Add(mine);
+        chats.Invoices.Add(mine with { OrderId = Guid.NewGuid(), BuyerPhone = "0987654321" });
+        chats.Invoices.Add(mine with { OrderId = Guid.NewGuid(), BuyerPhone = "0900000000" });   // no linked chat
+
+        Assert.Equal(1, await chat.ProcessAsync());
+        var sent = Assert.Single(transport.Chats);
+        Assert.Equal("881", sent.User);
+        Assert.Null(sent.Image);
+        Assert.Contains("Hóa đơn điện tử đơn hàng DH261202-0002 của Công ty A đã được xuất.", sent.Text);
+        Assert.Contains("Số hóa đơn: 00000125", sent.Text);
+        Assert.Contains("Ngày xuất: 01/12/2026", sent.Text);
+        Assert.Contains("Mã tra cứu: A1B2C3D4E5", sent.Text);
+        Assert.Contains("Xem hóa đơn: https://hoadon.example.vn/pay/tok_9#invoice", sent.Text);
+        Assert.Equal(0, await chat.ProcessAsync());                                    // once only
+        Assert.Single(transport.Chats);
     }
 
     [Fact]

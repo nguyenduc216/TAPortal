@@ -1,0 +1,46 @@
+# Change CUSTOMER-PORTAL-FOUNDATION-CHG-20261202T141207Z-C3F05D
+
+- Feature ID: `CUSTOMER-PORTAL-FOUNDATION`
+- Change ID: `CUSTOMER-PORTAL-FOUNDATION-CHG-20261202T141207Z-C3F05D`
+- Created UTC: 2026-12-02T14:12:07.300808+00:00
+- Tiêu đề: Hóa đơn điện tử: gửi Zalo OA kèm link xem hóa đơn sau khi xuất
+- Trạng thái: IMPLEMENTED
+
+## Yêu cầu và phạm vi
+Operator 2026-12-02: kiểm tra khi xuất hóa đơn có gửi Zalo link xem hóa đơn chưa → chưa có; "Làm luôn".
+
+- Webhooks (Zalo OA hệ thống): hóa đơn của đơn hàng xuất trong 2 giờ gần nhất được gửi một lần vào chat Zalo của người mua
+  (số điện thoại đã liên kết OA, còn trong 7 ngày tương tác): số hóa đơn, ngày xuất, tổng tiền, mã tra cứu, "Xem hóa đơn" (trang /pay/… #invoice).
+  Ghi nhận trong `dbo.ZaloOaInvoiceSends` (một lần mỗi đơn).
+- Trang thanh toán `/pay/{token}`: khi hóa đơn đã xuất hiện số hóa đơn, ngày xuất, mã tra cứu và nút "Xem hóa đơn" (`/pay/{token}/invoice.pdf`,
+  chỉ hóa đơn đã xuất của đúng đơn; lỗi báo chung cho người mua, không nêu nhà cung cấp).
+- Đọc PDF gom vào `Services/InvoicePdfs.cs`, dùng chung cho trang đơn hàng của người bán.
+
+## File thay đổi (relative path, thao tác ADD/MODIFY/DELETE)
+- ADD `database/migrations/087-zalo-oa-invoice-sends.sql`, `database/scripts/161-verify-zalo-oa-invoice-sends.sql`, `database/scripts/162-rollback-zalo-oa-invoice-sends.sql`
+- ADD `src/TACustomerPortal.Web/Services/InvoicePdfs.cs`
+- MODIFY `src/TAPortal.Integrations/Notifications/ZaloOaChat.cs`, `src/TACustomerPortal.Web/Services/PaymentStore.cs` (InvoiceLookupCode),
+  `src/TACustomerPortal.Web/Controllers/PayController.cs`, `src/TACustomerPortal.Web/Controllers/OrdersController.cs`, `src/TACustomerPortal.Web/Views/Pay/Index.cshtml`
+- MODIFY `tests/TACustomerPortal.Tests/SafeZaloOaChatTests.cs`, `tests/TACustomerPortal.Tests/SafeReleaseRegressionTests.cs`
+
+## Migration SQL (KHÔNG tự chạy)
+- Database: TAPortalSys
+- Script: `database/migrations/087-zalo-oa-invoice-sends.sql` (sau 086). Tạo bảng mới `dbo.ZaloOaInvoiceSends`; không đổi bảng/dòng cũ.
+- Verify: `database/scripts/161-verify-zalo-oa-invoice-sends.sql`. Rollback: `database/scripts/162-rollback-zalo-oa-invoice-sends.sql`.
+- Execution: NOT_EXECUTED
+
+## Test và kết quả
+- `SafeZaloOaChatTests.AnIssuedInvoiceIsSentOnceToTheBuyersChatWithTheViewLink`: gửi đúng chat đã liên kết, không gửi ngoài 7 ngày / chưa liên kết, chỉ một lần.
+- Safe tests 999/999.
+
+## Publish
+- Project: TACustomerPortal.Web (`invoice`), TAPortal.Webhooks (`webhooks`)
+- Trạng thái: NOT_PUBLISHED
+
+## Git
+- Branch: feature/oa-popup-steps (từ origin/main)
+- Merge: PENDING
+
+## Rủi ro, quyết định và việc còn lại
+- Chỉ gửi qua chat OA (giới hạn 7 ngày của Zalo); tin ZNS "Thông báo đã xuất hóa đơn điện tử" gửi sau khi mẫu được Zalo duyệt.
+- Hóa đơn xuất trước lần deploy này (quá 2 giờ) không được gửi bù.

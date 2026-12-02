@@ -72,7 +72,7 @@ public sealed record Order(
     bool AutoIssueInvoice, string InvoiceStatus, string? LastError, DateTime CreatedAt, IReadOnlyList<OrderLine> Lines,
     decimal? PartnerPaidAmount = null, DateTime? PartnerCheckedAt = null,
     string? InvoiceCode = null, string? InvoiceNumber = null, DateTime? InvoiceIssuedAt = null, string? InvoiceError = null, DateTime? InvoiceEmailedAt = null,
-    bool? PricesIncludeTax = null, decimal ManualPaidAmount = 0, string? InvoiceIssueMode = null, decimal OffQrPaid = 0, int RepeatPayments = 0)
+    bool? PricesIncludeTax = null, decimal ManualPaidAmount = 0, string? InvoiceIssueMode = null, decimal OffQrPaid = 0, int RepeatPayments = 0, string? InvoiceLookupCode = null)
 {
     /// <summary>
     /// Operator 2026-12-02: payments still to review that named this order after it was paid in full (flag ALREADY_PAID):
@@ -342,7 +342,7 @@ SELECT o.Id,o.OrderNo,o.ContactId,c.Name,o.BankAccountId,o.Description,o.Amount,
  o.InvoiceCode,o.InvoiceNumber,o.InvoiceIssuedAt,o.InvoiceError,o.InvoiceEmailedAt,o.PricesIncludeTax,
  (SELECT ISNULL(SUM(mp.Amount),0) FROM dbo.CustomerOrderManualPayments mp WHERE mp.OrderId=o.Id),o.InvoiceIssueMode,
  CASE WHEN o.QrType='RECURRING' THEN (SELECT ISNULL(SUM(t.Amount),0) FROM dbo.PaymentTransactions t WHERE t.OrderId=o.Id AND t.MatchedBy='CONTENT' AND t.Status IN ('MATCHED','REVIEW','RESOLVED')) ELSE 0 END,
- (SELECT COUNT(*) FROM dbo.PaymentTransactions t WHERE t.OrderId=o.Id AND t.Status='REVIEW' AND t.Flags LIKE '%ALREADY_PAID%')
+ (SELECT COUNT(*) FROM dbo.PaymentTransactions t WHERE t.OrderId=o.Id AND t.Status='REVIEW' AND t.Flags LIKE '%ALREADY_PAID%'),o.InvoiceLookupCode
 FROM dbo.CustomerOrders o LEFT JOIN dbo.CustomerBuyers c ON c.Id=o.ContactId AND c.CustomerId=o.CustomerId
 """;
 
@@ -351,7 +351,7 @@ FROM dbo.CustomerOrders o LEFT JOIN dbo.CustomerBuyers c ON c.Id=o.ContactId AND
         r.IsDBNull(14) ? null : r.GetDateTime(14), r.GetBoolean(15), r.GetString(16), S(r, 17), r.GetDateTime(18), lines,
         r.IsDBNull(19) ? null : r.GetDecimal(19), r.IsDBNull(20) ? null : r.GetDateTime(20),
         S(r, 21), S(r, 22), r.IsDBNull(23) ? null : r.GetDateTime(23), S(r, 24), r.IsDBNull(25) ? null : r.GetDateTime(25), r.IsDBNull(26) ? null : r.GetBoolean(26),
-        r.GetDecimal(27), S(r, 28), r.GetDecimal(29), r.GetInt32(30));
+        r.GetDecimal(27), S(r, 28), r.GetDecimal(29), r.GetInt32(30), S(r, 31));
 
     public async Task<IReadOnlyList<Order>> OrdersAsync(Guid customerId)
     {

@@ -63,6 +63,22 @@ public sealed class PayController(IOrderPageStore pages, ILogoStore logos, IPaym
         return File(QrPicture.Card(open ? order.QrPayload : null, info, open ? null : QrPicture.StateText(status)), "image/png");
     }
 
+    /// <summary>
+    /// The issued e-invoice as a PDF for the buyer (operator 2026-12-02: "Xem hóa đơn" on this page and in the Zalo message
+    /// sent once the invoice is issued). Only an issued invoice of this order; a draft stays with the seller.
+    /// </summary>
+    [HttpGet("invoice.pdf")]
+    public async Task<IActionResult> InvoicePdf(string token)
+    {
+        if (await Find(token) is not { } page || await store.OrderAsync(page.CustomerId, page.OrderId) is not { } order
+            || order.InvoiceStatus != OrderInvoiceStatus.Issued || order.InvoiceCode is not string code) return NotFound();
+        var result = await InvoicePdfs.FetchAsync(HttpContext.RequestServices, store, page.CustomerId, code, HttpContext.RequestAborted);
+        if (result.Pdf is { } pdf) return File(pdf, "application/pdf");
+        // The seller's reason may name their invoice software or setup: the buyer gets a plain message.
+        TempData["Error"] = "Chưa mở được hóa đơn lúc này. Vui lòng thử lại sau ít phút, hoặc liên hệ người bán.";
+        return Redirect(Url.Action(nameof(Index), new { token }) + "#invoice");
+    }
+
     /// <summary>Polled by the page while the QR is open (same shape as the portal's order status).</summary>
     [HttpGet("status")]
     public async Task<IActionResult> Status(string token)

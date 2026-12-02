@@ -135,6 +135,16 @@
                     <div><dt>Tên xuất hóa đơn</dt><dd>@(Model.Saved.Name ?? "—")</dd></div>
                 </dl>
                 <p class="cp-hint">@(o.InvoiceStatus == OrderInvoiceStatus.Issued ? "Hóa đơn điện tử đã được xuất cho đơn hàng này." : o.InvoiceStatus is OrderInvoiceStatus.Pending or OrderInvoiceStatus.Draft ? "Hóa đơn điện tử đang được xuất." : Model.Saved.TaxCode is not null && Model.Status is not (OrderStatus.Cancelled or OrderStatus.CancelledPaid) ? "Thông tin xuất hóa đơn do người bán cung cấp." : "Không thể thay đổi thông tin xuất hóa đơn của đơn hàng này.")</p>
+                @if (o.InvoiceStatus == OrderInvoiceStatus.Issued && o.InvoiceCode is not null)
+                {
+                    @* Operator 2026-12-02: the issued invoice for the buyer (also linked from the Zalo message sent once it is issued). *@
+                    <dl class="cp-pay__facts" data-cp-pay-invoice>
+                        @if (o.InvoiceNumber is { Length: > 0 } no) {<div><dt>Số hóa đơn</dt><dd>@no</dd></div>}
+                        @if (o.InvoiceIssuedAt is not null) {<div><dt>Ngày xuất</dt><dd>@PaymentText.VietnamTime(o.InvoiceIssuedAt)</dd></div>}
+                        @if (o.InvoiceLookupCode is { Length: > 0 } lookup) {<div><dt>Mã tra cứu</dt><dd>@lookup</dd></div>}
+                    </dl>
+                    <a class="cp-btn cp-btn--primary" href="@pay/invoice.pdf" target="_blank" rel="noopener" data-ta-hard>@UiIcon.Render("file-text")<span>Xem hóa đơn</span></a>
+                }
             }
         </section>
 
