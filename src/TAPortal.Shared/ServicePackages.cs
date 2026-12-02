@@ -425,7 +425,7 @@ LEFT JOIN dbo.Users xu ON xu.Id=p.CancelledBy
         // Before migration 090 the column is missing: nobody is unlimited.
         await using var cmd = new SqlCommand("""
 IF COL_LENGTH(N'dbo.Customers', N'UnlimitedTransactions') IS NULL SELECT CAST(0 AS bit);
-ELSE EXEC(N'SELECT ISNULL((SELECT UnlimitedTransactions FROM dbo.Customers WHERE Id=@c),0)', N'@c uniqueidentifier', @c);
+ELSE EXEC sp_executesql N'SELECT CAST(ISNULL((SELECT UnlimitedTransactions FROM dbo.Customers WHERE Id=@id),0) AS bit)', N'@id uniqueidentifier', @id=@c;
 """, cn);
         cmd.Parameters.AddWithValue("@c", customerId);
         return await cmd.ExecuteScalarAsync() is true;

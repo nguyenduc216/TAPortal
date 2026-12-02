@@ -36,6 +36,9 @@ public sealed class SafeUnlimitedAccountTests
         var shared = File.ReadAllText(Path.Combine(Root(), "src", "TAPortal.Shared", "ServicePackages.cs"));
         Assert.DoesNotContain("4020032682", shared);                       // no hard-coded company: a setting per customer
         Assert.Contains("UnlimitedTransactions", shared);
+        // EXEC('...') takes no parameters: the read goes through sp_executesql (it broke the admin "Gói dịch vụ" tab once).
+        Assert.Contains("EXEC sp_executesql N'SELECT CAST(ISNULL((SELECT UnlimitedTransactions", shared);
+        Assert.DoesNotContain("EXEC(N'SELECT ISNULL((SELECT UnlimitedTransactions", shared);
     }
 
     [Fact]
