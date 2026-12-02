@@ -166,6 +166,12 @@ public sealed class SafeCustomerSignupTests
         Assert.Contains("data-cp-username", page);
         Assert.Contains("Email nhận mật khẩu", WebUtility.HtmlDecode(page));
         Assert.DoesNotContain("dùng để đăng nhập", WebUtility.HtmlDecode(page));
+        // Operator 2026-12-02: required fields are marked, the address is required, and "Đăng ký" waits for the terms box.
+        Assert.Equal(7, Regex.Matches(page, "class=\"cp-label is-required\"").Count);   // tax code, name, address, contact, phone, username, email
+        Assert.Contains("data-cp-terms-submit", page);
+        var noAddress = Form(); noAddress["Address"] = " ";
+        Assert.Contains("Nhập địa chỉ.", WebUtility.HtmlDecode(await (await Post(c, "/account/register", await Token(c), noAddress)).Content.ReadAsStringAsync()));
+        Assert.Empty(signups.Requests);
         var form = Form(); form["Username"] = "  TuVan.TA ";
         await Post(c, "/account/register", await Token(c), form);
         Assert.Equal("tuvan.ta", Assert.Single(signups.Requests).Username);

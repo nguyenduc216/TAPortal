@@ -631,7 +631,7 @@ const applySignupType = form => {
     const lookup = form.querySelector("[data-cp-tax-lookup]");
     if (lookup) lookup.hidden = individual;
     const taxLabel = form.querySelector("[data-cp-signup-tax-label]");
-    if (taxLabel) taxLabel.textContent = individual ? "Mã số thuế cá nhân (không bắt buộc)" : "Mã số thuế";
+    if (taxLabel) { taxLabel.textContent = individual ? "Mã số thuế cá nhân (không bắt buộc)" : "Mã số thuế"; taxLabel.classList.toggle("is-required", !individual); }
     const nameLabel = form.querySelector("[data-cp-signup-name-label]");
     if (nameLabel) nameLabel.textContent = individual ? "Họ và tên" : "Tên doanh nghiệp / hộ kinh doanh";
     const msg = form.querySelector("[data-cp-tax-msg]");
@@ -655,7 +655,7 @@ document.addEventListener("click", event => {
         dialog.close();
     } else if (event.target.closest("[data-cp-terms-agree]")) {
         const box = document.querySelector("[data-cp-terms-accept]");
-        if (box) box.checked = true;
+        if (box) { box.checked = true; box.dispatchEvent(new Event("change", { bubbles: true })); }
         dialog.close();
     } else if (event.target === dialog) {
         dialog.close();
@@ -1394,4 +1394,15 @@ document.addEventListener("submit", event => {
     const init = () => document.querySelectorAll("[data-cp-username]").forEach(u => { if (u.value.trim()) u.dataset.touched = "1"; });
     document.addEventListener("ta:load", init);
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+}
+
+// Sign-up (operator 2026-12-02): "Đăng ký" stays faded and unclickable until the terms box is ticked.
+{
+    const sync = () => document.querySelectorAll("[data-cp-terms-submit]").forEach(button => {
+        const box = button.form?.querySelector("[data-cp-terms-accept]");
+        if (box) { button.disabled = !box.checked; button.title = box.checked ? "" : "Đánh dấu đồng ý với điều khoản sử dụng để đăng ký"; }
+    });
+    document.addEventListener("change", event => { if (event.target.matches("[data-cp-terms-accept]")) sync(); });
+    document.addEventListener("ta:load", sync);
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", sync); else sync();
 }

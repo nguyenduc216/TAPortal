@@ -64,7 +64,8 @@ public sealed class SignupVm
     [Required(ErrorMessage = "Nhập tên doanh nghiệp, hộ kinh doanh hoặc họ tên."), StringLength(250, ErrorMessage = "Tên tối đa 250 ký tự.")]
     public string CompanyName { get; set; } = "";
 
-    [StringLength(1000, ErrorMessage = "Địa chỉ tối đa 1000 ký tự.")]
+    // Operator 2026-12-02: the address is required at sign-up.
+    [Required(ErrorMessage = "Nhập địa chỉ."), StringLength(1000, ErrorMessage = "Địa chỉ tối đa 1000 ký tự.")]
     public string? Address { get; set; }
 
     [Required(ErrorMessage = "Nhập họ tên người liên hệ."), StringLength(200, ErrorMessage = "Họ tên tối đa 200 ký tự.")]

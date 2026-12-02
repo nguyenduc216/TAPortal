@@ -1287,3 +1287,6 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
     [data-cp-signup] .cp-lookup__btn { width: 46px; padding: 0; justify-content: center; }
     [data-cp-signup] .cp-lookup__btn span { display: none; }
 }
+
+/* Sign-up (operator 2026-12-02): the button is clearly off until the terms are accepted. */
+[data-cp-terms-submit]:disabled { opacity: .45; box-shadow: none !important; filter: grayscale(.35); }
