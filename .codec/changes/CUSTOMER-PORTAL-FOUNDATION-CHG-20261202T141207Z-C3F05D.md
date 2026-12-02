@@ -27,7 +27,7 @@ Operator 2026-12-02: kiểm tra khi xuất hóa đơn có gửi Zalo link xem h�
 - Database: TAPortalSys
 - Script: `database/migrations/087-zalo-oa-invoice-sends.sql` (sau 086). Tạo bảng mới `dbo.ZaloOaInvoiceSends`; không đổi bảng/dòng cũ.
 - Verify: `database/scripts/161-verify-zalo-oa-invoice-sends.sql`. Rollback: `database/scripts/162-rollback-zalo-oa-invoice-sends.sql`.
-- Execution: NOT_EXECUTED
+- Execution: 087 EXECUTED 2026-12-02T14:20:52Z (dry-run PASS, VERIFY_STATUS=PASS)
 
 ## Test và kết quả
 - `SafeZaloOaChatTests.AnIssuedInvoiceIsSentOnceToTheBuyersChatWithTheViewLink`: gửi đúng chat đã liên kết, không gửi ngoài 7 ngày / chưa liên kết, chỉ một lần.
