@@ -61,10 +61,21 @@ public static partial class ZaloOaChatText
     /// <summary>The event result recorded when the share-phone card was sent (also how "asked in the last 7 days" is found).</summary>
     public const string AskedResult = "Đã gửi yêu cầu chia sẻ số điện thoại";
     public const string AskTitle = "Nhận thông báo từ Hóa đơn tự động qua Zalo";
-    public const string AskText = "Nhận thông báo từ Hóa đơn tự động qua Zalo: vui lòng nhắn theo cú pháp HD-mã liên kết (mã trên trang Hóa đơn tự động, ví dụ HD-7K3Q9P) hoặc HD-số điện thoại Zalo của bạn (ví dụ HD-0912345678). Với số điện thoại, hệ thống gửi mã xác minh 6 số qua Zalo tới số đó để bạn nhắn lại vào đây.";
+    // Operator 2026-12-02: someone who finds the OA on Zalo (not from the website) must learn here where the link code comes
+    // from and that the Zalo phone works too; one syntax, HD-…, for both.
+    public const string AskText =
+        "Chào bạn! Để nhận mã QR thanh toán và thông báo của Hóa đơn tự động qua Zalo, vui lòng liên kết số điện thoại theo 1 trong 2 cách:\n\n" +
+        "CÁCH 1 - Lấy mã liên kết trên website\n" +
+        "1. Đăng nhập https://app.hoadontudong.vn\n" +
+        "2. Ở trang Tổng quan, bấm bước \"Quan tâm Zalo OA\" (hoặc mở mục Ứng dụng trên Zalo) để xem mã liên kết dạng HD-XXXXXX\n" +
+        "3. Nhắn mã đó vào đây, ví dụ: HD-7K3Q9P\n\n" +
+        "CÁCH 2 - Dùng số điện thoại Zalo\n" +
+        "1. Nhắn vào đây theo cú pháp HD-số điện thoại Zalo của bạn, ví dụ: HD-0912345678\n" +
+        "2. Hệ thống gửi mã xác minh 6 số qua Zalo tới số đó\n" +
+        "3. Nhắn lại 6 số đó vào đây là xong.";
     public const string TooManyCodes = "Bạn đã yêu cầu quá nhiều mã xác minh. Vui lòng thử lại sau 1 giờ.";
     public const string CodeNotSent = "Không gửi được mã xác minh tới số này. Vui lòng kiểm tra lại số điện thoại đăng ký Zalo của bạn.";
-    public const string CodeWrong = "Mã xác minh không đúng hoặc đã hết hạn. Nhắn lại số điện thoại để nhận mã mới.";
+    public const string CodeWrong = "Mã xác minh không đúng hoặc đã hết hạn. Nhắn lại HD-số điện thoại Zalo (ví dụ HD-0912345678) để nhận mã mới.";
     public static string CodeSent(string phone) =>
         $"Đã gửi mã xác minh 6 số qua Zalo tới số {Mask(phone)}. Vui lòng nhắn mã đó vào đây trong 5 phút.";
     public static string Mask(string phone) => phone.Length >= 7 ? phone[..4] + new string('*', phone.Length - 7) + phone[^3..] : phone;
@@ -106,7 +117,7 @@ public static partial class ZaloOaChatText
         return code.All(ch => LinkAlphabet.Contains(ch)) ? "HD-" + code : null;
     }
 
-    public const string LinkCodeWrong = "Mã liên kết không đúng hoặc đã hết hạn. Vui lòng lấy mã mới ở bước \"Quan tâm Zalo OA\" trên trang Tổng quan của Hóa đơn tự động.";
+    public const string LinkCodeWrong = "Mã liên kết không đúng hoặc đã hết hạn. Vui lòng lấy mã mới ở bước \"Quan tâm Zalo OA\" trên trang Tổng quan tại https://app.hoadontudong.vn, hoặc nhắn HD-số điện thoại Zalo (ví dụ HD-0912345678).";
     /// <summary>Why "Gửi QR qua Zalo" is greyed out on an order, or what it does when it is not.</summary>
     public static string BuyerNote(ZaloOaBuyer buyer) => buyer.State switch
     {
