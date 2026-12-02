@@ -4,7 +4,7 @@
 - Change ID: `CUSTOMER-PORTAL-FOUNDATION-CHG-20261202T150657Z-6BF733`
 - Created UTC: 2026-12-02T15:06:57+00:00
 - Tiêu đề: Đơn hàng: lịch sử (ai tạo, QR, hủy, hóa đơn, tin Zalo/email và nội dung)
-- Trạng thái: IMPLEMENTED
+- Trạng thái: DEPLOYED
 
 ## Yêu cầu và phạm vi
 Operator 2026-12-02: mỗi đơn có phần lịch sử (ẩn, bấm mới hiện): ai tạo đơn, tạo khi nào; Zalo OA đã gửi tin cho khách chưa, nội dung là gì.
@@ -33,7 +33,7 @@ Operator 2026-12-02: mỗi đơn có phần lịch sử (ẩn, bấm mới hiệ
 
 ## Publish
 - Project: TACustomerPortal.Web (`invoice`), TAPortal.Webhooks (`webhooks`)
-- Trạng thái: NOT_PUBLISHED
+- Trạng thái: DEPLOYED invoice + webhooks 2026-12-02 15:18 UTC, source c91d8f6, artifact invoice f981bb36d08599aa3d6710fadcc3518c555603580558dd7b2b3e4c57ed1f9687, webhooks 0152f9aa116b85cf2ce1ebedc840545196465bfc58828d7275766e199f36abe6, health 200.
 
 ## Git
 - Branch: feature/oa-popup-steps (từ origin/main), đẩy thẳng main.
