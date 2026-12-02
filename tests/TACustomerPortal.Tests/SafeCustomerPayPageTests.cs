@@ -45,6 +45,7 @@ public sealed class SafeCustomerPayPageTests
 
         // The order page gives the link; members (not only managers) can see and share it.
         var details = WebUtility.HtmlDecode(await c.GetStringAsync($"/orders/details/{order.Id}"));
+        Assert.Contains("data-cp-order-history", details);                     // operator 2026-12-02: the folded order history
         var link = Regex.Match(details, "href=\"(https://app.hoadontudong.vn/pay/[A-Za-z0-9_-]{32})[?]v=[a-f0-9]{10}\"[^>]*>.*?Xem link QR", RegexOptions.Singleline).Groups[1].Value;   // ?v= follows the QR (2026-12-01)
         Assert.NotEmpty(link);
         Assert.Equal(link, Regex.Match(await c.GetStringAsync($"/orders/details/{order.Id}"), "https://app.hoadontudong.vn/pay/[A-Za-z0-9_-]{32}").Value);   // stable
