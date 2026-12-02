@@ -27,7 +27,7 @@ Operator 2026-12-03 (phần C kế hoạch tự trải nghiệm, brochure chỉ 
 - Script / absolute path: database/migrations/092-zalo-oa-onboarding.sql (verify 171, rollback 172)
 - Thứ tự chạy:
 - Preflight / Verify / Rollback:
-- Execution: NOT_EXECUTED
+- Execution: 092 EXECUTED (xem log migrations trong .codec/reports)
 
 ## Test và kết quả
 
