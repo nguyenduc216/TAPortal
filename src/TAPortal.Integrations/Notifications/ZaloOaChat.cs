@@ -107,6 +107,15 @@ public static partial class ZaloOaChatText
     }
 
     public const string LinkCodeWrong = "Mã liên kết không đúng hoặc đã hết hạn. Vui lòng lấy mã mới ở bước \"Quan tâm Zalo OA\" trên trang Tổng quan của Hóa đơn tự động.";
+    /// <summary>Why "Gửi QR qua Zalo" is greyed out on an order, or what it does when it is not.</summary>
+    public static string BuyerNote(ZaloOaBuyer buyer) => buyer.State switch
+    {
+        ZaloOaBuyerState.Open => $"Gửi ảnh mã QR vào Zalo của khách (số {buyer.Phone}) qua Zalo OA của Hóa đơn tự động.",
+        ZaloOaBuyerState.Closed => "Khách đã kết nối Zalo nhưng hơn 7 ngày chưa nhắn tin với Zalo OA của Hóa đơn tự động. Zalo chỉ cho gửi khi khách đã nhắn tin hoặc quan tâm OA trong 7 ngày gần nhất: nhờ khách nhắn một tin bất kỳ vào OA.",
+        ZaloOaBuyerState.NoPhone => "Khách hàng chưa có số điện thoại hoặc số Zalo. Thêm số cho khách, rồi yêu cầu khách quan tâm Zalo OA của Hóa đơn tự động và xác minh số điện thoại thì mới gửi được qua Zalo.",
+        _ => "Khách chưa kết nối Zalo. Yêu cầu khách quan tâm Zalo OA của Hóa đơn tự động và xác minh số điện thoại (nhắn số vào OA rồi nhắn lại mã Zalo gửi tới) thì mới gửi được QR qua Zalo.",
+    };
+
     public const string AskSubtitle = "Bấm để chia sẻ số điện thoại Zalo của bạn. Các thông báo của Hóa đơn tự động sẽ được gửi tại đây.";
     public const string Linked = "Đã ghi nhận số điện thoại Zalo của bạn. Các thông báo của Hóa đơn tự động sẽ được gửi tại đây.";
 }
@@ -159,6 +168,11 @@ public sealed record ZaloOaOrder(Guid OrderId, Guid CustomerId, string OrderNo, 
 
 public sealed record ZaloOaPhoneCheck(long Id, string Phone, string CodeHash);
 
+/// <summary>Whether the OA can send a buyer's QR now: Off (no OA), NoPhone, NotLinked, Closed (linked, no interaction in 7 days), Open.</summary>
+public enum ZaloOaBuyerState { Off, NoPhone, NotLinked, Closed, Open }
+
+public sealed record ZaloOaBuyer(ZaloOaBuyerState State, string? UserId = null, string? Phone = null);
+
 public sealed record ZaloOaPendingEvent(long Id, string EventName, string? UserId, string? Text, DateTime ReceivedAtUtc);
 
 /// <summary>dbo.ZaloOaEvents / ZaloOaUsers / ZaloOaOrderSends (migration 083) and the order reads of the chat.</summary>
@@ -193,6 +207,10 @@ public interface IZaloOaChatStore
     Task<IReadOnlyList<ZaloOaOrder>> NewOrdersAsync(DateTime sinceUtc, IReadOnlySet<string> taxCodes, CancellationToken ct = default);
     /// <summary>Linked Zalo users that interacted since <paramref name="sinceUtc"/>: phone (0912345678) → user id, the latest interaction wins.</summary>
     Task<IReadOnlyDictionary<string, string>> ChatUsersAsync(DateTime sinceUtc, CancellationToken ct = default);
+    /// <summary>The Zalo user linked to this phone (0912345678) that interacted last, with that time; null when none.</summary>
+    Task<(string UserId, DateTime LastInteractionUtc)?> PhoneUserAsync(string phone, CancellationToken ct = default);
+    /// <summary>One open order of a company with a QR (the page token is created when missing); null otherwise.</summary>
+    Task<ZaloOaOrder?> OrderAsync(Guid customerId, Guid orderId, CancellationToken ct = default);
     /// <summary>Records that the order's QR went to a chat; false when it was recorded already (sent once only).</summary>
     Task<bool> MarkOrderSentAsync(Guid orderId, string userId, string result, CancellationToken ct = default);
 }
@@ -427,6 +445,24 @@ SELECT PublicToken FROM dbo.CustomerOrders WHERE CustomerId=@c AND Id=@o;
         return map;
     }
 
+    public async Task<(string UserId, DateTime LastInteractionUtc)?> PhoneUserAsync(string phone, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, "SELECT TOP 1 UserId,LastInteractionAt FROM dbo.ZaloOaUsers WHERE Phone=@p ORDER BY LastInteractionAt DESC", ("@p", phone));
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        if (!await r.ReadAsync(ct)) return null;
+        return (r.GetString(0), r.IsDBNull(1) ? DateTime.MinValue : DateTime.SpecifyKind(r.GetDateTime(1), DateTimeKind.Utc));
+    }
+
+    public async Task<ZaloOaOrder?> OrderAsync(Guid customerId, Guid orderId, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, $"SELECT {OrderColumns} {OrderJoins} WHERE o.CustomerId=@c AND o.Id=@o AND o.Status IN ('AWAITING_PAYMENT','PARTIALLY_PAID') AND o.QrPayload IS NOT NULL",
+            ("@c", customerId), ("@o", orderId));
+        var order = (await ReadOrders(cmd, ct)).FirstOrDefault();
+        return order is { Token: null } ? order with { Token = await TokenAsync(cn, order, ct) } : order;
+    }
+
     public async Task<bool> MarkOrderSentAsync(Guid orderId, string userId, string result, CancellationToken ct = default)
     {
         await using var cn = await Open(ct);
@@ -620,6 +656,40 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         return ($"Đã xác minh và liên kết số điện thoại, gửi {sentNow} mã QR", sentNow > 0);
     }
 
+    /// <summary>Whether the OA can chat with the buyer of these phones (the contact's Zalo number first, then the phone).</summary>
+    public async Task<ZaloOaBuyer> BuyerAsync(IEnumerable<string?> phones, CancellationToken ct = default)
+    {
+        if (await SettingsAsync(ct) is null) return new(ZaloOaBuyerState.Off);
+        var list = phones.Select(NotificationCatalog.ZaloPhone).OfType<string>().Select(TemporaryPasswordZns.LocalPhone).Distinct().ToList();
+        if (list.Count == 0) return new(ZaloOaBuyerState.NoPhone);
+        var since = clock.GetUtcNow().UtcDateTime - ZaloOaChatText.ChatWindow;
+        ZaloOaBuyer found = new(ZaloOaBuyerState.NotLinked, null, list[0]);
+        foreach (var phone in list)
+            if (await chats.PhoneUserAsync(phone, ct) is { } u)
+            {
+                if (u.LastInteractionUtc >= since) return new(ZaloOaBuyerState.Open, u.UserId, phone);
+                if (found.State == ZaloOaBuyerState.NotLinked) found = new(ZaloOaBuyerState.Closed, u.UserId, phone);
+            }
+        return found;
+    }
+
+    /// <summary>
+    /// Operator 2026-12-02 ("Gửi QR qua Zalo" on an order): sends the order's QR picture to the buyer's Zalo chat now. Null when
+    /// sent, else why not. <paramref name="version"/> follows the QR so Zalo does not show a cached older picture.
+    /// </summary>
+    public async Task<string?> SendOrderQrAsync(Guid customerId, Guid orderId, IEnumerable<string?> phones, string? version, CancellationToken ct = default)
+    {
+        var buyer = await BuyerAsync(phones, ct);
+        if (buyer is not { State: ZaloOaBuyerState.Open, UserId: string user }) return buyer.State == ZaloOaBuyerState.Off ? "Chưa bật Zalo OA." : ZaloOaChatText.BuyerNote(buyer);
+        if (await SettingsAsync(ct) is not { } settings) return "Chưa bật Zalo OA.";
+        if (await chats.OrderAsync(customerId, orderId, ct) is not { Token: string token } order) return "Đơn không còn chờ thanh toán bằng mã QR.";
+        var image = QrUrl(token) + (version is { Length: > 0 } ? "?v=" + Uri.EscapeDataString(version) : "");
+        var error = await ReplyAsync(settings, user, ZaloOaChatText.QrCaption(order, PayUrl(token)), image, ct);
+        if (error is null) await chats.MarkOrderSentAsync(order.OrderId, user, "Người bán gửi", ct);
+        else logger.LogWarning("ZALO_OA_ORDER_QR_FAILED order={Order} error={Error}", orderId, error);
+        return error is null ? null : "Zalo không nhận tin: " + error;
+    }
+
     private async Task<int> SendNewOrdersAsync(ZaloOaChatSettings settings, CancellationToken ct)
     {
         if (settings.TaxCodes.Count == 0) return 0;
@@ -690,7 +760,7 @@ public static class ZaloOaChatEndpoints
     public static IServiceCollection AddZaloOaChat(this IServiceCollection services)
     {
         Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<IZaloOaChatStore, SqlZaloOaChatStore>(services);
-        services.AddScoped<ZaloOaChat>();
+        Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<ZaloOaChat>(services);
         services.AddHostedService<ZaloOaChatWorker>();
         return services;
     }

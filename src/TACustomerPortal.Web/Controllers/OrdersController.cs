@@ -3,6 +3,7 @@ using TACustomerPortal.Web.Models;
 using TACustomerPortal.Web.Security;
 using TACustomerPortal.Web.Services;
 using TAPortal.Integrations;
+using TAPortal.Integrations.Notifications;
 using TAPortal.Integrations.Tingee;
 
 namespace TACustomerPortal.Web.Controllers;
@@ -160,11 +161,57 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         // ?v= follows the QR (operator 2026-12-01): a new QR gives a new link, so Zalo shows the new picture, not its cached one.
         var payUrl = token is null ? null : Url.Action("Index", "Pay", new { token, v = QrPicture.Version(order.QrPayload, status) }, Request.Scheme);
         var invoiceSettings = await invoices.SettingsAsync(m.CustomerId);
+        if (qr is not null) ViewData["ZaloBuyer"] = await ZaloBuyerAsync(contact);
         return View(new OrderDetailsVm(m, CanManage(m), order, status, bank, contact, qr, now, banks, invoiceSettings.IsReady,
             payUrl, await pages.InvoiceBuyerAsync(m.CustomerId, order.Id),
             (await collections.OpenCollectionsByOrderAsync(m.CustomerId)).TryGetValue(order.Id, out var inside) ? inside : null,
             invoiceSettings.Info.Name, await store.OrderActivityAsync(m.CustomerId, order.Id), invoiceSettings.SendEmail, invoiceSettings.Mode,
             InvoiceSignsDrafts: !invoiceSettings.Info.ViaPartner));
+    }
+
+    /// <summary>Whether the buyer can get the QR in Zalo now (operator 2026-12-02); Off when it cannot be read.</summary>
+    private async Task<ZaloOaBuyer> ZaloBuyerAsync(Contact? contact)
+    {
+        try
+        {
+            return HttpContext.RequestServices.GetService<ZaloOaChat>() is { } chat
+                ? await chat.BuyerAsync([contact?.Zalo, contact?.Phone], HttpContext.RequestAborted) : new(ZaloOaBuyerState.Off);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            HttpContext.RequestServices.GetService<ILogger<OrdersController>>()?.LogWarning(ex, "Order page: the buyer's Zalo state could not be read.");
+            return new(ZaloOaBuyerState.Off);
+        }
+    }
+
+    /// <summary>"Gửi QR qua Zalo" (operator 2026-12-02): the order's QR picture goes to the buyer's Zalo chat through the OA.</summary>
+    [HttpPost]
+    public async Task<IActionResult> SendZalo(Guid id)
+    {
+        if (await Current() is not { } m) return SelectCustomer();
+        var order = await store.OrderAsync(m.CustomerId, id);
+        if (order is null) return NotFound();
+        var status = OrderMath.EffectiveStatus(order, clock.GetUtcNow().UtcDateTime);
+        if (order.QrPayload is null || status is not (OrderStatus.Awaiting or OrderStatus.Partial))
+        {
+            Flash("Đơn không còn mã QR đang chờ thanh toán.", error: true);
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        var contact = order.ContactId is Guid c ? await store.ContactAsync(m.CustomerId, c) : null;
+        string? error;
+        try
+        {
+            error = HttpContext.RequestServices.GetService<ZaloOaChat>() is { } chat
+                ? await chat.SendOrderQrAsync(m.CustomerId, order.Id, [contact?.Zalo, contact?.Phone], QrPicture.Version(order.QrPayload, status), HttpContext.RequestAborted)
+                : "Chưa bật Zalo OA.";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            HttpContext.RequestServices.GetService<ILogger<OrdersController>>()?.LogWarning(ex, "SendZalo failed for an order.");
+            error = "Không gửi được qua Zalo. Vui lòng thử lại.";
+        }
+        Flash(error ?? $"Đã gửi ảnh mã QR đơn {order.OrderNo} vào Zalo của khách.", error: error is not null);
+        return RedirectToAction(nameof(Details), new { id });
     }
 
     /// <summary>Prices agreed with one customer, by product id: the order form offers them instead of the catalogue price.</summary>

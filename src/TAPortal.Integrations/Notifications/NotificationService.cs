@@ -378,6 +378,7 @@ public static class NotificationServiceCollectionExtensions
         services.AddScoped<NotificationSettings>();
         // Zalo OA chat links (migration 083): the sites read whether a phone follows T.A's OA; the webhook site also writes them.
         services.TryAddScoped<IZaloOaChatStore, SqlZaloOaChatStore>();
+        services.TryAddScoped<ZaloOaChat>();   // "Gửi QR qua Zalo" on an order (operator 2026-12-02)
         services.AddHttpClient(CustomerPushSender.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15)).RemoveAllLoggers();   // endpoints carry device tokens
         services.AddScoped<ICustomerPushStore, SqlCustomerPushStore>();
         services.AddScoped<CustomerPushSender>();

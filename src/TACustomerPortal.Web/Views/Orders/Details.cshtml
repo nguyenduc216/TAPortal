@@ -148,6 +148,16 @@
                             new[] { "Hết hạn lúc", o.ExpiresAt is null ? "" : PaymentText.VietnamTime(o.ExpiresAt) },
                         }.Where(r => r[1].Length > 0)
                     }))</script>
+                    @* Operator 2026-12-02: "Gửi QR qua Zalo" sends the QR picture to the buyer's Zalo through the OA; greyed out with
+                       the reason while the buyer has not followed the OA and verified the phone (or not chatted in Zalo's 7 days). *@
+                    @if (ViewData["ZaloBuyer"] is TAPortal.Integrations.Notifications.ZaloOaBuyer { State: not TAPortal.Integrations.Notifications.ZaloOaBuyerState.Off } zaloBuyer)
+                    {
+                        var zaloOpen = zaloBuyer.State == TAPortal.Integrations.Notifications.ZaloOaBuyerState.Open;
+                        <form method="post" asp-action="SendZalo" asp-route-id="@o.Id" class="cp-qr__zalo" data-cp-qr-zalo="@zaloBuyer.State" style="display:grid;gap:6px;justify-items:center;width:100%">
+                            <button class="cp-btn cp-btn--primary cp-btn--sm" type="submit" disabled="@(!zaloOpen)" aria-disabled="@(zaloOpen ? "false" : "true")" style="@(zaloOpen ? null : "opacity:.5;cursor:not-allowed")">@UiIcon.Render("send")<span>Gửi QR qua Zalo</span></button>
+                            <span class="cp-muted cp-qr__share-hint" data-cp-qr-zalo-note>@TAPortal.Integrations.Notifications.ZaloOaChatText.BuyerNote(zaloBuyer)</span>
+                        </form>
+                    }
                     <strong class="cp-qr__share-title">Gửi ảnh QR cho khách</strong>
                     <div class="cp-qr__share-row">
                         <button class="cp-btn cp-btn--primary cp-btn--sm" type="button" data-cp-qr-copy>@UiIcon.Render("photo")<span>Sao chép ảnh</span></button>

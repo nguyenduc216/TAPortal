@@ -158,6 +158,10 @@ public sealed class SafeZaloOaChatTests
         public Task<IReadOnlyDictionary<string, string>> ChatUsersAsync(DateTime sinceUtc, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyDictionary<string, string>>(Users.Where(u => u.Value.Phone is not null && u.Value.Last >= sinceUtc).ToDictionary(u => u.Value.Phone!, u => u.Key));
         public Task<bool> MarkOrderSentAsync(Guid orderId, string userId, string result, CancellationToken ct = default) => Task.FromResult(Sent.TryAdd(orderId, userId));
+        public Task<(string UserId, DateTime LastInteractionUtc)?> PhoneUserAsync(string phone, CancellationToken ct = default) =>
+            Task.FromResult(Users.Where(u => u.Value.Phone == phone).OrderByDescending(u => u.Value.Last).Select(u => ((string, DateTime)?)(u.Key, u.Value.Last)).FirstOrDefault());
+        public Task<ZaloOaOrder?> OrderAsync(Guid customerId, Guid orderId, CancellationToken ct = default) =>
+            Task.FromResult(Orders.FirstOrDefault(o => o.CustomerId == customerId && o.OrderId == orderId));
     }
 
     private sealed class FixedClock(DateTime now) : TimeProvider
@@ -343,6 +347,59 @@ public sealed class SafeZaloOaChatTests
         Assert.Null(await chats.UserPhoneAsync("883"));
         for (var i = 1; i < ZaloOaChat.LinkCodesPerHour; i++) Assert.NotNull(await ZaloOaChat.IssueLinkCodeAsync(chats, "0987654321", chats.Now));
         Assert.Null(await ZaloOaChat.IssueLinkCodeAsync(chats, "0987654321", chats.Now));
+    }
+
+    // Operator 2026-12-02: "Gửi QR qua Zalo" on an order sends the QR picture to the buyer's chat; greyed out with the reason while
+    // the buyer has not linked the phone, or has not chatted with the OA in Zalo's 7 days.
+    [Fact]
+    public async Task TheSellerSendsTheOrderQrToALinkedBuyersZalo()
+    {
+        var store = new SafeNotificationTests.MemoryNotificationStore();
+        var transport = new ChatTransport();
+        var chats = new MemoryChatStore();
+        var settings = new NotificationSettings(store, new SafeNotificationTests.PlainProtector(), transport, TimeProvider.System);
+        var chat = new ZaloOaChat(store, new SafeNotificationTests.PlainProtector(), transport, chats, new FixedClock(chats.Now),
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["CustomerPortal:PublicBaseUrl"] = "https://hoadon.example.vn" }).Build(),
+            NullLogger<ZaloOaChat>.Instance);
+        var order = new ZaloOaOrder(Guid.NewGuid(), Guid.NewGuid(), "DH261202-0001", "Công ty A", 500_000m, 0m, "tok_9", "0912345678");
+        chats.Orders.Add(order);
+
+        Assert.Equal(ZaloOaBuyerState.Off, (await chat.BuyerAsync(["0912345678"])).State);        // no OA set up: no button
+        Assert.Empty(await settings.SaveAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, true, [], new Dictionary<string, string?>
+        {
+            ["appId"] = AppId, ["appSecret"] = "s", ["refreshToken"] = "r", ["otpTemplateId"] = "674675", ["oaSecretKey"] = OaKey
+        }, [], Actor));
+
+        Assert.Equal(ZaloOaBuyerState.NoPhone, (await chat.BuyerAsync([null, " "])).State);
+        var notLinked = await chat.BuyerAsync([null, "0912 345 678"]);
+        Assert.Equal(ZaloOaBuyerState.NotLinked, notLinked.State);
+        Assert.Contains("chưa kết nối Zalo", ZaloOaChatText.BuyerNote(notLinked));
+        Assert.Equal(ZaloOaChatText.BuyerNote(notLinked), await chat.SendOrderQrAsync(order.CustomerId, order.OrderId, ["0912345678"], "v1"));
+        Assert.Empty(transport.Chats);
+
+        // Linked but quiet for more than 7 days: Zalo would refuse, so the button stays grey.
+        await chats.LinkUserAsync("881", "0912345678", chats.Now.AddDays(-9));
+        Assert.Equal(ZaloOaBuyerState.Closed, (await chat.BuyerAsync(["0912345678"])).State);
+        Assert.NotNull(await chat.SendOrderQrAsync(order.CustomerId, order.OrderId, ["0912345678"], "v1"));
+        Assert.Empty(transport.Chats);
+
+        // Chatted lately (the contact's Zalo number counts first): the QR picture goes to that chat, also a second time.
+        await chats.TouchUserAsync("881", chats.Now.AddHours(-1));
+        var open = await chat.BuyerAsync(["84912345678", "0900000000"]);
+        Assert.Equal((ZaloOaBuyerState.Open, "881", "0912345678"), (open.State, open.UserId, open.Phone));
+        Assert.Null(await chat.SendOrderQrAsync(order.CustomerId, order.OrderId, ["0900000000", "0912345678"], "v1"));
+        Assert.Equal(("881", "https://hoadon.example.vn/pay/tok_9/qr.png?v=v1"), (transport.Chats[^1].User, transport.Chats[^1].Image));
+        Assert.Contains("DH261202-0001", transport.Chats[^1].Text);
+        Assert.Null(await chat.SendOrderQrAsync(order.CustomerId, order.OrderId, ["0912345678"], null));
+        Assert.Equal(2, transport.Chats.Count);
+        Assert.NotNull(await chat.SendOrderQrAsync(Guid.NewGuid(), order.OrderId, ["0912345678"], null));   // another company's order
+
+        // The order page shows the button above the QR picture options, greyed out with the note when it cannot send.
+        var view = File.ReadAllText(Path.Combine(Root(), "src", "TACustomerPortal.Web", "Views", "Orders", "Details.cshtml"));
+        Assert.Contains("asp-action=\"SendZalo\"", view);
+        Assert.Contains("disabled=\"@(!zaloOpen)\"", view);
+        Assert.Contains("ZaloOaChatText.BuyerNote(zaloBuyer)", view);
+        Assert.True(view.IndexOf("data-cp-qr-zalo", StringComparison.Ordinal) < view.IndexOf("Gửi ảnh QR cho khách", StringComparison.Ordinal));
     }
 
     // Operator 2026-12-01: "Quan tâm Zalo OA" is step 1 of the overview's first setup, once Hóa đơn tự động has an OA.
