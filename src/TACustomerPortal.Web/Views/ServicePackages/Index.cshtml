@@ -58,8 +58,16 @@
 <div class="cp-grid" data-sp-balance>
     <section class="cp-card cp-stat" data-sp-balance-transactions="@b.Transactions">
         <div class="cp-stat__top"><span class="cp-stat__label">Giao dịch tra soát còn khả dụng</span><span class="cp-blob">@UiIcon.Render("arrows-exchange")</span></div>
-        <div class="cp-stat__value">@ServicePackageRules.Number(b.Transactions)</div>
-        <div class="cp-stat__hint">Lượt tra soát giao dịch thanh toán</div>
+        @if (ServicePackageRules.IsUnlimited(Model.Customer.TaxCode))
+        {
+            <div class="cp-stat__value" data-sp-unlimited>Không giới hạn</div>
+            <div class="cp-stat__hint">Tài khoản nội bộ, không tính lượt giao dịch</div>
+        }
+        else
+        {
+            <div class="cp-stat__value">@ServicePackageRules.Number(b.Transactions)</div>
+            <div class="cp-stat__hint">Lượt tra soát giao dịch thanh toán</div>
+        }
     </section>
     @* Operator 2026-12-03: invoices are bought from the e-invoice provider (EasyInvoice has no API for the number left), so
        the page shows the plan instead of an invoice balance it cannot know. *@

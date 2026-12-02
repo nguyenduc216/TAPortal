@@ -1315,3 +1315,8 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-invalid-line { margin-top: 5px; color: #D92D20; font-size: 12px; font-style: italic; line-height: 1.35; }
 .is-invalid .cp-seg label { border-color: #F04438; }
 .is-invalid .cp-check input[type=checkbox] { outline: 2px solid rgba(240, 68, 56, .5); outline-offset: 1px; }
+
+/* Transactions left under the account name (operator 2026-12-03). */
+.cp-quota-mini { color: var(--cp-green-700); font-weight: 600; }
+.cp-quota-mini.is-low { color: var(--cp-gold-800); }
+.cp-quota-mini.is-out { color: var(--cp-red); }

@@ -169,6 +169,14 @@ public sealed class ServicePackageInput
 
 public static class ServicePackageRules
 {
+    /// <summary>
+    /// Operator 2026-12-03: T.A's own company (Tư vấn giải pháp T.A, tax code 4020032682) is never limited: no transaction
+    /// count is taken from it and its sync is never stopped. Counting and stopping (SERVICE-PACKAGES phases 2-4) check this.
+    /// </summary>
+    public static readonly IReadOnlySet<string> UnlimitedTaxCodes = new HashSet<string>(StringComparer.Ordinal) { "4020032682" };
+
+    public static bool IsUnlimited(string? taxCode) => taxCode is not null && UnlimitedTaxCodes.Contains(taxCode.Trim());
+
     /// <summary>Cross-field rules (the type decides which quantities apply); returns (field, message) pairs.</summary>
     public static IEnumerable<(string Field, string Message)> Validate(ServicePackageInput input)
     {
