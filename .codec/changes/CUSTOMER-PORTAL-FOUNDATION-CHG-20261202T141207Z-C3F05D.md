@@ -4,7 +4,7 @@
 - Change ID: `CUSTOMER-PORTAL-FOUNDATION-CHG-20261202T141207Z-C3F05D`
 - Created UTC: 2026-12-02T14:12:07.300808+00:00
 - Tiêu đề: Hóa đơn điện tử: gửi Zalo OA kèm link xem hóa đơn sau khi xuất
-- Trạng thái: IMPLEMENTED
+- Trạng thái: DEPLOYED
 
 ## Yêu cầu và phạm vi
 Operator 2026-12-02: kiểm tra khi xuất hóa đơn có gửi Zalo link xem hóa đơn chưa → chưa có; "Làm luôn".
@@ -35,11 +35,11 @@ Operator 2026-12-02: kiểm tra khi xuất hóa đơn có gửi Zalo link xem h�
 
 ## Publish
 - Project: TACustomerPortal.Web (`invoice`), TAPortal.Webhooks (`webhooks`)
-- Trạng thái: NOT_PUBLISHED
+- Trạng thái: DEPLOYED invoice + webhooks 2026-12-02 14:24 UTC, source 1c7a624, artifact invoice 0384553dd8f6b9d4e23fa1e664254105dbc275c3141e49dc0955bd40f9b24b47, webhooks d93d7d5842c6285afde2a0cc6f0295d99359e5f43a82747bd5e85088f01cdc96, health 200.
 
 ## Git
 - Branch: feature/oa-popup-steps (từ origin/main)
-- Merge: PENDING
+- Merge: main (push trực tiếp)
 
 ## Rủi ro, quyết định và việc còn lại
 - Chỉ gửi qua chat OA (giới hạn 7 ngày của Zalo); tin ZNS "Thông báo đã xuất hóa đơn điện tử" gửi sau khi mẫu được Zalo duyệt.
