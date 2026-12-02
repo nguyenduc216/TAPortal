@@ -1444,16 +1444,10 @@ document.addEventListener("submit", event => {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 }
 
-// Form checks (operator 2026-12-02): like the browser's bubble (floating, nothing below moves) but in the portal's style: a
-// white tooltip with a red "!" under the first wrong field, its arrow pointing at the field; every wrong field gets a red
-// border. It goes when the field is corrected, after a few seconds, or on a tap elsewhere.
+// Form checks (operator 2026-12-02): no bubble. A wrong text field gets a red border and the message inside it, in italics
+// (as its placeholder when empty, at its right edge when it holds a wrong value); a checkbox, list or choice gets a small
+// red italic line under it. Clicking into the field, or choosing, clears it.
 {
-    const tip = document.createElement("div");
-    tip.className = "cp-tip";
-    tip.setAttribute("role", "alert");
-    tip.hidden = true;
-    tip.innerHTML = '<span class="cp-tip__icon" aria-hidden="true">!</span><span class="cp-tip__text"></span>';
-    let target = null, timer = 0, shown = false;
     const labelOf = (el, field) => {
         const label = (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)) || field?.querySelector(".cp-label");
         return (label?.textContent || "").replace(/\*/g, "").replace(/\(.*?\)/g, "").trim();
@@ -1464,53 +1458,63 @@ document.addEventListener("submit", event => {
         if (v.valueMissing) return el.type === "checkbox" ? "Vui lòng đánh dấu ô này để tiếp tục."
             : el.tagName === "SELECT" || el.type === "radio" ? `Vui lòng chọn ${name ? name.toLowerCase() : "một mục"}.`
             : `Vui lòng nhập ${name ? name.charAt(0).toLowerCase() + name.slice(1) : "thông tin này"}.`;
-        if (v.typeMismatch && el.type === "email") return "Email chưa đúng định dạng, ví dụ ten@congty.vn.";
-        if (v.patternMismatch) return el.title || (el.name === "Username" ? "Chỉ gồm chữ không dấu, chữ số, dấu chấm và gạch dưới, từ 3 ký tự." : "Giá trị chưa đúng định dạng.");
+        if (v.typeMismatch && el.type === "email") return "Email chưa đúng định dạng";
+        if (v.patternMismatch) return el.title || (el.name === "Username" ? "Chỉ chữ không dấu, số, . và _" : "Chưa đúng định dạng");
         return el.validationMessage;
     };
     const fieldOf = el => el.closest(".cp-field") || el.closest("label") || el.parentElement;
-    const boxOf = el => el.closest(".cp-input-wrap") ?? (el.type === "checkbox" ? el.closest("label") : null) ?? el;
-    const place = () => {
-        if (!target || tip.hidden) return;
-        const r = boxOf(target).getBoundingClientRect();
-        const left = Math.max(12, Math.min(r.left, window.innerWidth - tip.offsetWidth - 12));
-        tip.style.left = left + window.scrollX + "px";
-        tip.style.top = r.bottom + window.scrollY + 8 + "px";
-        tip.style.setProperty("--cp-tip-arrow", Math.max(14, Math.min(r.left + 22 - left, tip.offsetWidth - 20)) + "px");
+    const isText = el => el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && !["checkbox", "radio", "file", "range", "color", "hidden"].includes(el.type));
+    const clear = el => {
+        const field = fieldOf(el);
+        if (!field?.classList.contains("is-invalid")) return;
+        field.classList.remove("is-invalid");
+        field.querySelectorAll(".cp-invalid-in, .cp-invalid-line").forEach(m => m.remove());
+        field.querySelectorAll("[data-cp-placeholder]").forEach(i => {
+            if (i.dataset.cpPlaceholder) i.placeholder = i.dataset.cpPlaceholder; else i.removeAttribute("placeholder");
+            delete i.dataset.cpPlaceholder;
+        });
     };
-    const hide = () => { tip.hidden = true; target = null; clearTimeout(timer); };
-    const show = (el, text) => {
-        if (!tip.isConnected) document.body.append(tip);
-        target = el;
-        tip.querySelector(".cp-tip__text").textContent = text;
-        tip.hidden = false;
-        tip.classList.remove("is-in"); void tip.offsetWidth; tip.classList.add("is-in");
-        place();
-        clearTimeout(timer);
-        timer = setTimeout(hide, 6000);
-    };
+    let scrolled = false;
     document.addEventListener("invalid", event => {
         const el = event.target;
         if (!(el instanceof HTMLElement) || !el.closest("form")) return;
         event.preventDefault();
-        fieldOf(el)?.classList.add("is-invalid");
-        if (shown) return;                       // one tooltip per submit: the first wrong field, as the browser does
-        shown = true;
-        setTimeout(() => { shown = false; }, 0);
-        el.focus({ preventScroll: true });
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
-        show(el, messageFor(el, fieldOf(el)));
-        setTimeout(place, 350);                 // after the smooth scroll settles
+        const field = fieldOf(el);
+        if (!field) return;
+        clear(el);
+        field.classList.add("is-invalid");
+        const text = messageFor(el, field);
+        if (isText(el)) {
+            if (!el.value) {
+                el.dataset.cpPlaceholder = el.getAttribute("placeholder") ?? "";
+                el.placeholder = text;
+            } else {
+                const wrap = el.closest(".cp-input-wrap");
+                const inside = document.createElement("span");
+                inside.className = "cp-invalid-in";
+                inside.textContent = text;
+                (wrap ?? el.parentElement).append(inside);
+            }
+        } else {
+            const line = document.createElement("div");
+            line.className = "cp-invalid-line";
+            line.setAttribute("role", "alert");
+            line.textContent = text;
+            const anchor = el.closest(".cp-seg") ?? (el.type === "checkbox" ? el.closest("label") : null) ?? el.closest(".cp-input-wrap") ?? el;
+            if (anchor !== field && field.contains(anchor)) anchor.after(line); else field.append(line);
+        }
+        // Brought into view without focusing it: focusing a field clears its message.
+        if (!scrolled) {
+            scrolled = true;
+            setTimeout(() => { scrolled = false; }, 0);
+            el.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
     }, true);
-    const revalidate = event => {
-        const el = event.target;
-        if (!el.validity?.valid) return;
-        fieldOf(el)?.classList.remove("is-invalid");
-        if (el === target) hide();
-    };
-    document.addEventListener("input", revalidate);
-    document.addEventListener("change", revalidate);
-    document.addEventListener("pointerdown", event => { if (!tip.hidden && !tip.contains(event.target) && event.target !== target) hide(); });
-    window.addEventListener("resize", place);
-    document.addEventListener("ta:before-swap", hide);
+    document.addEventListener("focusin", event => { if (event.target instanceof HTMLElement && isText(event.target)) clear(event.target); });
+    document.addEventListener("change", event => { if (event.target instanceof HTMLElement) clear(event.target); });
+    document.addEventListener("click", event => {
+        const el = event.target.closest?.("input, textarea, select, .cp-seg label, .cp-input-wrap");
+        if (!el) return;
+        clear(el.matches("label, .cp-input-wrap") ? el.querySelector("input, textarea, select") ?? el : el);
+    });
 }

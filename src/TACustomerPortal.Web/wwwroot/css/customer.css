@@ -1298,15 +1298,13 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-zalo-note[hidden] { display: none; }
 .cp-zalo-note .ta-icon, .cp-zalo-note svg { width: 14px; height: 14px; flex: none; }
 
-/* Form checks (operator 2026-12-02): a floating tooltip like the browser's bubble, in the portal's style; wrong fields get a red border. */
-.is-invalid .cp-input, .is-invalid .cp-input:focus { border-color: #F04438; box-shadow: 0 0 0 3px rgba(240, 68, 56, .14); background: #FFFBFA; }
+/* Form checks (operator 2026-12-02): red border; the message in italics inside a text field, or as a small red italic line
+   under a checkbox, list or choice. */
+.is-invalid .cp-input, .is-invalid .cp-input:focus { border-color: #F04438; box-shadow: 0 0 0 3px rgba(240, 68, 56, .12); background: #FFFBFA; }
 .is-invalid .cp-input-wrap > .ta-icon { color: #D92D20; }
-.cp-tip { position: absolute; z-index: 1200; display: flex; align-items: center; gap: 10px; max-width: min(340px, calc(100vw - 24px)); padding: 9px 14px 9px 10px;
-    border: 1px solid #FECDCA; border-radius: 12px; background: #fff; color: #7A271A; font-size: 13px; font-weight: 500; line-height: 1.35;
-    box-shadow: 0 12px 28px rgba(16, 24, 40, .16), 0 2px 6px rgba(16, 24, 40, .08); pointer-events: auto; }
-.cp-tip[hidden] { display: none; }
-.cp-tip::before { content: ""; position: absolute; top: -6px; left: var(--cp-tip-arrow, 22px); width: 10px; height: 10px; background: #fff;
-    border-left: 1px solid #FECDCA; border-top: 1px solid #FECDCA; transform: rotate(45deg); }
-.cp-tip__icon { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: #F04438; color: #fff; font-size: 13px; font-weight: 800; }
-.cp-tip.is-in { animation: cp-tip-in .18s ease-out both; }
-@keyframes cp-tip-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.is-invalid .cp-input::placeholder { color: #D92D20; font-style: italic; opacity: 1; }
+.cp-invalid-in { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    padding-left: 8px; background: #FFFBFA; color: #D92D20; font-size: 12px; font-style: italic; pointer-events: none; }
+.cp-invalid-line { margin-top: 5px; color: #D92D20; font-size: 12px; font-style: italic; line-height: 1.35; }
+.is-invalid .cp-seg label { border-color: #F04438; }
+.is-invalid .cp-check input[type=checkbox] { outline: 2px solid rgba(240, 68, 56, .5); outline-offset: 1px; }
