@@ -39,10 +39,11 @@ tập trung chức năng này trước.
 
 ## Publish
 - Project: TACustomerPortal.Web (target `invoice`)
-- Trạng thái: DEPLOYED invoice 2026-12-02 05:15 UTC, source 9c8a614, artifact SHA256 5528e9d1f46c1015290ddf142c3b795d0abaef9edc77182795da9f82067f29a0, health 200. Backup server: `C:TADeploybackupsinvoice-20261202-121521`.
+- Trạng thái: DEPLOYED invoice 2026-12-02 05:15 UTC, source 9c8a614, artifact SHA256 5528e9d1f46c1015290ddf142c3b795d0abaef9edc77182795da9f82067f29a0, health 200. Backup server: `C:\TADeploy\backups\invoice-20261202-121521`.
 
 ## Git
 - Branch: feature/recurring-orders (từ origin/main 5a6e135)
+- Merge: main fast-forward tới f3892a5 (2026-12-02).
 
 ## Rủi ro, quyết định và việc còn lại
 - Chưa tự nhắc theo lịch (ngày gửi chỉ để sắp xếp và đánh dấu "Đến hạn"); chưa nhập/xuất Excel; chưa gộp nợ cũ vào QR tháng (dùng "Thu gộp công nợ").
