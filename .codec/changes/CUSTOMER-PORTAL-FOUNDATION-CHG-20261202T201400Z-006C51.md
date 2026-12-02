@@ -4,7 +4,7 @@
 - Change ID: `CUSTOMER-PORTAL-FOUNDATION-CHG-20261202T201400Z-006C51`
 - Created UTC: 2026-12-02T20:14:00.447783+00:00
 - Tiêu đề: Sản phẩm: mô tả, QR nội bộ, trang bán hàng tự tạo đơn; khách hàng không giới hạn lượt giao dịch
-- Trạng thái: IMPLEMENTED
+- Trạng thái: DEPLOYED
 
 ## Yêu cầu và phạm vi
 Operator 2026-12-03: (1) "không giới hạn" lượt giao dịch phải cài được cho từng khách trong T.A Portal (T.A và khách có yêu cầu);
@@ -38,7 +38,7 @@ gửi ảnh QR vào Zalo, mở trang thanh toán. Không giới hạn theo hạn
 ## Publish
 - Project:
 - Destination (chỉ từ config):
-- Trạng thái: NOT_PUBLISHED
+- Trạng thái: DEPLOYED invoice + webhooks + portal 2026-12-02 20:54 UTC, source 9a8e89d, health 200.
 - Artifact SHA256:
 - Smoke test:
 
