@@ -30,6 +30,30 @@ public sealed class ZaloOaController : Controller
     public IActionResult Qr(string? oa) =>
         oa is { Length: >= 5 and <= 30 } && oa.All(char.IsAsciiDigit) ? File(QrImage.Png(OaLink(oa), 14), "image/png", "zalo-oa-qr.png") : NotFound();
 
+    /// <summary>
+    /// Operator 2026-12-02: a link code for the signed-in user's phone, sent to the OA to link it in one message (see ZaloOaChat).
+    /// 400 without a phone on the account, 429 after too many codes in an hour.
+    /// </summary>
+    [HttpPost("code")]
+    public async Task<IActionResult> Code([FromServices] IZaloOaChatStore chats, [FromServices] ZaloAccountService accounts)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)) return Forbid();
+        if (NotificationCatalog.ZaloPhone((await accounts.PanelAsync(userId, HttpContext.RequestAborted))?.Phone) is not string phone)
+            return BadRequest(new { error = "Tài khoản chưa có số điện thoại." });
+        var code = await ZaloOaChat.IssueLinkCodeAsync(chats, TemporaryPasswordZns.LocalPhone(phone), DateTime.UtcNow, HttpContext.RequestAborted);
+        return code is null ? StatusCode(429, new { error = "Bạn đã lấy quá nhiều mã. Vui lòng thử lại sau 1 giờ." })
+            : Json(new { code, minutes = (int)ZaloOaChatText.LinkCodeLifetime.TotalMinutes });
+    }
+
+    /// <summary>Whether the signed-in user's phone is linked to the OA now (the popup asks every few seconds).</summary>
+    [HttpGet("state")]
+    public async Task<IActionResult> State([FromServices] IZaloOaChatStore chats, [FromServices] ZaloAccountService accounts)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)) return Forbid();
+        var phone = (await accounts.PanelAsync(userId, HttpContext.RequestAborted))?.Phone;
+        return Json(new { linked = phone is not null && await chats.PhoneLinkedAsync(phone, HttpContext.RequestAborted) });
+    }
+
     /// <summary>The page model, also read by the overview (first setup step). A part that cannot be read counts as not linked.</summary>
     public static async Task<ZaloOaPage> PageAsync(Controller c, NotificationSettings settings, IZaloOaChatStore chats, ZaloAccountService accounts, ILogger logger, CancellationToken ct)
     {

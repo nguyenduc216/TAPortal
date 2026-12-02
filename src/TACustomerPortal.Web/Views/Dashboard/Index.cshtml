@@ -66,12 +66,15 @@
                 <img src="@Url.Action("Qr", "ZaloOa", new { oa = oaId })" alt="Mã QR Zalo OA" width="200" height="200" style="border:1px solid #e2e8f0;border-radius:12px;padding:6px;background:#fff" />
                 <p class="cp-muted" style="margin:4px 0 0;font-size:12px">Quét bằng Zalo trên điện thoại, hoặc bấm nút bên dưới.</p>
             </div>
+            @* Operator 2026-12-02: two steps. The popup asks for a link code of the account's phone; sending it to the OA links it. *@
             <ol style="margin:12px 22px 0;padding-left:18px;line-height:1.6">
-                <li data-cp-ta-oa>Mở Zalo OA "Tư vấn giải pháp T.A" (quét mã hoặc bấm <strong>Mở Zalo OA</strong>), dùng Zalo đăng ký bằng số <strong>@(oa.Phone ?? "điện thoại của tài khoản")</strong>.</li>
-                <li>Bấm <strong>Quan tâm</strong>.</li>
-                <li>Nhắn <strong>số điện thoại</strong> của bạn vào OA (ví dụ 0912345678), rồi nhắn lại <strong>mã xác minh 6 số</strong> Zalo gửi tới số đó.</li>
-                <li>Quay lại đây và tải lại trang: bước này chuyển sang <strong>Đã xong</strong>.</li>
+                <li data-cp-ta-oa>Mở Zalo OA "Tư vấn giải pháp T.A" (quét mã hoặc bấm <strong>Mở Zalo OA</strong>) và bấm <strong>Quan tâm</strong>.</li>
+                <li>Nhắn mã liên kết dưới đây vào OA.</li>
             </ol>
+            @if (oa.Phone is not null)
+            {
+                <div style="margin:0 22px"><partial name="_ZaloOaLinkCode" model="oa.Phone" /></div>
+            }
             @if (oa.Phone is null)
             {
                 <p class="cp-note cp-note--warn" style="margin:10px 22px 0">@UiIcon.Render("alert-triangle")<span>Tài khoản chưa có số điện thoại: thêm số ở <a asp-controller="Zalo" asp-action="Index">Ứng dụng trên Zalo</a> trước.</span></p>

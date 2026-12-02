@@ -1,0 +1,10 @@
+@model string
+@* Operator 2026-12-02: a one-time link code for the signed-in account's phone; sent to the Zalo OA it links that phone at once.
+   customer.js asks for the code (POST zalo-oa/code) when the box is shown and reloads the page once the link is made. *@
+<div data-cp-oa-link data-code-url="@Url.Action("Code", "ZaloOa")" data-state-url="@Url.Action("State", "ZaloOa")" style="margin:12px 0 0;padding:12px;border:1px dashed #cbd5e1;border-radius:12px;text-align:center">
+    @Html.AntiForgeryToken()
+    <div class="cp-muted" style="font-size:12px">Mã liên kết Zalo cho số <strong>@Model</strong></div>
+    <div data-cp-oa-code style="font:700 26px/1.3 ui-monospace,Consolas,monospace;letter-spacing:2px;margin:4px 0">······</div>
+    <button type="button" class="cp-btn cp-btn--ghost cp-btn--sm" data-cp-oa-code-copy disabled>@UiIcon.Render("copy")<span>Sao chép mã</span></button>
+    <p class="cp-muted" data-cp-oa-link-status style="margin:6px 0 0;font-size:12px" aria-live="polite"></p>
+</div>

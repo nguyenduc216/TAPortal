@@ -116,5 +116,15 @@
     "migration_status": "NOT_EXECUTED",
     "publish_status": "NOT_PUBLISHED",
     "merge_status": "PENDING_APPROVAL"
+  },
+  {
+    "change_id": "ZALO-MINI-APP-CHG-20261202T005506Z-CB80BC",
+    "created_at": "2026-12-02T00:55:06.220446+00:00",
+    "title": "Liên kết Zalo OA bằng mã từ Hóa đơn tự động (1 tin nhắn)",
+    "status": "PLANNED",
+    "commit_sha": null,
+    "migration_status": "NOT_EXECUTED",
+    "publish_status": "NOT_PUBLISHED",
+    "merge_status": "PENDING_APPROVAL"
   }
 ]

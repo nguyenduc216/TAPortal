@@ -23,3 +23,4 @@
 | `ZALO-MINI-APP-CHG-20261201T005115Z-D4CFF6` | 2026-12-01 | Kiểm tra mẫu ZNS của doanh nghiệp với Zalo và tự ghép tham số | c80eda8 | NOT_APPLICABLE | DEPLOYED c80eda8 | MERGED |
 | `ZALO-MINI-APP-CHG-20261201T071504Z-3CC83D` | 2026-12-01 | Mẫu ZNS mật khẩu tạm thêm tham số số điện thoại (Zalo CT_13) | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `ZALO-MINI-APP-CHG-20261201T084654Z-2CC3A1` | 2026-12-01 | Zalo OA nhắn tin với khách mua: gửi ảnh mã QR đơn hàng qua chat | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `ZALO-MINI-APP-CHG-20261202T005506Z-CB80BC` | 2026-12-02 | Liên kết Zalo OA bằng mã từ Hóa đơn tự động (1 tin nhắn) | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |

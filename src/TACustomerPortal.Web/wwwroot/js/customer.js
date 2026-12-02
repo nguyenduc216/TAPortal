@@ -1244,12 +1244,61 @@ document.addEventListener("click", async event => {
         } catch { say("Không tạo được ảnh QR."); }
     }
 });
+// Overview step 1 (operator 2026-12-02): the popup asks for a link code of the account's phone (sent to the OA it links the
+// phone at once) and checks every few seconds whether the link is made; then the step shows as done.
+// A box in a dialog starts when the dialog opens and checks only while it is open; a box on a page starts at once.
+function cpOaLink(box) {
+    if (!box || box.dataset.started) return;
+    const dialog = box.closest("dialog");
+    const shown = () => !dialog || dialog.open;
+    box.dataset.started = "1";
+    const codeEl = box.querySelector("[data-cp-oa-code]");
+    const copy = box.querySelector("[data-cp-oa-code-copy]");
+    const status = box.querySelector("[data-cp-oa-link-status]");
+    const say = text => { status.textContent = text; };
+    let expires = 0;
+    const issue = async () => {
+        const body = new URLSearchParams({ __RequestVerificationToken: box.querySelector('input[name="__RequestVerificationToken"]')?.value || "" });
+        try {
+            const r = await fetch(box.dataset.codeUrl, { method: "POST", body, credentials: "same-origin", headers: { "X-Requested-With": "fetch" } });
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok || !j.code) { say(j.error || "Không lấy được mã liên kết. Vui lòng thử lại."); return; }
+            codeEl.textContent = j.code;
+            copy.disabled = false;
+            expires = Date.now() + (j.minutes || 10) * 60000;
+            say("Mã dùng một lần, hiệu lực " + (j.minutes || 10) + " phút.");
+        } catch { say("Không lấy được mã liên kết. Vui lòng thử lại."); }
+    };
+    copy.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(codeEl.textContent.trim()); say("Đã sao chép mã. Dán vào khung chat của Zalo OA và gửi."); }
+        catch { say("Hãy nhắn mã " + codeEl.textContent.trim() + " vào Zalo OA."); }
+    });
+    issue();
+    const timer = setInterval(async () => {
+        if (!document.body.contains(box)) { clearInterval(timer); return; }
+        if (!shown() || document.hidden) return;
+        if (expires && Date.now() > expires) { expires = 0; issue(); }
+        try {
+            const r = await fetch(box.dataset.stateUrl, { credentials: "same-origin", headers: { "X-Requested-With": "fetch" } });
+            if (r.ok && (await r.json()).linked) {
+                clearInterval(timer);
+                codeEl.textContent = "✓";
+                copy.hidden = true;
+                say("Đã liên kết Zalo. Các thông báo của Hóa đơn tự động sẽ được gửi qua Zalo OA.");
+                setTimeout(() => location.reload(), 1500);
+            }
+        } catch { /* try again next time */ }
+    }, 4000);
+}
+const cpOaLinks = () => document.querySelectorAll("[data-cp-oa-link]").forEach(box => { if (!box.closest("dialog")) cpOaLink(box); });
+document.addEventListener("ta:load", cpOaLinks);
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", cpOaLinks); else cpOaLinks();
 // Overview step 1 (operator 2026-12-01): "Quan tâm Zalo OA" opens the popup with the OA's QR and the follow / share-phone guide
 // instead of the settings page (the link stays as the fallback without dialog support).
 document.addEventListener("click", event => {
     const open = event.target.closest("[data-cp-oa-popup]");
     const dialog = document.getElementById("cpTaOa");
-    if (open && dialog?.showModal) { event.preventDefault(); dialog.showModal(); return; }
+    if (open && dialog?.showModal) { event.preventDefault(); dialog.showModal(); dialog.querySelectorAll("[data-cp-oa-link]").forEach(cpOaLink); return; }
     if (event.target.closest("[data-cp-oa-close]")) event.target.closest("dialog")?.close();
     else if (event.target.matches("dialog.cp-oa-dialog")) event.target.close();   // a click on the backdrop
 });

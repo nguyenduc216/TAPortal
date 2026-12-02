@@ -123,6 +123,9 @@ public sealed class SafeZaloOaChatTests
         public Task<ZaloOaPhoneCheck?> PendingCheckAsync(string userId, DateTime nowUtc, int maxTries, CancellationToken ct = default) =>
             Task.FromResult(Checks.Where(c => c.User == userId && !c.Done && c.Expires > nowUtc && c.Tries < maxTries).OrderByDescending(c => c.Id)
                 .Select(c => new ZaloOaPhoneCheck(c.Id, c.Phone, c.Hash)).FirstOrDefault());
+        public Task<ZaloOaPhoneCheck?> PortalCheckAsync(string codeHash, DateTime nowUtc, CancellationToken ct = default) =>
+            Task.FromResult(Checks.Where(c => c.User == ZaloOaChatText.PortalUser && c.Hash == codeHash && !c.Done && c.Expires > nowUtc).OrderByDescending(c => c.Id)
+                .Select(c => new ZaloOaPhoneCheck(c.Id, c.Phone, c.Hash)).FirstOrDefault());
         public Task FailCheckAsync(long id, CancellationToken ct = default)
         {
             var i = Checks.FindIndex(c => c.Id == id);
@@ -280,6 +283,66 @@ public sealed class SafeZaloOaChatTests
         Assert.True(await chat.ReceiveAsync(unfollow, "mac=" + ZaloOaSignature.Mac(AppId, unfollow, "1764560009000", OaKey)));
         await chat.ProcessAsync();
         Assert.False(await chats.PhoneLinkedAsync("0912345678"));
+    }
+
+    [Theory]
+    [InlineData("HD-7K3Q9P", "HD-7K3Q9P")]
+    [InlineData("mã của tôi: hd 7k3q9p", "HD-7K3Q9P")]
+    [InlineData("HD7K3Q9P", "HD-7K3Q9P")]
+    [InlineData("HD-7K3Q9", null)]
+    [InlineData("HD-7K3Q9PX", null)]
+    [InlineData("HD-0O1IAB", null)]                                                        // letters that are never issued
+    [InlineData("DH261201-0002", null)]
+    public void ALinkCodeIsReadFromTheChatText(string text, string? code) => Assert.Equal(code, ZaloOaChatText.LinkCodeIn(text));
+
+    // Operator 2026-12-02: a signed-in user gets a link code for the account's phone and sends it to the OA: one message links it,
+    // no phone and no ZNS code.
+    [Fact]
+    public async Task ALinkCodeFromHoaDonTuDongLinksTheAccountPhoneInOneMessage()
+    {
+        var store = new SafeNotificationTests.MemoryNotificationStore();
+        var transport = new ChatTransport();
+        var chats = new MemoryChatStore();
+        var settings = new NotificationSettings(store, new SafeNotificationTests.PlainProtector(), transport, TimeProvider.System);
+        var chat = new ZaloOaChat(store, new SafeNotificationTests.PlainProtector(), transport, chats, new FixedClock(chats.Now),
+            new ConfigurationBuilder().Build(), NullLogger<ZaloOaChat>.Instance);
+        Assert.Empty(await settings.SaveAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, true, [], new Dictionary<string, string?>
+        {
+            ["appId"] = AppId, ["appSecret"] = "s", ["refreshToken"] = "r", ["otpTemplateId"] = "674675", ["oaSecretKey"] = OaKey
+        }, [], Actor));
+        async Task Say(string user, string id, string words)
+        {
+            var json = "{\"app_id\":\"" + AppId + "\",\"event_name\":\"user_send_text\",\"timestamp\":\"1\",\"sender\":{\"id\":\"" + user + "\"},\"message\":{\"text\":\"" + words + "\",\"msg_id\":\"" + id + "\"}}";
+            Assert.True(await chat.ReceiveAsync(json, "mac=" + ZaloOaSignature.Mac(AppId, json, "1", OaKey)));
+        }
+
+        var code = (await ZaloOaChat.IssueLinkCodeAsync(chats, "0912345678", chats.Now))!;
+        Assert.Matches("^HD-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$", code);
+        Assert.DoesNotContain(code[3..], string.Join(" ", chats.Checks.Select(c => c.Hash)));      // only a hash is stored
+
+        await Say("881", "w1", "HD-" + (code[3..] == "222222" ? "333333" : "222222"));             // a wrong code links nothing
+        await chat.ProcessAsync();
+        Assert.Equal(ZaloOaChatText.LinkCodeWrong, transport.Chats[^1].Text);
+        Assert.False(await chats.PhoneLinkedAsync("0912345678"));
+
+        await Say("881", "w2", "Mã liên kết " + code.ToLowerInvariant());
+        await chat.ProcessAsync();
+        Assert.Equal(("881", ZaloOaChatText.Linked), (transport.Chats[^1].User, transport.Chats[^1].Text));
+        Assert.True(await chats.PhoneLinkedAsync("0912345678"));
+        Assert.Empty(transport.Zns);                                                             // no ZNS code was needed
+
+        await Say("882", "w3", code);                                                            // used once only
+        await chat.ProcessAsync();
+        Assert.Equal(("882", ZaloOaChatText.LinkCodeWrong), (transport.Chats[^1].User, transport.Chats[^1].Text));
+        Assert.Null(await chats.UserPhoneAsync("882"));
+
+        // An expired code links nothing; a phone asking for too many codes gets none.
+        var late = (await ZaloOaChat.IssueLinkCodeAsync(chats, "0987654321", chats.Now.AddMinutes(-11)))!;
+        await Say("883", "w4", late);
+        await chat.ProcessAsync();
+        Assert.Null(await chats.UserPhoneAsync("883"));
+        for (var i = 1; i < ZaloOaChat.LinkCodesPerHour; i++) Assert.NotNull(await ZaloOaChat.IssueLinkCodeAsync(chats, "0987654321", chats.Now));
+        Assert.Null(await ZaloOaChat.IssueLinkCodeAsync(chats, "0987654321", chats.Now));
     }
 
     // Operator 2026-12-01: "Quan tâm Zalo OA" is step 1 of the overview's first setup, once Hóa đơn tự động has an OA.

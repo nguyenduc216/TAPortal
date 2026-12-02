@@ -23,6 +23,8 @@ namespace TAPortal.Integrations.Notifications;
 //      and later orders for that phone go to the chat, while the 7 days last.
 // The webhook (POST /zalo/oa on the webhook site) checks Zalo's signature with the OA Secret Key, stores the event and answers
 // 200 at once; the worker answers the buyer. Other messages (T.A's own consultation chats) are left to the OA's staff.
+// Operator 2026-12-02 (fewer steps): a signed-in user of Hóa đơn tự động gets a link code (HD-7K3Q9P) on the overview and
+// sends it to the OA; the code was issued for the account's phone, so it links that phone at once (no phone, no ZNS).
 
 /// <summary>Pure helpers: order codes in a chat text, Zalo user ids, the domain-verification code, captions.</summary>
 public static partial class ZaloOaChatText
@@ -59,7 +61,7 @@ public static partial class ZaloOaChatText
     /// <summary>The event result recorded when the share-phone card was sent (also how "asked in the last 7 days" is found).</summary>
     public const string AskedResult = "Đã gửi yêu cầu chia sẻ số điện thoại";
     public const string AskTitle = "Nhận thông báo từ Hóa đơn tự động qua Zalo";
-    public const string AskText = "Nhận thông báo từ Hóa đơn tự động qua Zalo: vui lòng nhắn số điện thoại đăng ký Zalo của bạn vào đây (ví dụ 0912345678). Hệ thống sẽ gửi mã xác minh qua Zalo tới số đó.";
+    public const string AskText = "Nhận thông báo từ Hóa đơn tự động qua Zalo: nếu bạn có mã liên kết (HD-xxxxxx) trên trang Hóa đơn tự động, hãy nhắn mã đó vào đây. Nếu không, vui lòng nhắn số điện thoại đăng ký Zalo của bạn (ví dụ 0912345678), hệ thống sẽ gửi mã xác minh qua Zalo tới số đó.";
     public const string TooManyCodes = "Bạn đã yêu cầu quá nhiều mã xác minh. Vui lòng thử lại sau 1 giờ.";
     public const string CodeNotSent = "Không gửi được mã xác minh tới số này. Vui lòng kiểm tra lại số điện thoại đăng ký Zalo của bạn.";
     public const string CodeWrong = "Mã xác minh không đúng hoặc đã hết hạn. Nhắn lại số điện thoại để nhận mã mới.";
@@ -84,6 +86,27 @@ public static partial class ZaloOaChatText
 
     public static bool SameHash(string a, string b) =>
         a.Length == b.Length && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(a), Encoding.ASCII.GetBytes(b));
+    /// <summary>Letters and digits that cannot be mistaken for each other (no 0/O, 1/I/L).</summary>
+    public const string LinkAlphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+    /// <summary>The user id under which link codes issued by Hóa đơn tự động are stored in dbo.ZaloOaPhoneChecks.</summary>
+    public const string PortalUser = "portal";
+    public static readonly TimeSpan LinkCodeLifetime = TimeSpan.FromMinutes(10);
+
+    /// <summary>A new link code, written as HD-XXXXXX.</summary>
+    public static string NewLinkCode() =>
+        "HD-" + new string(Enumerable.Range(0, 6).Select(_ => LinkAlphabet[RandomNumberGenerator.GetInt32(LinkAlphabet.Length)]).ToArray());
+
+    /// <summary>The link code in a chat text (HD-7K3Q9P, hd 7k3q9p), as HD-XXXXXX; null when none.</summary>
+    public static string? LinkCodeIn(string? text)
+    {
+        if (text is null) return null;
+        var m = Regex.Match(text, @"(?<![A-Za-z0-9])HD\s*-?\s*([A-Za-z0-9]{6})(?![A-Za-z0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (!m.Success) return null;
+        var code = m.Groups[1].Value.ToUpperInvariant();
+        return code.All(ch => LinkAlphabet.Contains(ch)) ? "HD-" + code : null;
+    }
+
+    public const string LinkCodeWrong = "Mã liên kết không đúng hoặc đã hết hạn. Vui lòng lấy mã mới ở bước \"Quan tâm Zalo OA\" trên trang Tổng quan của Hóa đơn tự động.";
     public const string AskSubtitle = "Bấm để chia sẻ số điện thoại Zalo của bạn. Các thông báo của Hóa đơn tự động sẽ được gửi tại đây.";
     public const string Linked = "Đã ghi nhận số điện thoại Zalo của bạn. Các thông báo của Hóa đơn tự động sẽ được gửi tại đây.";
 }
@@ -153,6 +176,8 @@ public interface IZaloOaChatStore
     Task<ZaloOaPhoneCheck?> PendingCheckAsync(string userId, DateTime nowUtc, int maxTries, CancellationToken ct = default);
     Task FailCheckAsync(long id, CancellationToken ct = default);
     Task PassCheckAsync(long id, CancellationToken ct = default);
+    /// <summary>The link code Hóa đơn tự động issued with this hash, not used and not expired.</summary>
+    Task<ZaloOaPhoneCheck?> PortalCheckAsync(string codeHash, DateTime nowUtc, CancellationToken ct = default);
     /// <summary>True when the share-phone invitation was sent to this user since <paramref name="sinceUtc"/>.</summary>
     Task<bool> AskedSinceAsync(string userId, DateTime sinceUtc, CancellationToken ct = default);
     /// <summary>The phone (0912345678) a Zalo user shared from their account; null when they have not.</summary>
@@ -253,6 +278,17 @@ SELECT (SELECT COUNT(*) FROM dbo.ZaloOaPhoneChecks WHERE UserId=@u AND CreatedAt
 SELECT TOP 1 Id,Phone,CodeHash FROM dbo.ZaloOaPhoneChecks
 WHERE UserId=@u AND VerifiedAt IS NULL AND ExpiresAt>@now AND Attempts<@max ORDER BY Id DESC
 """, ("@u", userId), ("@now", nowUtc), ("@max", maxTries));
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        return await r.ReadAsync(ct) ? new(r.GetInt64(0), r.GetString(1), r.GetString(2)) : null;
+    }
+
+    public async Task<ZaloOaPhoneCheck?> PortalCheckAsync(string codeHash, DateTime nowUtc, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, """
+SELECT TOP 1 Id,Phone,CodeHash FROM dbo.ZaloOaPhoneChecks
+WHERE UserId=@u AND CodeHash=@h AND VerifiedAt IS NULL AND ExpiresAt>@now ORDER BY Id DESC
+""", ("@u", ZaloOaChatText.PortalUser), ("@h", codeHash), ("@now", nowUtc));
         await using var r = await cmd.ExecuteReaderAsync(ct);
         return await r.ReadAsync(ct) ? new(r.GetInt64(0), r.GetString(1), r.GetString(2)) : null;
     }
@@ -484,6 +520,9 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         }
         if (settings is null) return ("Kênh Zalo OA hệ thống đang tắt", false);
 
+        // A link code from Hóa đơn tự động links the account's phone at once (also to move the link to another Zalo account).
+        if (e.EventName == "user_send_text" && ZaloOaChatText.LinkCodeIn(e.Text) is string linkCode)
+            return await PortalLinkAsync(settings, user, linkCode, clock.GetUtcNow().UtcDateTime, ct);
         var code = ZaloOaChatText.OrderCode(e.Text);
         // Not linked yet. Operator 2026-12-01: no Zalo form (it asks for an address and lets anyone type any number); the user
         // sends the phone in the chat, Zalo (ZNS) delivers a one-time code to that phone, and the code sent back links it.
@@ -535,6 +574,33 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         }
         await chats.AddCheckAsync(user, phone, ZaloOaChatText.CodeHash(user, code), now + CodeLifetime, ct);
         return await ReplyAsync(settings, user, ZaloOaChatText.CodeSent(phone), null, ct) ?? "Đã gửi mã xác minh";
+    }
+
+    /// <summary>
+    /// Issues a link code for the phone of a signed-in Hóa đơn tự động account (only a hash is stored, for 10 minutes); null when
+    /// that phone asked for too many codes in the last hour.
+    /// </summary>
+    public static async Task<string?> IssueLinkCodeAsync(IZaloOaChatStore chats, string phone, DateTime now, CancellationToken ct = default)
+    {
+        var (_, toPhone) = await chats.RecentChecksAsync(ZaloOaChatText.PortalUser, phone, now - TimeSpan.FromHours(1), ct);
+        if (toPhone >= LinkCodesPerHour) return null;
+        var code = ZaloOaChatText.NewLinkCode();
+        await chats.AddCheckAsync(ZaloOaChatText.PortalUser, phone, ZaloOaChatText.CodeHash(ZaloOaChatText.PortalUser, code), now + ZaloOaChatText.LinkCodeLifetime, ct);
+        return code;
+    }
+
+    public const int LinkCodesPerHour = 10;
+
+    /// <summary>A link code sent to the OA: a valid one links the phone it was issued for, once.</summary>
+    private async Task<(string, bool)> PortalLinkAsync(ZaloOaChatSettings settings, string user, string code, DateTime now, CancellationToken ct)
+    {
+        if (await chats.PortalCheckAsync(ZaloOaChatText.CodeHash(ZaloOaChatText.PortalUser, code), now, ct) is not { } check)
+            return (await ReplyAsync(settings, user, ZaloOaChatText.LinkCodeWrong, null, ct) ?? "Sai mã liên kết", false);
+        await chats.PassCheckAsync(check.Id, ct);
+        await chats.LinkUserAsync(user, check.Phone, now, ct);
+        var sentNow = await SendOrdersAsync(settings, now - ZaloOaChatText.ChatWindow, new Dictionary<string, string> { [check.Phone] = user }, ct);
+        if (sentNow == 0 && await ReplyAsync(settings, user, ZaloOaChatText.Linked, null, ct) is string failed) return (failed, false);
+        return ($"Đã liên kết số điện thoại bằng mã từ Hóa đơn tự động, gửi {sentNow} mã QR", sentNow > 0);
     }
 
     /// <summary>Checks the code the user sent back; a right one links the phone and sends what waits for it.</summary>
