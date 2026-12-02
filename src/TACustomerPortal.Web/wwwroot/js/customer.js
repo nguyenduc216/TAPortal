@@ -1444,10 +1444,16 @@ document.addEventListener("submit", event => {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 }
 
-// Form checks (operator 2026-12-02: "đổi lại cái control thông báo validation… đẹp hơn"): the browser's own bubble is
-// replaced by a message under the field, in the portal's style; the first wrong field is brought into view.
+// Form checks (operator 2026-12-02): like the browser's bubble (floating, nothing below moves) but in the portal's style: a
+// white tooltip with a red "!" under the first wrong field, its arrow pointing at the field; every wrong field gets a red
+// border. It goes when the field is corrected, after a few seconds, or on a tap elsewhere.
 {
-    const alertIcon = '<svg class="ta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>';
+    const tip = document.createElement("div");
+    tip.className = "cp-tip";
+    tip.setAttribute("role", "alert");
+    tip.hidden = true;
+    tip.innerHTML = '<span class="cp-tip__icon" aria-hidden="true">!</span><span class="cp-tip__text"></span>';
+    let target = null, timer = 0, shown = false;
     const labelOf = (el, field) => {
         const label = (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)) || field?.querySelector(".cp-label");
         return (label?.textContent || "").replace(/\*/g, "").replace(/\(.*?\)/g, "").trim();
@@ -1463,38 +1469,48 @@ document.addEventListener("submit", event => {
         return el.validationMessage;
     };
     const fieldOf = el => el.closest(".cp-field") || el.closest("label") || el.parentElement;
-    const clear = el => {
-        const field = fieldOf(el);
-        field?.classList.remove("is-invalid");
-        field?.querySelector(":scope > .cp-invalid-msg")?.remove();
+    const boxOf = el => el.closest(".cp-input-wrap") ?? (el.type === "checkbox" ? el.closest("label") : null) ?? el;
+    const place = () => {
+        if (!target || tip.hidden) return;
+        const r = boxOf(target).getBoundingClientRect();
+        const left = Math.max(12, Math.min(r.left, window.innerWidth - tip.offsetWidth - 12));
+        tip.style.left = left + window.scrollX + "px";
+        tip.style.top = r.bottom + window.scrollY + 8 + "px";
+        tip.style.setProperty("--cp-tip-arrow", Math.max(14, Math.min(r.left + 22 - left, tip.offsetWidth - 20)) + "px");
     };
-    let focused = false;
+    const hide = () => { tip.hidden = true; target = null; clearTimeout(timer); };
+    const show = (el, text) => {
+        if (!tip.isConnected) document.body.append(tip);
+        target = el;
+        tip.querySelector(".cp-tip__text").textContent = text;
+        tip.hidden = false;
+        tip.classList.remove("is-in"); void tip.offsetWidth; tip.classList.add("is-in");
+        place();
+        clearTimeout(timer);
+        timer = setTimeout(hide, 6000);
+    };
     document.addEventListener("invalid", event => {
         const el = event.target;
         if (!(el instanceof HTMLElement) || !el.closest("form")) return;
         event.preventDefault();
-        const field = fieldOf(el);
-        if (!field) return;
-        field.classList.add("is-invalid");
-        let msg = field.querySelector(":scope > .cp-invalid-msg");
-        if (!msg) {
-            msg = document.createElement("div");
-            msg.className = "cp-invalid-msg";
-            msg.setAttribute("role", "alert");
-            // Right under the input (or its lookup row / checkbox label), before any hint and server message.
-            const anchor = el.closest(".cp-lookup") ?? el.closest(".cp-input-wrap") ?? el.closest("label") ?? el;
-            if (anchor !== field && field.contains(anchor)) anchor.after(msg); else field.append(msg);
-        }
-        msg.innerHTML = alertIcon + "<span></span>";
-        msg.querySelector("span").textContent = messageFor(el, field);
-        if (!focused) {
-            focused = true;
-            setTimeout(() => { focused = false; }, 0);
-            el.focus({ preventScroll: true });
-            el.scrollIntoView({ behavior: "smooth", block: "center" });
-        }
+        fieldOf(el)?.classList.add("is-invalid");
+        if (shown) return;                       // one tooltip per submit: the first wrong field, as the browser does
+        shown = true;
+        setTimeout(() => { shown = false; }, 0);
+        el.focus({ preventScroll: true });
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        show(el, messageFor(el, fieldOf(el)));
+        setTimeout(place, 350);                 // after the smooth scroll settles
     }, true);
-    const revalidate = event => { const el = event.target; if (el.validity && el.validity.valid && fieldOf(el)?.classList.contains("is-invalid")) clear(el); };
+    const revalidate = event => {
+        const el = event.target;
+        if (!el.validity?.valid) return;
+        fieldOf(el)?.classList.remove("is-invalid");
+        if (el === target) hide();
+    };
     document.addEventListener("input", revalidate);
     document.addEventListener("change", revalidate);
+    document.addEventListener("pointerdown", event => { if (!tip.hidden && !tip.contains(event.target) && event.target !== target) hide(); });
+    window.addEventListener("resize", place);
+    document.addEventListener("ta:before-swap", hide);
 }
