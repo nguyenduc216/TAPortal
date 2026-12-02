@@ -44,6 +44,30 @@ Bước "Quan tâm Zalo OA của T.A" giữ nguyên. Đây là OA hệ thống: 
   - Bắt buộc logo, 2 bản PNG 400×96.
   - Thuộc Tag 1 (giao dịch): cần tên khách hoặc ít nhất một mã giao dịch.
 
+## Audit khớp giao dịch theo nội dung chuyển khoản (2026-12-02, cho A5)
+Operator yêu cầu hai điều:
+- Giao dịch về có nội dung khớp mã của một đơn đang chờ thanh toán thì đưa vào xử lý đơn đó.
+- Nội dung khớp mã của một đơn đã thanh toán thì phải cảnh báo và đánh dấu để kế toán xử lý lại.
+
+Hiện trạng, theo code `TingeePayments.cs` và `SqlTingeePaymentLedger.cs`:
+- **Đơn ứng viên:** mọi đơn ở mọi trạng thái có tài khoản nhận tiền trùng tài khoản tiền về, tức VA hoặc tài khoản gốc (operator 2026-11-12). Cộng thêm đơn có billId nằm trong webhook.
+- **Thứ tự khớp:**
+  1. Khớp theo billId (QR động).
+  2. Nếu không, khớp theo mã đơn trong nội dung chuyển khoản: chỉ giữ chữ và số, ưu tiên mã dài nhất.
+  3. Khớp nhiều đơn hoặc không khớp đơn nào thì UNMATCHED.
+- Như vậy QR trong ZNS trỏ về tài khoản cố định, có mã đơn trong nội dung, **vẫn khớp đúng đơn**, kể cả đơn QR động. A5 giảm từ HIGH xuống MEDIUM.
+
+| ID | Project | Module | Severity | Problem | Root Cause | Fix | Files | Test | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| B1 | TAPortal.Integrations | Đơn chờ thanh toán | — | Khớp nội dung với đơn chờ thanh toán thì áp tiền vào đơn: MATCHED, đổi trạng thái, tự phát hành hóa đơn khi đủ tiền. | — | — | — | Safe tests hiện có | VERIFIED (đọc code) |
+| B2 | TAPortal.Integrations, TACustomerPortal.Web | Đơn đã thanh toán | MEDIUM | Nội dung khớp đơn đã thanh toán đủ thì vẫn cộng tiền vào đơn, gắn cờ OVERPAID, chuyển REVIEW, hiện badge đỏ "Trả dư". Lời cảnh báo "Khách đã chuyển dư so với số tiền đơn" không nói rõ đây là **giao dịch mới trùng mã một đơn đã thanh toán**. | Dùng chung cờ OVERPAID cho cả trả dư lẫn trả lặp. | Thêm cờ `ALREADY_PAID` khi tiền đã trả trước đó ≥ tiền đơn. Thêm badge và lời cảnh báo riêng: "Đơn đã thanh toán, nhận thêm giao dịch trùng mã đơn, cần kế toán xử lý". Giao dịch vẫn ở REVIEW, vẫn gửi ATTENTION. | TingeePayments.cs, PaymentTransactions.cs, Views Orders/Transactions | Safe test mới | OPEN |
+| B3 | TAPortal.Integrations | QR động trả vào tài khoản gốc | MEDIUM | Đơn QR động nhận tiền vào tài khoản gốc (ví dụ quét QR của ZNS) vẫn khớp theo nội dung. Nhưng hệ thống còn đối chiếu tổng tiền với bill của dịch vụ thanh toán, mà bill không biết giao dịch này. Hệ thống chờ thử lại vài lần, rồi gắn cờ PARTNER_MISMATCH ("Lệch đối soát"), REVIEW. | Đối chiếu bill áp cho mọi đơn QR động, không xét tiền về đúng tài khoản QR hay không. | Khi khớp theo CONTENT và tiền về không phải tài khoản QR của bill, bỏ bước đối chiếu bill. | TingeePayments.cs | Safe test mới | OPEN |
+| B4 | — | Ngân hàng không gửi nội dung | LOW (giới hạn) | Trên production có 14 giao dịch UNMATCHED, 13 trong số đó không có nội dung chuyển khoản (ngân hàng không gửi, ghi chú code nhắc VietinBank). Với ngân hàng này, chuyển theo QR ZNS vào tài khoản gốc không tự khớp được. | Ngân hàng không gửi nội dung. | Người bán gán tay như hiện nay. Không gửi ZNS cho tài khoản thuộc ngân hàng không gửi nội dung (cần danh sách). | | | PENDING_OPERATOR |
+
+Số liệu production (chỉ đếm, đọc qua Invoke-TAReadQuery):
+- Giao dịch tiền vào: 2 MATCHED theo billId, 14 UNMATCHED.
+- Chưa có giao dịch nào khớp theo nội dung. Chưa có trường hợp trả lặp cho đơn đã thanh toán.
+
 ## File thay đổi (relative path, thao tác ADD/MODIFY/DELETE)
 
 ## Migration SQL (KHÔNG tự chạy)
