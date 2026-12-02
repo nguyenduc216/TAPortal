@@ -26,7 +26,7 @@ Operator 2026-12-02: mỗi đơn có phần lịch sử (ẩn, bấm mới hiệ
 - Database: TAPortalSys
 - Script: `database/migrations/088-customer-order-events.sql` (sau 087). Tạo bảng mới; không đổi bảng/dòng cũ.
 - Verify: `database/scripts/163-verify-customer-order-events.sql`. Rollback: `database/scripts/164-rollback-customer-order-events.sql`.
-- Execution: NOT_EXECUTED
+- Execution: 088 EXECUTED 2026-12-02T15:15:48Z (dry-run PASS, VERIFY_STATUS=PASS)
 
 ## Test và kết quả
 - `SafeOrderHistoryTests` (2 test). Safe tests 1004/1004.
