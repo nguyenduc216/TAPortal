@@ -51,6 +51,7 @@
         }
     </ol>
 </section>
+<partial name="_OrderHistory" model="@(ViewData["History"] as IReadOnlyList<OrderHistoryItem> ?? [])" />
 <div class="cp-grid cp-grid--2">
     <div>
         <section class="cp-card" style="margin-bottom:14px">

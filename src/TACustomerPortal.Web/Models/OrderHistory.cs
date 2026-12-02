@@ -1,0 +1,71 @@
+using TACustomerPortal.Web.Services;
+using TAPortal.Integrations;
+
+
+namespace TACustomerPortal.Web.Models;
+
+/// <summary>One line of an order's history: when, what, who, a short detail and, for a message, the text that was sent.</summary>
+public sealed record OrderHistoryItem(DateTime At, string Icon, string Title, string Who, string? Detail, string? Content, bool Failed);
+
+/// <summary>
+/// The order's history (operator 2026-12-02: "ai là người tạo đơn, tạo khi nào … OA đã gửi tin nhắn cho khách chưa, nội dung
+/// là gì"), newest first: creation, QR, payments (bank and by hand), messages to the buyer (Zalo OA chat, email, ZNS) with
+/// their text, e-invoice, cancellation. Entries logged from 2026-12-02 carry who did them and the exact text; Zalo chat sends
+/// from before then show the time only.
+/// </summary>
+public static class OrderHistory
+{
+    public const string System = "Hệ thống";
+
+    public static IReadOnlyList<OrderHistoryItem> Build(Order o, OrderActivity activity, OrderHistoryData data)
+    {
+        var items = new List<OrderHistoryItem>
+        {
+            new(o.CreatedAt, "file-invoice", "Tạo đơn hàng", data.CreatedBy ?? "—", $"Số tiền {PaymentText.Money(o.Amount)}", null, false),
+        };
+        foreach (var e in data.Events)
+        {
+            var who = e.ActorName ?? e.Actor ?? System;
+            if (e.ActorName is not null && e.Actor is not null) who = $"{e.ActorName} ({e.Actor})";
+            var to = e.Recipient is { Length: > 0 } r ? $"Tới {r}" : null;
+            items.Add(e.Kind switch
+            {
+                OrderEventKinds.QrIssued => new(e.At, "qrcode", "Tạo mã QR thanh toán", who, e.Content, null, false),
+                OrderEventKinds.QrFailed => new(e.At, "alert-triangle", "Tạo mã QR không thành công", who, Join(e.Content, e.Error is null ? null : PartnerText.Scrub(e.Error)), null, true),
+                OrderEventKinds.Cancelled => new(e.At, "ban", "Hủy đơn hàng", who, null, null, false),
+                OrderEventKinds.InvoiceRequested => new(e.At, "file-text", e.Ok ? "Yêu cầu xuất hóa đơn" : "Xuất hóa đơn không thành công", who,
+                    Join(e.Content, e.Error is null ? null : PartnerText.Scrub(e.Error)), null, !e.Ok),
+                OrderEventKinds.ZaloQr => new(e.At, "send", e.Ok ? "Gửi mã QR qua Zalo OA" : "Không gửi được mã QR qua Zalo OA", who, Join(to, e.Error), e.Content, !e.Ok),
+                OrderEventKinds.ZaloInvoice => new(e.At, "send", e.Ok ? "Gửi hóa đơn qua Zalo OA" : "Không gửi được hóa đơn qua Zalo OA", who, Join(to, e.Error), e.Content, !e.Ok),
+                _ => new(e.At, "clock", e.Kind, who, Join(to, e.Content), null, !e.Ok),
+            });
+        }
+        // Zalo chat sends from before the history existed: the time only.
+        var logged = data.Events.Where(e => e.Kind is OrderEventKinds.ZaloQr or OrderEventKinds.ZaloInvoice && e.Ok).ToList();
+        foreach (var s in data.ChatSends)
+        {
+            var kind = s.Invoice ? OrderEventKinds.ZaloInvoice : OrderEventKinds.ZaloQr;
+            if (logged.Any(e => e.Kind == kind && Math.Abs((e.At - s.At).TotalMinutes) < 2)) continue;
+            items.Add(new(s.At, "send", s.Invoice ? "Gửi hóa đơn qua Zalo OA" : "Gửi mã QR qua Zalo OA",
+                s.Result == "Người bán gửi" ? "Người bán" : System, "Gửi trước khi có lịch sử chi tiết: nội dung không được lưu.", null, false));
+        }
+        foreach (var p in activity.Payments)
+            items.Add(new(p.At, "building-bank", $"Nhận chuyển khoản {PaymentText.Money(p.Amount)}", "Ngân hàng báo về",
+                Join(p.CollectionNo is string no ? $"Qua phiếu thu {no}" : null, p.Status == "REVIEW" ? "Cần đối soát" : null), null, p.Status == "REVIEW"));
+        foreach (var p in activity.Manual)
+            items.Add(new(p.At, "cash", $"Ghi nhận thanh toán {PaymentText.Money(p.Amount)} ({ManualPaymentMethod.Label(p.Method).ToLowerInvariant()})",
+                data.ManualBy.TryGetValue(p.Id, out var by) ? by : "—", p.Note, null, false));
+        foreach (var n in activity.BuyerNotices)
+            items.Add(new(n.SentAt ?? n.CreatedAt, n.Channel == "SMTP" ? "mail" : "send",
+                $"{OrderTimeline.Channel(n.Channel)} báo khách đã nhận tiền" + (n.Status == "FAILED" ? " (lỗi)" : ""), System,
+                Join($"Tới {n.Recipient}", OrderTimeline.NoticeStatus(n)), Join(n.Subject, n.Body, "\n"), n.Status == "FAILED"));
+        if (o.InvoiceIssuedAt is DateTime issued)
+            items.Add(new(issued, "file-text", "Xuất hóa đơn điện tử", System, o.InvoiceNumber is string number ? $"Số hóa đơn {number}" : null, null, false));
+        if (o.InvoiceEmailedAt is DateTime mailed)
+            items.Add(new(mailed, "mail", "Gửi hóa đơn qua email cho người mua", System, null, null, false));
+        return items.OrderByDescending(i => i.At).ToList();
+    }
+
+    private static string? Join(string? a, string? b, string separator = " · ") =>
+        a is { Length: > 0 } && b is { Length: > 0 } ? a + separator + b : a is { Length: > 0 } ? a : b is { Length: > 0 } ? b : null;
+}

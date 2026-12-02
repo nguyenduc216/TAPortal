@@ -163,10 +163,13 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         var payUrl = token is null ? null : PublicPayLinks.Url(HttpContext.RequestServices.GetService<IConfiguration>(), Url.Action("Index", "Pay", new { token, v = QrPicture.Version(order.QrPayload, status) }));
         var invoiceSettings = await invoices.SettingsAsync(m.CustomerId);
         if (qr is not null) ViewData["ZaloBuyer"] = await ZaloBuyerAsync(contact);
+        var activity = await store.OrderActivityAsync(m.CustomerId, order.Id);
+        // Operator 2026-12-02: the order's history (who, when, messages sent to the buyer and their text), folded on the page.
+        ViewData["History"] = OrderHistory.Build(order, activity, await store.OrderHistoryAsync(m.CustomerId, order.Id));
         return View(new OrderDetailsVm(m, CanManage(m), order, status, bank, contact, qr, now, banks, invoiceSettings.IsReady,
             payUrl, await pages.InvoiceBuyerAsync(m.CustomerId, order.Id),
             (await collections.OpenCollectionsByOrderAsync(m.CustomerId)).TryGetValue(order.Id, out var inside) ? inside : null,
-            invoiceSettings.Info.Name, await store.OrderActivityAsync(m.CustomerId, order.Id), invoiceSettings.SendEmail, invoiceSettings.Mode,
+            invoiceSettings.Info.Name, activity, invoiceSettings.SendEmail, invoiceSettings.Mode,
             InvoiceSignsDrafts: !invoiceSettings.Info.ViaPartner));
     }
 
@@ -203,7 +206,7 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         try
         {
             error = HttpContext.RequestServices.GetService<ZaloOaChat>() is { } chat
-                ? await chat.SendOrderQrAsync(m.CustomerId, order.Id, [contact?.Zalo, contact?.Phone], QrPicture.Version(order.QrPayload, status), HttpContext.RequestAborted)
+                ? await chat.SendOrderQrAsync(m.CustomerId, order.Id, [contact?.Zalo, contact?.Phone], QrPicture.Version(order.QrPayload, status), HttpContext.RequestAborted, Actor)
                 : "Chưa bật Zalo OA.";
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -307,6 +310,9 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         // A draft is signed and issued as it is (operator 2026-12-01): EasyInvoice signs the unsigned invoice with the same key.
         var fromDraft = order.InvoiceStatus == OrderInvoiceStatus.Draft;
         var result = await invoicer.IssueAsync(m.CustomerId, id, manual: true, HttpContext.RequestAborted, fromDraft ? InvoiceIssueModes.Signed : null);
+        var issuedOk = fromDraft ? result.Status == OrderInvoiceStatus.Issued : result.Status is OrderInvoiceStatus.Issued or OrderInvoiceStatus.Draft;
+        await store.AddOrderEventAsync(new TAPortal.Integrations.OrderEvent(m.CustomerId, id, TAPortal.Integrations.OrderEventKinds.InvoiceRequested, Actor,
+            Content: fromDraft ? "Ký và xuất hóa đơn từ bản nháp" : "Bấm xuất hóa đơn", Ok: issuedOk, Error: issuedOk ? null : result.Message));
         Flash(result.Message, error: fromDraft ? result.Status != OrderInvoiceStatus.Issued : result.Status is not (OrderInvoiceStatus.Issued or OrderInvoiceStatus.Draft));
         return RedirectToAction(nameof(Details), new { id });
     }

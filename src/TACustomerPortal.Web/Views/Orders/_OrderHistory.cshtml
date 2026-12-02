@@ -1,0 +1,33 @@
+@model IReadOnlyList<OrderHistoryItem>
+@* Operator 2026-12-02: the order's history, folded until opened: who created the order and when, QR, payments, messages to
+   the buyer (Zalo OA chat, email, ZNS) with the text that was sent, e-invoice, cancellation. Newest first. *@
+@if (Model.Count > 0)
+{
+    <details class="cp-card cp-history" data-cp-order-history>
+        <summary class="cp-card__head" style="cursor:pointer;list-style:none">
+            <span class="cp-blob cp-blob--ink">@UiIcon.Render("clock")</span>
+            <div><h2 style="margin:0">Lịch sử đơn hàng</h2><p class="cp-muted" style="margin:2px 0 0">@Model.Count mục · bấm để xem ai làm gì, lúc nào và tin đã gửi cho khách</p></div>
+            <span class="cp-badge cp-badge--soft" style="margin-left:auto">Xem</span>
+        </summary>
+        <ol class="cp-card__body" style="list-style:none;margin:0;padding:8px 16px 16px">
+            @foreach (var h in Model)
+            {
+                <li style="display:flex;gap:10px;padding:10px 0;border-top:1px solid #eef2f7" data-cp-history-item>
+                    <span class="cp-blob @(h.Failed ? "cp-blob--red" : "cp-blob--blue")" style="flex:0 0 auto">@UiIcon.Render(h.Icon)</span>
+                    <div style="flex:1;min-width:0">
+                        <div><strong>@h.Title</strong></div>
+                        <div class="cp-muted" style="font-size:13px">@PaymentText.VietnamTime(h.At) · @h.Who</div>
+                        @if (h.Detail is string detail) {<div style="font-size:13px;margin-top:2px@(h.Failed ? ";color:#b91c1c" : "")">@detail</div>}
+                        @if (h.Content is string content)
+                        {
+                            <details style="margin-top:4px">
+                                <summary class="cp-linkbtn" style="cursor:pointer">Xem nội dung đã gửi</summary>
+                                <pre class="cp-notice__body" style="white-space:pre-wrap;margin-top:6px">@content</pre>
+                            </details>
+                        }
+                    </div>
+                </li>
+            }
+        </ol>
+    </details>
+}

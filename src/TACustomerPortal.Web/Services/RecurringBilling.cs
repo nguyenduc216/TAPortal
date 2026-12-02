@@ -122,7 +122,7 @@ public sealed class RecurringBilling(IRecurringStore recurring, IPaymentStore st
             string? error;
             try
             {
-                error = await chat.SendOrderQrAsync(customerId, order.Id, [row.Contact.Zalo, row.Contact.Phone], QrPicture.Version(order.QrPayload, row.OrderStatus!), ct);
+                error = await chat.SendOrderQrAsync(customerId, order.Id, [row.Contact.Zalo, row.Contact.Phone], QrPicture.Version(order.QrPayload, row.OrderStatus!), ct, actor, "Thu định kỳ");
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

@@ -172,6 +172,11 @@ public interface IPaymentStore
     /// <summary>What happened to an order after it was created: its payments (direct or through a payment collection) and the messages sent to the buyer about them.</summary>
     Task<OrderActivity> OrderActivityAsync(Guid customerId, Guid orderId) => Task.FromResult(OrderActivity.Empty);
 
+    /// <summary>Order history (operator 2026-12-02): who created the order, its logged events and Zalo chat sends.</summary>
+    Task<OrderHistoryData> OrderHistoryAsync(Guid customerId, Guid orderId) => Task.FromResult(OrderHistoryData.Empty);
+    /// <summary>Adds one entry to the order history; never fails the work it describes.</summary>
+    Task AddOrderEventAsync(TAPortal.Integrations.OrderEvent e) => Task.CompletedTask;
+
     /// <summary>
     /// Records an amount paid outside the QR (migration 080) and moves the order's payment status with it, in one transaction:
     /// PAID when the order is covered (e-invoice queued when <see cref="ManualPayment.IssueInvoice"/>), else PARTIALLY_PAID.
@@ -189,6 +194,17 @@ public sealed record OrderNotice(long TransactionId, string Channel, string Reci
 
 /// <summary>An amount recorded by hand on the order ("Hoàn thành đơn hàng", migration 080).</summary>
 public sealed record OrderManualPayment(long Id, decimal Amount, string Method, DateTime At, string? Note);
+
+/// <summary>One logged entry of an order's history (dbo.CustomerOrderEvents); <paramref name="ActorName"/> from the user who did it.</summary>
+public sealed record OrderEventRow(DateTime At, string Kind, string? ActorName, string? Actor, string? Channel, string? Recipient, string? Content, bool Ok, string? Error);
+
+/// <summary>A Zalo chat send recorded before the history existed (dbo.ZaloOaOrderSends / ZaloOaInvoiceSends): time only, no text.</summary>
+public sealed record OrderChatSend(DateTime At, bool Invoice, string? Result);
+
+public sealed record OrderHistoryData(string? CreatedBy, IReadOnlyList<OrderEventRow> Events, IReadOnlyDictionary<long, string> ManualBy, IReadOnlyList<OrderChatSend> ChatSends)
+{
+    public static readonly OrderHistoryData Empty = new(null, [], new Dictionary<long, string>(), []);
+}
 
 public sealed record OrderActivity(IReadOnlyList<OrderPayment> Payments, IReadOnlyList<OrderNotice> BuyerNotices, IReadOnlyList<OrderManualPayment>? ManualPayments = null)
 {
@@ -421,6 +437,44 @@ ORDER BY n.Id
         }
         return new(payments, notices, manual);
     }
+
+    public async Task<OrderHistoryData> OrderHistoryAsync(Guid customerId, Guid orderId)
+    {
+        await using var cn = await Open();
+        string? createdBy = null;
+        await using (var cmd = Command(cn, "SELECT ISNULL(NULLIF(u.DisplayName,''),u.Username) FROM dbo.CustomerOrders o LEFT JOIN dbo.Users u ON u.Id=o.CreatedBy WHERE o.CustomerId=@c AND o.Id=@o",
+            ("@c", customerId), ("@o", orderId)))
+            createdBy = await cmd.ExecuteScalarAsync() as string;
+        var events = new List<OrderEventRow>();
+        await using (var cmd = Command(cn, """
+IF OBJECT_ID(N'dbo.CustomerOrderEvents', N'U') IS NOT NULL
+SELECT TOP (300) e.At,e.Kind,ISNULL(NULLIF(u.DisplayName,''),u.Username),e.Actor,e.Channel,e.Recipient,e.Content,e.Ok,e.Error
+FROM dbo.CustomerOrderEvents e LEFT JOIN dbo.Users u ON u.Id=e.ActorUserId
+WHERE e.CustomerId=@c AND e.OrderId=@o ORDER BY e.At,e.Id
+""", ("@c", customerId), ("@o", orderId)))
+        await using (var r = await cmd.ExecuteReaderAsync())
+            while (await r.ReadAsync())
+                events.Add(new(DateTime.SpecifyKind(r.GetDateTime(0), DateTimeKind.Utc), r.GetString(1), S(r, 2), S(r, 3), S(r, 4), S(r, 5), S(r, 6), r.GetBoolean(7), S(r, 8)));
+        var manualBy = new Dictionary<long, string>();
+        await using (var cmd = Command(cn, "SELECT mp.Id,ISNULL(NULLIF(u.DisplayName,''),u.Username) FROM dbo.CustomerOrderManualPayments mp JOIN dbo.Users u ON u.Id=mp.CreatedBy WHERE mp.CustomerId=@c AND mp.OrderId=@o",
+            ("@c", customerId), ("@o", orderId)))
+        await using (var r = await cmd.ExecuteReaderAsync())
+            while (await r.ReadAsync()) if (!r.IsDBNull(1)) manualBy[r.GetInt64(0)] = r.GetString(1);
+        var sends = new List<OrderChatSend>();
+        await using (var cmd = Command(cn, """
+IF OBJECT_ID(N'dbo.ZaloOaOrderSends', N'U') IS NOT NULL
+SELECT s.SentAt,CAST(0 AS bit),s.Result FROM dbo.ZaloOaOrderSends s JOIN dbo.CustomerOrders o ON o.Id=s.OrderId AND o.CustomerId=@c WHERE s.OrderId=@o;
+IF OBJECT_ID(N'dbo.ZaloOaInvoiceSends', N'U') IS NOT NULL
+SELECT s.SentAt,CAST(1 AS bit),s.Result FROM dbo.ZaloOaInvoiceSends s JOIN dbo.CustomerOrders o ON o.Id=s.OrderId AND o.CustomerId=@c WHERE s.OrderId=@o;
+""", ("@c", customerId), ("@o", orderId)))
+        await using (var r = await cmd.ExecuteReaderAsync())
+            do
+                while (await r.ReadAsync()) sends.Add(new(DateTime.SpecifyKind(r.GetDateTime(0), DateTimeKind.Utc), r.GetBoolean(1), S(r, 2)));
+            while (await r.NextResultAsync());
+        return new(createdBy, events, manualBy, sends);
+    }
+
+    public Task AddOrderEventAsync(TAPortal.Integrations.OrderEvent e) => TAPortal.Integrations.OrderEventLog.AddAsync(configuration["Database:ConnectionString"], e);
 
     public async Task<ManualPaymentResult> RecordManualPaymentAsync(Guid customerId, Guid orderId, ManualPayment p, Guid actor)
     {

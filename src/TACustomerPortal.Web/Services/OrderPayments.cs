@@ -134,16 +134,30 @@ public sealed class OrderPayments(IPaymentStore store, ITingeeApi tingee, TimePr
                 : ex is TingeeNotConfiguredException ? "Dịch vụ thanh toán chưa sẵn sàng. Vui lòng liên hệ bộ phận hỗ trợ Hóa đơn tự động." : "Không kết nối được dịch vụ thanh toán.";
             var failed = order with { LastError = error };
             await store.UpdateOrderAsync(customerId, failed, actor);
+            await LogAsync(customerId, order.Id, TAPortal.Integrations.OrderEventKinds.QrFailed, actor, $"Số tiền {TACustomerPortal.Web.Models.PaymentText.Money(due)}", error);
             return new(failed, error);
         }
         if (string.IsNullOrEmpty(updated.QrPayload)) return new(order, "Không nhận được mã QR, vui lòng thử lại.");
         updated = updated with { Status = OrderMath.StatusFor(order.Amount, order.PaidAmount), ExpiresAt = now.AddMinutes(order.QrExpireMinutes), LastError = null };
         await store.UpdateOrderAsync(customerId, updated, actor);
         LastLiveCheck[order.Id] = now;
+        await LogAsync(customerId, order.Id, TAPortal.Integrations.OrderEventKinds.QrIssued, actor,
+            $"Số tiền {TACustomerPortal.Web.Models.PaymentText.Money(due)} · hiệu lực đến {TACustomerPortal.Web.Models.PaymentText.VietnamTime(updated.ExpiresAt)}" + (order.QrPayload is null ? "" : " · thay mã QR cũ"), null);
         return new(updated, null, note);
     }
 
     private static readonly ConcurrentDictionary<Guid, DateTime> LastLiveCheck = new();
+
+    /// <summary>Order history (operator 2026-12-02). <see cref="SystemActor"/>: the system replaced a QR the bank no longer had.</summary>
+    private async Task LogAsync(Guid customerId, Guid orderId, string kind, Guid actor, string? content, string? error)
+    {
+        try
+        {
+            await store.AddOrderEventAsync(new TAPortal.Integrations.OrderEvent(customerId, orderId, kind, actor == QrLiveness.SystemActor ? null : actor,
+                actor == QrLiveness.SystemActor ? "Hệ thống tự tạo lại (mã cũ không còn ở ngân hàng)" : null, null, null, content, error is null, error));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogInformation(ex, "Order history entry not written."); }
+    }
 
     // Right after creation: does the partner report the lifetime we asked for? (operator 2026-11-13)
     private async Task<string?> ReportedLifetimeNoteAsync(long merchantId, Order order, string? qrAccount, string? billId)
@@ -255,6 +269,7 @@ public sealed class OrderPayments(IPaymentStore store, ITingeeApi tingee, TimePr
         if (merchantId is long id) await CloseQrAsync(id, order);
         var cancelled = order with { Status = OrderStatus.Cancelled, LastError = null };
         await store.UpdateOrderAsync(customerId, cancelled, actor);
+        await LogAsync(customerId, order.Id, TAPortal.Integrations.OrderEventKinds.Cancelled, actor, null, null);
         return new(cancelled, null);
     }
 

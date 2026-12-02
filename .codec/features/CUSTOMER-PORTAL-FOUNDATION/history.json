@@ -1113,5 +1113,15 @@
     "migration_status": "NOT_EXECUTED",
     "publish_status": "NOT_PUBLISHED",
     "merge_status": "PENDING_APPROVAL"
+  },
+  {
+    "change_id": "CUSTOMER-PORTAL-FOUNDATION-CHG-20261202T150657Z-6BF733",
+    "created_at": "2026-12-02T15:06:57.552945+00:00",
+    "title": "Đơn hàng: lịch sử (ai tạo, QR, hủy, hóa đơn, tin Zalo/email và nội dung)",
+    "status": "PLANNED",
+    "commit_sha": null,
+    "migration_status": "NOT_EXECUTED",
+    "publish_status": "NOT_PUBLISHED",
+    "merge_status": "PENDING_APPROVAL"
   }
 ]

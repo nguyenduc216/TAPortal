@@ -560,6 +560,13 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
 
     private string PayBaseUrl => PublicPayLinks.Base(configuration);
 
+    /// <summary>Order history (operator 2026-12-02): each Zalo message about an order, with its text, is kept on the order.</summary>
+    private Task LogAsync(Guid customerId, Guid orderId, string kind, string? actor, Guid? actorUserId, string? recipient, string? content, string? error, CancellationToken ct) =>
+        OrderEventLog.AddAsync(configuration["Database:ConnectionString"], new OrderEvent(customerId, orderId, kind, actorUserId, actor, "ZALO_OA", recipient,
+            content, error is null, error), ct);
+
+    private const string WithQrPicture = "\n[Kèm ảnh mã QR thanh toán]";
+
     public string PayUrl(string token) => $"{PayBaseUrl}/pay/{Uri.EscapeDataString(token)}";
     public string QrUrl(string token) => $"{PayUrl(token)}/qr.png";
 
@@ -653,7 +660,9 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         var order = (await chats.OpenOrdersAsync(code, settings.TaxCodes, ct))
             .FirstOrDefault(o => NotificationCatalog.ZaloPhone(o.BuyerPhone) is string p && TemporaryPasswordZns.LocalPhone(p) == linked);
         if (order?.Token is null) return (await ReplyAsync(settings, user, ZaloOaChatText.NotFound, null, ct) ?? $"Không có đơn {code} của số đã liên kết", false);
-        var error = await ReplyAsync(settings, user, ZaloOaChatText.QrCaption(order, PayUrl(order.Token)), QrUrl(order.Token), ct);
+        var reply = ZaloOaChatText.QrCaption(order, PayUrl(order.Token));
+        var error = await ReplyAsync(settings, user, reply, QrUrl(order.Token), ct);
+        await LogAsync(order.CustomerId, order.OrderId, OrderEventKinds.ZaloQr, "Tự động trả lời khi khách nhắn mã đơn", null, order.BuyerPhone, reply + WithQrPicture, error, ct);
         if (error is null) await chats.MarkOrderSentAsync(order.OrderId, user, "Trả lời mã đơn", ct);
         return (error ?? $"Đã gửi QR đơn {code}", error is null);
     }
@@ -750,14 +759,30 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
     /// Operator 2026-12-02 ("Gửi QR qua Zalo" on an order): sends the order's QR picture to the buyer's Zalo chat now. Null when
     /// sent, else why not. <paramref name="version"/> follows the QR so Zalo does not show a cached older picture.
     /// </summary>
-    public async Task<string?> SendOrderQrAsync(Guid customerId, Guid orderId, IEnumerable<string?> phones, string? version, CancellationToken ct = default)
+    public async Task<string?> SendOrderQrAsync(Guid customerId, Guid orderId, IEnumerable<string?> phones, string? version, CancellationToken ct = default,
+        Guid? actorUserId = null, string? actor = null)
     {
-        var buyer = await BuyerAsync(phones, ct);
-        if (buyer is not { State: ZaloOaBuyerState.Open, UserId: string user }) return buyer.State == ZaloOaBuyerState.Off ? "Chưa bật Zalo OA." : ZaloOaChatText.BuyerNote(buyer);
-        if (await SettingsAsync(ct) is not { } settings) return "Chưa bật Zalo OA.";
-        if (await chats.OrderAsync(customerId, orderId, ct) is not { Token: string token } order) return "Đơn không còn chờ thanh toán bằng mã QR.";
+        var list = phones.ToList();
+        var recipient = list.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p));
+        var buyer = await BuyerAsync(list, ct);
+        string? refused = null;
+        if (buyer is not { State: ZaloOaBuyerState.Open }) refused = buyer.State == ZaloOaBuyerState.Off ? "Chưa bật Zalo OA." : ZaloOaChatText.BuyerNote(buyer);
+        var settings = refused is null ? await SettingsAsync(ct) : null;
+        if (refused is null && settings is null) refused = "Chưa bật Zalo OA.";
+        var order = refused is null ? await chats.OrderAsync(customerId, orderId, ct) : null;
+        if (refused is null && order is not { Token: string }) refused = "Đơn không còn chờ thanh toán bằng mã QR.";
+        if (refused is not null)
+        {
+            // Not sent: kept in the history too, so the seller sees why the buyer got nothing.
+            await LogAsync(customerId, orderId, OrderEventKinds.ZaloQr, actor, actorUserId, recipient, null, refused, ct);
+            return refused;
+        }
+        var user = buyer.UserId!;
+        var token = order!.Token!;
         var image = QrUrl(token) + (version is { Length: > 0 } ? "?v=" + Uri.EscapeDataString(version) : "");
-        var error = await ReplyAsync(settings, user, ZaloOaChatText.QrCaption(order, PayUrl(token)), image, ct);
+        var text = ZaloOaChatText.QrCaption(order, PayUrl(token));
+        var error = await ReplyAsync(settings!, user, text, image, ct);
+        await LogAsync(customerId, orderId, OrderEventKinds.ZaloQr, actor, actorUserId, order.BuyerPhone ?? recipient, text + WithQrPicture, error, ct);
         if (error is null) await chats.MarkOrderSentAsync(order.OrderId, user, "Người bán gửi", ct);
         else logger.LogWarning("ZALO_OA_ORDER_QR_FAILED order={Order} error={Error}", orderId, error);
         return error is null ? null : "Zalo không nhận tin: " + error;
@@ -781,7 +806,9 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
             if (o.Token is null || NotificationCatalog.ZaloPhone(o.BuyerPhone) is not string phone || !users.TryGetValue(TemporaryPasswordZns.LocalPhone(phone), out var user)) continue;
             // Claimed before sending: a second worker or a restart never sends the same order twice.
             if (!await chats.MarkOrderSentAsync(o.OrderId, user, "Đang gửi", ct)) continue;
-            var error = await ReplyAsync(settings, user, ZaloOaChatText.QrCaption(o, PayUrl(o.Token)), QrUrl(o.Token), ct);
+            var text = ZaloOaChatText.QrCaption(o, PayUrl(o.Token));
+            var error = await ReplyAsync(settings, user, text, QrUrl(o.Token), ct);
+            await LogAsync(o.CustomerId, o.OrderId, OrderEventKinds.ZaloQr, "Tự động gửi khi tạo QR", null, o.BuyerPhone, text + WithQrPicture, error, ct);
             if (error is null) sent++;
             else logger.LogWarning("ZALO_OA_ORDER_QR_FAILED order={Order} error={Error}", o.OrderId, error);
         }
@@ -804,7 +831,9 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
             if (i.Token is null || NotificationCatalog.ZaloPhone(i.BuyerPhone) is not string phone || !users.TryGetValue(TemporaryPasswordZns.LocalPhone(phone), out var user)) continue;
             // Claimed before sending: a second worker or a restart never sends the same invoice twice.
             if (!await chats.MarkInvoiceSentAsync(i.OrderId, user, "Đang gửi", ct)) continue;
-            var error = await ReplyAsync(settings, user, ZaloOaChatText.InvoiceCaption(i, PayUrl(i.Token) + "#invoice"), null, ct);
+            var text = ZaloOaChatText.InvoiceCaption(i, PayUrl(i.Token) + "#invoice");
+            var error = await ReplyAsync(settings, user, text, null, ct);
+            await LogAsync(i.CustomerId, i.OrderId, OrderEventKinds.ZaloInvoice, "Tự động gửi khi xuất hóa đơn", null, i.BuyerPhone, text, error, ct);
             if (error is null) sent++;
             else logger.LogWarning("ZALO_OA_INVOICE_FAILED order={Order} error={Error}", i.OrderId, error);
         }

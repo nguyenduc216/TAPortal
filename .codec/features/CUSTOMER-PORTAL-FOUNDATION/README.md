@@ -118,3 +118,4 @@ CHECKPOINT_4A: PASS (existing artifact integrity, isolated localhost startup and
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261201T065554Z-F6BA9F` | 2026-12-01 | Order invoice: issue, draft or none (migration 082) | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261202T043659Z-589F91` | 2026-12-02 | Thu định kỳ: bảng lịch gửi QR hằng tháng qua Zalo, tab công nợ | — | 086 EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261202T141207Z-C3F05D` | 2026-12-02 | Hóa đơn điện tử: gửi Zalo OA kèm link xem hóa đơn sau khi xuất | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `CUSTOMER-PORTAL-FOUNDATION-CHG-20261202T150657Z-6BF733` | 2026-12-02 | Đơn hàng: lịch sử (ai tạo, QR, hủy, hóa đơn, tin Zalo/email và nội dung) | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
