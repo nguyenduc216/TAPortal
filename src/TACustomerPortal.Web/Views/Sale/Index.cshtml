@@ -38,10 +38,12 @@
 
         <form method="post" action="@self" class="cp-pay__invoice" data-cp-sale-form>
             @Html.AntiForgeryToken()
+            @if (Model.Invite is string invite) {<input type="hidden" name="z" value="@invite" />}
             <div class="cp-pay__section-title">@UiIcon.Render("user")Thông tin người mua</div>
+            @if (Model.PhoneVerified) {<p class="cp-hint" style="margin-top:-4px" data-cp-sale-verified>Số điện thoại đã xác thực qua Zalo. Kiểm tra lại thông tin bên dưới rồi bấm mua.</p>}
             <div class="cp-field">
                 <label class="cp-label is-required" for="Phone">Số điện thoại Zalo</label>
-                <div class="cp-input-wrap">@UiIcon.Render("phone")<input class="cp-input" id="Phone" name="Phone" value="@i.Phone" inputmode="tel" maxlength="12" autocomplete="tel" required placeholder="0912345678" data-cp-zalo-phone="@Url.Action("ZaloCheck", "Account")" />
+                <div class="cp-input-wrap">@UiIcon.Render("phone")<input class="cp-input" id="Phone" name="Phone" value="@i.Phone" inputmode="tel" maxlength="12" autocomplete="tel" required placeholder="0912345678" data-cp-zalo-phone="@Url.Action("ZaloCheck", "Account")" readonly="@Model.PhoneVerified" />
                     <button type="button" class="cp-toggle cp-zalo-tick" hidden data-cp-zalo-tick title="Số này đã kết nối Zalo" aria-label="Số này đã kết nối Zalo">@UiIcon.Render("circle-check")</button></div>
                 <div class="cp-zalo-note" hidden data-cp-zalo-note>@UiIcon.Render("circle-check")<span>Số đã kết nối Zalo: mã QR thanh toán sẽ được gửi vào Zalo của bạn.</span></div>
                 @if (Model.FieldError("Phone") is string e1) {<span class="cp-error">@e1</span>}

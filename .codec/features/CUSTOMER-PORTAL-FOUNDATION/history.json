@@ -1133,5 +1133,15 @@
     "migration_status": "NOT_EXECUTED",
     "publish_status": "NOT_PUBLISHED",
     "merge_status": "PENDING_APPROVAL"
+  },
+  {
+    "change_id": "CUSTOMER-PORTAL-FOUNDATION-CHG-20261202T212236Z-F0D69D",
+    "created_at": "2026-12-02T21:22:36.035846+00:00",
+    "title": "Zalo OA tự trải nghiệm: lời chào bước 1, danh sách lựa chọn bước 2, link mời có sẵn số điện thoại",
+    "status": "PLANNED",
+    "commit_sha": null,
+    "migration_status": "NOT_EXECUTED",
+    "publish_status": "NOT_PUBLISHED",
+    "merge_status": "PENDING_APPROVAL"
   }
 ]

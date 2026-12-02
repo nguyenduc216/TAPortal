@@ -93,7 +93,14 @@ public sealed class AccountController(ICustomerStore store, PasswordService pass
     // one, emails it with the login details (template "Thông tin đăng nhập", edited in the Admin portal) and asks for a new
     // one at first login. Nobody is signed in by the sign-up itself, so only the owner of the mailbox can use the account.
     [AllowAnonymous, HttpGet("register")]
-    public IActionResult Register() => User.Identity?.IsAuthenticated == true ? LocalRedirect(Url.Content("~/")) : View(new SignupVm());
+    public async Task<IActionResult> Register(string? z, [FromServices] IOrderPageStore pages)
+    {
+        if (User.Identity?.IsAuthenticated == true) return LocalRedirect(Url.Content("~/"));
+        // Operator 2026-12-03: opened from the Zalo OA's step 2, the phone verified there is filled in.
+        var vm = new SignupVm();
+        if (await pages.InvitePhoneAsync(z) is string phone) { vm.Phone = phone; ViewData["InvitePhone"] = phone; }
+        return View(vm);
+    }
 
     [AllowAnonymous, HttpPost("register"), EnableRateLimiting("login")]
     public async Task<IActionResult> Register(SignupVm vm, [FromServices] ISignupStore signups, [FromServices] TAPortal.Integrations.Notifications.NotificationSettings notifications)

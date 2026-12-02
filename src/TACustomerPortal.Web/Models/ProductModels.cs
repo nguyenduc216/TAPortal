@@ -34,4 +34,7 @@ public sealed class ProductInput
     /// <summary>Operator 2026-12-03: details shown on the product's sale page.</summary>
     [StringLength(2000, ErrorMessage = "Mô tả tối đa 2000 ký tự.")]
     public string? Description { get; set; }
+
+    /// <summary>Operator 2026-12-03: listed in step 2 of the system Zalo OA (companies sharing the OA only).</summary>
+    public bool ShowOnZaloOa { get; set; }
 }

@@ -167,6 +167,16 @@ public sealed class SafeZaloOaChatTests
         public Task<ZaloOaOrder?> OrderAsync(Guid customerId, Guid orderId, CancellationToken ct = default) =>
             Task.FromResult(Orders.FirstOrDefault(o => o.CustomerId == customerId && o.OrderId == orderId));
         public List<ZaloOaInvoice> Invoices { get; } = [];
+        public List<ZaloOaMenuProduct> Menu { get; } = [new(Guid.NewGuid(), "Gói Doanh nghiệp", 1_799_000m, "Gói", "tok_dn")];
+        public Dictionary<string, string> Invites { get; } = [];
+        public Task<IReadOnlyList<ZaloOaMenuProduct>> MenuProductsAsync(IReadOnlySet<string> taxCodes, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<ZaloOaMenuProduct>>(Menu);
+        public Task<string?> IssueInviteAsync(string phone, string userId, DateTime expiresUtc, CancellationToken ct = default)
+        {
+            var token = "inv" + Invites.Count;
+            Invites[token] = phone;
+            return Task.FromResult<string?>(token);
+        }
         public Dictionary<Guid, string> InvoiceSent { get; } = [];
         public Task<IReadOnlyList<ZaloOaInvoice>> IssuedInvoicesAsync(DateTime sinceUtc, IReadOnlySet<string> taxCodes, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<ZaloOaInvoice>>(Invoices.Where(i => !InvoiceSent.ContainsKey(i.OrderId)).ToList());
@@ -290,7 +300,8 @@ public sealed class SafeZaloOaChatTests
         Assert.Null(chats.Users["881"].Phone);
         await Say("881", "p3", code[..3] + " " + code[3..]);
         Assert.Equal(1, await chat.ProcessAsync());
-        var (user, text, image) = transport.Chats[^1];
+        Assert.Contains("BƯỚC 2", transport.Chats[^1].Text);                                 // then the step-2 menu (operator 2026-12-03)
+        var (user, text, image) = transport.Chats[^2];
         Assert.Equal(("881", "https://hoadon.example.vn/pay/tok_1/qr.png"), (user, image));
         Assert.Contains("DH261201-0002", text);
         Assert.Contains("300.000 ₫", text);                                                  // what is left to pay
@@ -376,9 +387,24 @@ public sealed class SafeZaloOaChatTests
 
         await Say("881", "w2", "Mã liên kết " + code.ToLowerInvariant());
         await chat.ProcessAsync();
-        Assert.Equal(("881", ZaloOaChatText.Linked), (transport.Chats[^1].User, transport.Chats[^1].Text));
+        // Operator 2026-12-03: once linked, step 2: the menu with links carrying the verified phone.
+        var menu = transport.Chats[^1];
+        Assert.Equal("881", menu.User);
+        Assert.StartsWith("Đã xác thực số 0912***678.", menu.Text);
+        Assert.Contains("BƯỚC 2", menu.Text);
+        Assert.Contains("1. Đăng ký dùng Hóa đơn tự động: https://app.hoadontudong.vn/account/register?z=", menu.Text);
+        Assert.Contains("2. Gói Doanh nghiệp - 1.799.000 ₫/Gói: https://app.hoadontudong.vn/sp/tok_dn?z=", menu.Text);
+        Assert.Equal("0912345678", chats.Invites.Values.Last());
         Assert.True(await chats.PhoneLinkedAsync("0912345678"));
         Assert.Empty(transport.Zns);                                                             // no ZNS code was needed
+
+        // A number picks a line; MENU sends the list again.
+        await Say("881", "m1", "2");
+        await chat.ProcessAsync();
+        Assert.StartsWith("Gói Doanh nghiệp - 1.799.000 ₫/Gói\nMở trang để xem chi tiết và tiến hành mua: https://app.hoadontudong.vn/sp/tok_dn?z=", transport.Chats[^1].Text);
+        await Say("881", "m2", "menu");
+        await chat.ProcessAsync();
+        Assert.Contains("BƯỚC 2", transport.Chats[^1].Text);
 
         await Say("882", "w3", code);                                                            // used once only
         await chat.ProcessAsync();

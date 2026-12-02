@@ -24,6 +24,7 @@ public sealed class ProductsController(ICurrentCustomerContext customer, IProduc
         if (!CanManage(m)) return Forbid();
         // "Đơn giá đã gồm VAT" starts as Cài đặt thanh toán says (operator 2026-12-01).
         var input = new ProductInput { PriceIncludesTax = (await payments.SettingsAsync(m.CustomerId)).PricesIncludeTaxDefault };
+        ViewData["SharesOa"] = await SharesOaAsync(m);
         return View("Edit", new ProductEditVm(input, null, []));
     }
 
@@ -34,7 +35,8 @@ public sealed class ProductsController(ICurrentCustomerContext customer, IProduc
         if (!CanManage(m)) return Forbid();
         if (await products.ProductAsync(m.CustomerId, id) is not { } p) return NotFound();
         var input = new ProductInput { Id = p.Id, Name = p.Name, UnitName = p.UnitName, Price = p.Price, PriceIncludesTax = p.PriceIncludesTax, TaxRate = p.TaxRateCode, IsActive = p.IsActive,
-            Description = p.Description };
+            Description = p.Description, ShowOnZaloOa = p.ShowOnZaloOa };
+        ViewData["SharesOa"] = await SharesOaAsync(m);
         return View(new ProductEditVm(input, Version(p), await products.ProductPricesAsync(m.CustomerId, id), await SaleUrlAsync(m.CustomerId, id)));
     }
 
@@ -60,7 +62,8 @@ public sealed class ProductsController(ICurrentCustomerContext customer, IProduc
             return View("Edit", new ProductEditVm(input, existing is null ? null : Version(existing), existing is null ? [] : await products.ProductPricesAsync(m.CustomerId, existing.Id)));
         }
         var product = new Product(input.Id, input.Name.Trim(), string.IsNullOrWhiteSpace(input.UnitName) ? null : input.UnitName.Trim(), input.Price!.Value, input.TaxRate, input.IsActive, null,
-            PriceIncludesTax: input.PriceIncludesTax, Description: string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim());
+            PriceIncludesTax: input.PriceIncludesTax, Description: string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim(),
+            ShowOnZaloOa: input.ShowOnZaloOa && await SharesOaAsync(m));
         await products.SaveProductAsync(m.CustomerId, product, picture, removeImage, Actor);
         Flash(input.Id == Guid.Empty ? $"Đã thêm sản phẩm {product.Name}." : $"Đã cập nhật sản phẩm {product.Name}.");
         return RedirectToAction(nameof(Index));
@@ -97,6 +100,14 @@ public sealed class ProductsController(ICurrentCustomerContext customer, IProduc
     }
 
     private static string? Version(Product p) => p.ImageAt is DateTime at ? LogoImage.Version(at) : null;
+
+    /// <summary>Whether this company shares the system Zalo OA (T.A itself): only its products can be listed in the OA's step 2.</summary>
+    private async Task<bool> SharesOaAsync(CustomerMembership m)
+    {
+        if (m.TaxCode is null || HttpContext.RequestServices.GetService<TAPortal.Integrations.Notifications.NotificationSettings>() is not { } settings) return false;
+        try { return (await settings.SharedTaxCodesAsync(HttpContext.RequestAborted)).Contains(m.TaxCode.Trim()); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return false; }
+    }
 
     /// <summary>
     /// Operator 2026-12-03: the product's own sale page (/sp/{token}) and its QR, made once for the product; the link always

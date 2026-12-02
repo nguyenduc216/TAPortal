@@ -14,16 +14,32 @@ namespace TACustomerPortal.Web.Controllers;
 /// </summary>
 [AllowAnonymous, Route("sp/{token}"), PaymentsDataUnavailable]
 [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
-public sealed class SaleController(IProductStore products, ProductSales sales) : Controller
+public sealed class SaleController(IProductStore products, ProductSales sales, IOrderPageStore pages) : Controller
 {
+    /// <summary>
+    /// z: a step-2 link of the Zalo OA (operator 2026-12-03) carries the verified phone; the seller's own customer with that phone
+    /// fills the form. Only that verified link shows a customer's details, never a phone typed on the page.
+    /// </summary>
     [HttpGet(""), EnableRateLimiting("pay")]
-    public async Task<IActionResult> Index(string token) =>
-        await products.SaleProductAsync(token) is { } sale ? View(new SalePageVm(token, sale, new SaleInput(), null, null)) : NotFound();
-
-    [HttpPost(""), EnableRateLimiting("lookup")]
-    public async Task<IActionResult> Buy(string token, SaleInput input)
+    public async Task<IActionResult> Index(string token, string? z)
     {
         if (await products.SaleProductAsync(token) is not { } sale) return NotFound();
+        var input = new SaleInput();
+        if (await pages.InvitePhoneAsync(z) is string phone)
+        {
+            input.Phone = phone;
+            if (await sales.KnownBuyerAsync(sale.CustomerId, phone) is { } known)
+                (input.Name, input.TaxCode, input.Address, input.Email) = (known.Name, known.TaxCode, known.Address, known.Email);
+        }
+        return View(new SalePageVm(token, sale, input, null, null, input.Phone is not null ? z : null, input.Phone is not null));
+    }
+
+    [HttpPost(""), EnableRateLimiting("lookup")]
+    public async Task<IActionResult> Buy(string token, SaleInput input, string? z)
+    {
+        if (await products.SaleProductAsync(token) is not { } sale) return NotFound();
+        var invited = await pages.InvitePhoneAsync(z);
+        if (invited is not null) input.Phone = invited;
         var result = await sales.BuyAsync(sale, input, HttpContext.RequestAborted);
         if (result.PayToken is string pay)
         {
@@ -33,7 +49,7 @@ public sealed class SaleController(IProductStore products, ProductSales sales) :
             return Redirect(Url.Action("Index", "Pay", new { token = pay }) ?? "/");
         }
         Response.StatusCode = StatusCodes.Status400BadRequest;
-        return View("Index", new SalePageVm(token, sale, input, result.Error, result.FieldErrors));
+        return View("Index", new SalePageVm(token, sale, input, result.Error, result.FieldErrors, invited is null ? null : z, invited is not null));
     }
 
     /// <summary>The QR of this sale page (seller's "Tải ảnh QR"); always the public address so it works on any printout.</summary>
@@ -56,7 +72,8 @@ public sealed class SaleController(IProductStore products, ProductSales sales) :
     }
 }
 
-public sealed record SalePageVm(string Token, SaleProduct Sale, SaleInput Input, string? Error, IReadOnlyDictionary<string, string>? FieldErrors)
+public sealed record SalePageVm(string Token, SaleProduct Sale, SaleInput Input, string? Error, IReadOnlyDictionary<string, string>? FieldErrors, string? Invite = null,
+    bool PhoneVerified = false)
 {
     public string? FieldError(string name) => FieldErrors is not null && FieldErrors.TryGetValue(name, out var e) ? e : null;
 }

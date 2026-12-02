@@ -105,6 +105,10 @@ public sealed partial class ProductSales(IPaymentStore store, IOrderPageStore pa
         return new(token, order.OrderNo, zaloSent, null);
     }
 
+    /// <summary>The seller's own active customer with this phone (as phone or Zalo), to fill the form from a verified OA link.</summary>
+    public async Task<Contact?> KnownBuyerAsync(Guid customerId, string? phone) =>
+        Phone(phone) is string p ? (await store.ContactsAsync(customerId)).FirstOrDefault(c => c.IsActive && (Phone(c.Phone) == p || Phone(c.Zalo) == p)) : null;
+
     /// <summary>The seller's own active customer with this phone (as phone or Zalo); else a new one from what the buyer typed.</summary>
     private async Task<Contact?> BuyerAsync(Guid customerId, string phone, string? tax, SaleInput input, string? email, string productName, CancellationToken ct)
     {

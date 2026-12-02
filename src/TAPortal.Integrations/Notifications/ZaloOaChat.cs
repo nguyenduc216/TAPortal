@@ -72,16 +72,35 @@ public static partial class ZaloOaChatText
     public const string AskTitle = "Nhận thông báo từ Hóa đơn tự động qua Zalo";
     // Operator 2026-12-02: someone who finds the OA on Zalo (not from the website) must learn here where the link code comes
     // from and that the Zalo phone works too; one syntax, HD-…, for both.
+    // Operator 2026-12-03 (brochure with the OA QR): the welcome is step 1 of trying T.A's services by oneself: verify the
+    // Zalo phone; then step 2 lists the choices (MenuText). One syntax, HD-…, as before.
     public const string AskText =
-        "Chào bạn! Để nhận mã QR thanh toán và thông báo của Hóa đơn tự động qua Zalo, vui lòng liên kết số điện thoại theo 1 trong 2 cách:\n\n" +
-        "CÁCH 1 - Lấy mã liên kết trên website\n" +
-        "1. Đăng nhập https://app.hoadontudong.vn\n" +
-        "2. Ở trang Tổng quan, bấm bước \"Quan tâm Zalo OA\" (hoặc mở mục Ứng dụng trên Zalo) để xem mã liên kết dạng HD-XXXXXX\n" +
-        "3. Nhắn mã đó vào đây, ví dụ: HD-7K3Q9P\n\n" +
-        "CÁCH 2 - Dùng số điện thoại Zalo\n" +
-        "1. Nhắn vào đây theo cú pháp HD-số điện thoại Zalo của bạn, ví dụ: HD-0912345678\n" +
+        "Cảm ơn bạn đã quan tâm Zalo OA Tư vấn giải pháp T.A!\n\n" +
+        "Để trải nghiệm hệ sinh thái của T.A (Hóa đơn tự động: thu tiền bằng QR, tự xuất hóa đơn điện tử, báo qua Zalo), " +
+        "và nhận thông báo, mã QR thanh toán, hóa đơn điện tử qua Zalo, vui lòng xác thực số điện thoại:\n\n" +
+        "BƯỚC 1 - XÁC THỰC SỐ ĐIỆN THOẠI\n" +
+        "1. Nhắn vào đây: HD-số điện thoại Zalo của bạn, ví dụ: HD-0912345678\n" +
         "2. Hệ thống gửi mã xác minh 6 số qua Zalo tới số đó\n" +
-        "3. Nhắn lại 6 số đó vào đây là xong.";
+        "3. Nhắn lại 6 số đó vào đây\n\n" +
+        "Đã có tài khoản Hóa đơn tự động? Nhắn mã liên kết HD-XXXXXX ở trang Tổng quan (https://app.hoadontudong.vn) để liên kết ngay.";
+
+    /// <summary>A product offered in step 2 (T.A's own catalogue: products marked "Hiện trong lựa chọn Zalo OA").</summary>
+    public static string MenuText(string phone, string registerUrl, IReadOnlyList<(string Label, string Url)> products)
+    {
+        var text = $"Đã xác thực số {Mask(phone)}. Các thông báo, mã QR thanh toán và hóa đơn điện tử sẽ được gửi tại đây.\n\n" +
+            "BƯỚC 2 - CHỌN ĐIỀU BẠN MUỐN LÀM (nhắn số hoặc bấm link):\n" +
+            $"1. Đăng ký dùng Hóa đơn tự động: {registerUrl}\n";
+        for (var n = 0; n < products.Count; n++) text += $"{n + 2}. {products[n].Label}: {products[n].Url}\n";
+        return text + "\nNhắn MENU để xem lại danh sách này.";
+    }
+
+    /// <summary>The choice a linked user typed: 0 for MENU, 1.. for a line of the menu; null otherwise.</summary>
+    public static int? MenuChoice(string? text)
+    {
+        var t = (text ?? "").Trim().TrimEnd('.').ToUpperInvariant();
+        if (t is "MENU" or "BAT DAU" or "BẮT ĐẦU") return 0;
+        return t.Length is 1 or 2 && int.TryParse(t, out var n) && n is >= 1 and <= 9 ? n : null;
+    }
     public const string TooManyCodes = "Bạn đã yêu cầu quá nhiều mã xác minh. Vui lòng thử lại sau 1 giờ.";
     public const string CodeNotSent = "Không gửi được mã xác minh tới số này. Vui lòng kiểm tra lại số điện thoại đăng ký Zalo của bạn.";
     public const string CodeWrong = "Mã xác minh không đúng hoặc đã hết hạn. Nhắn lại HD-số điện thoại Zalo (ví dụ HD-0912345678) để nhận mã mới.";
@@ -186,6 +205,9 @@ public sealed record ZaloOaEvent(string EventName, string? UserId, string? Messa
 /// <summary>An open order of a company sharing T.A's OA, with what the chat needs.</summary>
 public sealed record ZaloOaOrder(Guid OrderId, Guid CustomerId, string OrderNo, string CompanyName, decimal Amount, decimal PaidAmount, string? Token, string? BuyerPhone);
 
+/// <summary>A product listed in step 2 of the OA onboarding (operator 2026-12-03); price including VAT.</summary>
+public sealed record ZaloOaMenuProduct(Guid ProductId, string Name, decimal PriceWithTax, string? UnitName, string SaleToken);
+
 /// <summary>An order whose e-invoice was issued, as the chat announces it (operator 2026-12-02).</summary>
 public sealed record ZaloOaInvoice(Guid OrderId, Guid CustomerId, string OrderNo, string CompanyName, string? Token, string? BuyerPhone,
     string? InvoiceNumber, string? LookupCode, DateTime? IssuedAtUtc, decimal Amount);
@@ -242,6 +264,11 @@ public interface IZaloOaChatStore
         Task.FromResult<IReadOnlyList<ZaloOaInvoice>>([]);
     /// <summary>Records that the order's issued invoice went to a chat; false when it was recorded already (sent once only).</summary>
     Task<bool> MarkInvoiceSentAsync(Guid orderId, string userId, string result, CancellationToken ct = default) => Task.FromResult(false);
+    /// <summary>Active products marked "Hiện trong lựa chọn Zalo OA" of the companies sharing the OA (their sale token is made when missing).</summary>
+    Task<IReadOnlyList<ZaloOaMenuProduct>> MenuProductsAsync(IReadOnlySet<string> taxCodes, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<ZaloOaMenuProduct>>([]);
+    /// <summary>A link token carrying this verified phone to the sign-up and sale pages until <paramref name="expiresUtc"/>; null when not stored.</summary>
+    Task<string?> IssueInviteAsync(string phone, string userId, DateTime expiresUtc, CancellationToken ct = default) => Task.FromResult<string?>(null);
 }
 
 public sealed partial class SqlZaloOaChatStore(IConfiguration configuration) : IZaloOaChatStore
@@ -535,6 +562,54 @@ ORDER BY o.InvoiceIssuedAt
         return list;
     }
 
+    public async Task<IReadOnlyList<ZaloOaMenuProduct>> MenuProductsAsync(IReadOnlySet<string> taxCodes, CancellationToken ct = default)
+    {
+        if (taxCodes.Count == 0) return [];
+        var args = new List<(string, object?)>();
+        var filter = TaxFilter(taxCodes, args);
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, $"""
+IF COL_LENGTH(N'dbo.CustomerProducts', N'ShowOnZaloOa') IS NOT NULL
+EXEC sp_executesql N'SELECT TOP (8) p.Id,p.CustomerId,p.Name,p.Price,p.PriceIncludesTax,p.TaxRateCode,p.UnitName,p.SaleToken
+FROM dbo.CustomerProducts p JOIN dbo.Customers c ON c.Id=p.CustomerId AND c.IsDeleted=0 AND c.IsActive=1
+WHERE p.ShowOnZaloOa=1 AND p.IsActive=1 AND {filter.Replace("'", "''")} ORDER BY p.Price, p.Name', N'{string.Join(",", args.Select(a => a.Item1 + " varchar(20)"))}', {string.Join(",", args.Select(a => a.Item1 + "=" + a.Item1))}
+""", [.. args]);
+        var rows = new List<(Guid Id, Guid Customer, string Name, decimal Price, bool Incl, string Tax, string? Unit, string? Token)>();
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+            while (await r.ReadAsync(ct))
+                rows.Add((r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetDecimal(3), r.GetBoolean(4), r.GetString(5), r.IsDBNull(6) ? null : r.GetString(6), r.IsDBNull(7) ? null : r.GetString(7)));
+        var list = new List<ZaloOaMenuProduct>();
+        foreach (var x in rows)
+        {
+            var token = x.Token;
+            if (token is null)
+            {
+                await using var t = Command(cn, """
+UPDATE dbo.CustomerProducts SET SaleToken=@t WHERE Id=@p AND CustomerId=@c AND SaleToken IS NULL;
+SELECT SaleToken FROM dbo.CustomerProducts WHERE Id=@p AND CustomerId=@c;
+""", ("@t", Base64Url(RandomNumberGenerator.GetBytes(24))), ("@p", x.Id), ("@c", x.Customer));
+                token = await t.ExecuteScalarAsync(ct) as string;
+            }
+            if (token is null) continue;
+            // The catalogue price includes VAT unless the product says otherwise (same rule as the order form).
+            var rate = int.TryParse(x.Tax, out var pct) && pct > 0 ? pct : 0;
+            var price = x.Incl ? x.Price : Math.Round(x.Price * (100 + rate) / 100m, 0, MidpointRounding.AwayFromZero);
+            list.Add(new(x.Id, x.Name, price, x.Unit, token));
+        }
+        return list;
+    }
+
+    public async Task<string?> IssueInviteAsync(string phone, string userId, DateTime expiresUtc, CancellationToken ct = default)
+    {
+        var token = Base64Url(RandomNumberGenerator.GetBytes(24));
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, """
+IF OBJECT_ID(N'dbo.ZaloOaInvites', N'U') IS NULL SELECT 0;
+ELSE BEGIN INSERT dbo.ZaloOaInvites(Token,Phone,ZaloUserId,ExpiresAt) VALUES(@t,@p,@u,@e); SELECT 1; END
+""", ("@t", token), ("@p", phone), ("@u", userId), ("@e", expiresUtc));
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct)) == 1 ? token : null;
+    }
+
     public async Task<bool> MarkInvoiceSentAsync(Guid orderId, string userId, string result, CancellationToken ct = default)
     {
         await using var cn = await Open(ct);
@@ -656,6 +731,9 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
             if (code is null && e.EventName != "follow" && await chats.AskedSinceAsync(user, now - ZaloOaChatText.ChatWindow, ct)) return ("Đã ghi nhận tương tác", false);
             return (await ReplyAsync(settings, user, ZaloOaChatText.AskText, null, ct) ?? ZaloOaChatText.AskedResult, false);
         }
+        // Operator 2026-12-03: a linked user picks a line of the step-2 menu by its number, or asks for the menu again.
+        if (code is null && e.EventName == "user_send_text" && ZaloOaChatText.MenuChoice(e.Text) is int choice)
+            return (await SendChoiceAsync(settings, user, linked, choice, clock.GetUtcNow().UtcDateTime, ct) ?? $"Đã gửi lựa chọn {choice}", false);
         if (code is null) return ("Đã ghi nhận tương tác", false);
         var order = (await chats.OpenOrdersAsync(code, settings.TaxCodes, ct))
             .FirstOrDefault(o => NotificationCatalog.ZaloPhone(o.BuyerPhone) is string p && TemporaryPasswordZns.LocalPhone(p) == linked);
@@ -717,7 +795,7 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         await chats.PassCheckAsync(check.Id, ct);
         await chats.LinkUserAsync(user, check.Phone, now, ct);
         var sentNow = await SendOrdersAsync(settings, now - ZaloOaChatText.ChatWindow, new Dictionary<string, string> { [check.Phone] = user }, ct);
-        if (sentNow == 0 && await ReplyAsync(settings, user, ZaloOaChatText.Linked, null, ct) is string failed) return (failed, false);
+        if (await SendMenuAsync(settings, user, check.Phone, now, ct) is string failed) return (failed, false);
         return ($"Đã liên kết số điện thoại bằng mã từ Hóa đơn tự động, gửi {sentNow} mã QR", sentNow > 0);
     }
 
@@ -734,8 +812,41 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         await chats.PassCheckAsync(check.Id, ct);
         await chats.LinkUserAsync(user, check.Phone, now, ct);
         var sentNow = await SendOrdersAsync(settings, now - ZaloOaChatText.ChatWindow, new Dictionary<string, string> { [check.Phone] = user }, ct);
-        if (sentNow == 0 && await ReplyAsync(settings, user, ZaloOaChatText.Linked, null, ct) is string failed) return (failed, false);
+        if (await SendMenuAsync(settings, user, check.Phone, now, ct) is string failed) return (failed, false);
         return ($"Đã xác minh và liên kết số điện thoại, gửi {sentNow} mã QR", sentNow > 0);
+    }
+
+    public static readonly TimeSpan InviteLifetime = TimeSpan.FromDays(7);
+
+    /// <summary>Step 2: the links of the menu, each carrying the verified phone for <see cref="InviteLifetime"/>.</summary>
+    private async Task<(string Register, IReadOnlyList<(string Label, string Url)> Products)> MenuLinksAsync(ZaloOaChatSettings settings, string user, string phone, DateTime now, CancellationToken ct)
+    {
+        var invite = await chats.IssueInviteAsync(phone, user, now + InviteLifetime, ct);
+        var z = invite is null ? "" : "?z=" + Uri.EscapeDataString(invite);
+        var products = (await chats.MenuProductsAsync(settings.TaxCodes, ct))
+            .Select(p => ($"{p.Name} - {ZaloOaChatText.Money(p.PriceWithTax)}{(p.UnitName is { Length: > 0 } u ? "/" + u : "")}", $"{PayBaseUrl}/sp/{Uri.EscapeDataString(p.SaleToken)}{z}"))
+            .ToList();
+        return ($"{PayBaseUrl}/account/register{z}", products);
+    }
+
+    /// <summary>Sends the step-2 menu; null when sent, else why not.</summary>
+    private async Task<string?> SendMenuAsync(ZaloOaChatSettings settings, string user, string phone, DateTime now, CancellationToken ct)
+    {
+        var (register, products) = await MenuLinksAsync(settings, user, phone, now, ct);
+        return await ReplyAsync(settings, user, ZaloOaChatText.MenuText(phone, register, products), null, ct);
+    }
+
+    /// <summary>A line of the menu by its number (0: the whole menu again); null when sent, else why not.</summary>
+    private async Task<string?> SendChoiceAsync(ZaloOaChatSettings settings, string user, string phone, int choice, DateTime now, CancellationToken ct)
+    {
+        var (register, products) = await MenuLinksAsync(settings, user, phone, now, ct);
+        var text = choice switch
+        {
+            1 => $"Đăng ký dùng Hóa đơn tự động, số điện thoại {ZaloOaChatText.Mask(phone)} đã điền sẵn: {register}",
+            _ when choice >= 2 && choice - 2 < products.Count => $"{products[choice - 2].Label}\nMở trang để xem chi tiết và tiến hành mua: {products[choice - 2].Url}",
+            _ => ZaloOaChatText.MenuText(phone, register, products),
+        };
+        return await ReplyAsync(settings, user, text, null, ct);
     }
 
     /// <summary>Whether the OA can chat with the buyer of these phones (the contact's Zalo number first, then the phone).</summary>

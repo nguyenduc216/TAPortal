@@ -145,6 +145,11 @@ public sealed class NotificationSettings(INotificationStore store, ISecretProtec
         return result.Ok ? null : result.Error ?? "Gửi tin Zalo thất bại.";
     }
 
+    /// <summary>The companies sharing the system Zalo OA (operator 2026-12-03: their products may be listed in the OA's step 2).</summary>
+    public async Task<IReadOnlySet<string>> SharedTaxCodesAsync(CancellationToken ct = default) =>
+        (await store.ChannelsAsync(NotificationScope.System, null, ct)).FirstOrDefault(x => x.Channel == NotificationChannelKind.ZaloOa && x.IsEnabled) is { } c
+        && NotificationCatalog.TaxCodes(c.Settings.GetValueOrDefault("sharedTaxCodes")) is { } codes ? codes : new HashSet<string>();
+
     /// <summary>The ID of T.A's Zalo OA set on the SYSTEM channel in Admin (operator 2026-12-01); null when the channel is off or has none.</summary>
     public async Task<string?> SystemOaIdAsync(CancellationToken ct = default) =>
         (await store.ChannelsAsync(NotificationScope.System, null, ct)).FirstOrDefault(x => x.Channel == NotificationChannelKind.ZaloOa && x.IsEnabled) is { } c

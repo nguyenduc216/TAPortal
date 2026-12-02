@@ -32,6 +32,11 @@ public interface IOrderPageStore
     /// code is not unique.
     /// </summary>
     Task<InvoiceLookupHit?> InvoiceByLookupAsync(string lookupCode) => Task.FromResult<InvoiceLookupHit?>(null);
+    /// <summary>
+    /// The phone verified in the Zalo OA that a step-2 link carries (operator 2026-12-03, dbo.ZaloOaInvites, 7 days); null when
+    /// the token is unknown or expired.
+    /// </summary>
+    Task<string?> InvitePhoneAsync(string? token) => Task.FromResult<string?>(null);
 }
 
 /// <summary>An issued e-invoice found by its lookup code.</summary>
@@ -39,6 +44,18 @@ public sealed record InvoiceLookupHit(Guid CustomerId, Guid OrderId, string Orde
 
 public sealed class SqlOrderPageStore(IConfiguration configuration) : IOrderPageStore
 {
+    public async Task<string?> InvitePhoneAsync(string? token)
+    {
+        if (string.IsNullOrWhiteSpace(token) || token.Length > 40) return null;
+        await using var cn = await Open();
+        await using var cmd = new SqlCommand("""
+IF OBJECT_ID(N'dbo.ZaloOaInvites', N'U') IS NOT NULL
+SELECT Phone FROM dbo.ZaloOaInvites WHERE Token=@t AND ExpiresAt>SYSUTCDATETIME()
+""", cn);
+        cmd.Parameters.Add("@t", SqlDbType.VarChar, 40).Value = token;
+        return await cmd.ExecuteScalarAsync() as string;
+    }
+
     public async Task<InvoiceLookupHit?> InvoiceByLookupAsync(string lookupCode)
     {
         await using var cn = await Open();
