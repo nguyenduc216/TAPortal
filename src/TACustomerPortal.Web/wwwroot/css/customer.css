@@ -1297,3 +1297,11 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-zalo-note { display: flex; align-items: center; gap: 6px; margin-top: 5px; color: #15803D; font-size: 12px; }
 .cp-zalo-note[hidden] { display: none; }
 .cp-zalo-note .ta-icon, .cp-zalo-note svg { width: 14px; height: 14px; flex: none; }
+
+/* Form checks (operator 2026-12-02): a soft red message under the wrong field instead of the browser's bubble. */
+.is-invalid .cp-input, .is-invalid .cp-input:focus { border-color: #F04438; box-shadow: 0 0 0 3px rgba(240, 68, 56, .14); background: #FFFBFA; }
+.is-invalid .cp-input-wrap > .ta-icon { color: #D92D20; }
+.cp-invalid-msg { display: flex; align-items: flex-start; gap: 6px; margin-top: 6px; padding: 7px 10px; border-radius: 10px; background: #FEF3F2;
+    border: 1px solid #FECDCA; color: #B42318; font-size: 12.5px; line-height: 1.4; animation: cp-invalid-in .18s ease-out both; }
+.cp-invalid-msg .ta-icon { width: 15px; height: 15px; flex: none; margin-top: 1px; }
+@keyframes cp-invalid-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }

@@ -4,7 +4,7 @@ using TAPortal.Shared;
 namespace TACustomerPortal.Web.Services;
 
 /// <summary>A company signing itself up: the company (dbo.Customers), its first user (dbo.Users) and the OWNER membership.</summary>
-public sealed record SignupRequest(string? TaxCode, string CompanyName, string CustomerType, string? Address, string ContactName, string Email, string Phone, string PasswordHash, string? Ip, string? TermsVersion = null, string? Username = null);
+public sealed record SignupRequest(string? TaxCode, string CompanyName, string CustomerType, string? Address, string ContactName, string? Email, string Phone, string PasswordHash, string? Ip, string? TermsVersion = null, string? Username = null);
 
 public enum SignupOutcome { Created, TaxCodeTaken, EmailTaken, AuditUnavailable, UsernameTaken }
 
@@ -35,8 +35,10 @@ public sealed class SqlSignupStore(IConfiguration configuration) : ISignupStore
         {
             if (x.TaxCode is not null && await Exists(cn, tx, "SELECT 1 FROM dbo.Customers WITH (UPDLOCK, HOLDLOCK) WHERE TaxCode=@v AND IsDeleted=0", x.TaxCode))
             { await tx.RollbackAsync(); return new(SignupOutcome.TaxCodeTaken); }
-            var normalizedEmail = x.Email.ToUpperInvariant();
-            if (await Exists(cn, tx, "SELECT 1 FROM dbo.Users WITH (UPDLOCK, HOLDLOCK) WHERE (NormalizedUsername=@v OR NormalizedEmail=@v) AND IsDeleted=0", normalizedEmail))
+            // Operator 2026-12-02: the email is optional.
+            var normalizedEmail = x.Email?.ToUpperInvariant();
+            if (normalizedEmail is not null
+                && await Exists(cn, tx, "SELECT 1 FROM dbo.Users WITH (UPDLOCK, HOLDLOCK) WHERE (NormalizedUsername=@v OR NormalizedEmail=@v) AND IsDeleted=0", normalizedEmail))
             { await tx.RollbackAsync(); return new(SignupOutcome.EmailTaken); }
 
             // The tax code is the customer code; a legacy customer may already use it as a code without a tax code.
@@ -62,7 +64,7 @@ public sealed class SqlSignupStore(IConfiguration configuration) : ISignupStore
             }
             else
             {
-                var baseName = UsernameRules.FromEmail(x.Email);
+                var baseName = x.Email is null ? "user" : UsernameRules.FromEmail(x.Email);
                 username = baseName;
                 for (var n = 2; await Exists(cn, tx, "SELECT 1 FROM dbo.Users WITH (UPDLOCK, HOLDLOCK) WHERE NormalizedUsername=@v", username.ToUpperInvariant()); n++)
                     username = baseName + n.ToString(System.Globalization.CultureInfo.InvariantCulture);

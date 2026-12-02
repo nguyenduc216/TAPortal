@@ -73,7 +73,8 @@ public sealed class SafeCustomerSignupTests
         Assert.DoesNotMatch(@"(?i)\b(tingee|heno)\b|T\.A\b", maker.Replace(mail.HtmlBody + mail.TextBody, ""));
 
         var done = WebUtility.HtmlDecode(await c.GetStringAsync("/account/register/done"));
-        Assert.Contains("Thông tin đăng nhập đã gửi đến", done);
+        Assert.Contains("Thông tin đăng nhập cũng đã gửi đến", done);
+        Assert.Contains("Tên đăng nhập: <strong>thunghiem</strong>", done);
         Assert.Contains("ke.toan@example.vn", done);
         Assert.Equal(HttpStatusCode.Redirect, (await c.GetAsync("/account/register/done")).StatusCode);   // shown once
     }
@@ -105,7 +106,9 @@ public sealed class SafeCustomerSignupTests
         Assert.Empty(mails.Sent);
         var done = WebUtility.HtmlDecode(await c.GetStringAsync("/account/register/done"));
         Assert.Contains("chưa gửi được email", done);
-        Assert.Contains("Quên mật khẩu", done);
+        // Operator 2026-12-02: neither Zalo (not set up here) nor email delivered it, so the temporary password is shown once.
+        Assert.Contains("Mật khẩu tạm của bạn", done);
+        Assert.Contains("data-cp-signup-password", done);
     }
 
     [Theory]
@@ -164,10 +167,10 @@ public sealed class SafeCustomerSignupTests
         var page = await c.GetStringAsync("/account/register");
         Assert.Contains("data-cp-username-source", page);
         Assert.Contains("data-cp-username", page);
-        Assert.Contains("Email nhận mật khẩu", WebUtility.HtmlDecode(page));
+        Assert.Contains("Email (không bắt buộc)", WebUtility.HtmlDecode(page));
         Assert.DoesNotContain("dùng để đăng nhập", WebUtility.HtmlDecode(page));
         // Operator 2026-12-02: required fields are marked, the address is required, and "Đăng ký" waits for the terms box.
-        Assert.Equal(7, Regex.Matches(page, "class=\"cp-label is-required\"").Count);   // tax code, name, address, contact, phone, username, email
+        Assert.Equal(6, Regex.Matches(page, "class=\"cp-label is-required\"").Count);   // tax code, name, address, contact, phone, username (email optional)
         Assert.Contains("data-cp-terms-submit", page);
         // Operator 2026-12-02: the phone field asks whether the number is linked to the system Zalo OA (yes/no only).
         Assert.Contains("data-cp-zalo-phone=\"/account/zalo-check\"", page);
@@ -180,6 +183,10 @@ public sealed class SafeCustomerSignupTests
         var form = Form(); form["Username"] = "  TuVan.TA ";
         await Post(c, "/account/register", await Token(c), form);
         Assert.Equal("tuvan.ta", Assert.Single(signups.Requests).Username);
+        // Operator 2026-12-02: the email is optional.
+        var noMail = Form(); noMail["Email"] = ""; noMail["Username"] = "khongemail";
+        await Post(c, "/account/register", await Token(c), noMail);
+        Assert.Null(signups.Requests[^1].Email);
     }
 
     [Fact]

@@ -5,7 +5,7 @@
         <span class="cp-brand"><img src="~/images/logo.png" class="cp-brand__logo" alt="" width="34" height="34" /><span class="cp-brand__text">Hóa đơn tự động<small>Thu tiền &amp; xuất hóa đơn</small></span></span>
         <div class="cp-auth__headline">
             <h1>Chào mừng bạn đến với <em>Hóa đơn tự động.</em></h1>
-            <p>Đăng nhập bằng thông tin trong email, đổi mật khẩu rồi chọn gói dịch vụ để bắt đầu.</p>
+            <p>Đăng nhập bằng mật khẩu tạm gửi qua Zalo, đổi mật khẩu rồi chọn gói dịch vụ để bắt đầu.</p>
         </div>
         <partial name="_AuthShowcase" />
     </section>
@@ -14,20 +14,29 @@
         <div class="cp-auth__card" data-cp-signup-done>
             <div class="cp-eyebrow">Hóa đơn tự động</div>
             <h2>Đăng ký thành công</h2>
-            @if (Model.EmailSent)
-            {
-                <div class="cp-note" role="status">@UiIcon.Render("mail")<div>Tài khoản <strong>@Model.Name</strong> đã được tạo. Thông tin đăng nhập đã gửi đến <strong>@Model.Email</strong>. Nếu chưa thấy, hãy kiểm tra cả thư mục Thư rác / Quảng cáo.</div></div>
-            }
-            else
-            {
-                <div class="cp-alert" role="alert">Tài khoản <strong>@Model.Name</strong> đã được tạo nhưng hệ thống chưa gửi được email đến <strong>@Model.Email</strong>. Hãy dùng "Quên mật khẩu" để nhận liên kết đặt mật khẩu, hoặc liên hệ bộ phận hỗ trợ Hóa đơn tự động.</div>
-            }
+            @* Operator 2026-12-02: Zalo first, email optional. *@
+            <div class="cp-note" role="status">@UiIcon.Render("circle-check")<div>Tài khoản <strong>@Model.Name</strong> đã được tạo.@if (Model.Username is string user) {<span> Tên đăng nhập: <strong>@user</strong>.</span>}</div></div>
             @if (Model.ZaloSent)
             {
-                <div class="cp-note" role="status" data-cp-signup-zalo style="margin-top:12px">@UiIcon.Render("device-mobile")<div>Mật khẩu tạm cũng đã được gửi qua Zalo đến số điện thoại bạn đăng ký.</div></div>
+                <div class="cp-note" role="status" data-cp-signup-zalo style="margin-top:12px">@UiIcon.Render("device-mobile")<div>Mật khẩu tạm đã được gửi qua Zalo đến số điện thoại bạn đăng ký.</div></div>
+            }
+            @if (Model.EmailSent)
+            {
+                <div class="cp-note" role="status" style="margin-top:12px">@UiIcon.Render("mail")<div>Thông tin đăng nhập cũng đã gửi đến <strong>@Model.Email</strong>. Nếu chưa thấy, hãy kiểm tra cả thư mục Thư rác / Quảng cáo.</div></div>
+            }
+            else if (Model.Email is string mail)
+            {
+                <div class="cp-alert" role="alert" style="margin-top:12px">Hệ thống chưa gửi được email đến <strong>@mail</strong>.</div>
+            }
+            @if (Model.Password is string temp)
+            {
+                @* Neither Zalo nor email delivered it: shown once so the owner can sign in, then changed at the first sign-in. *@
+                <div class="cp-alert" role="alert" style="margin-top:12px" data-cp-signup-password>Chưa gửi được mật khẩu qua Zalo. Mật khẩu tạm của bạn (chỉ hiện một lần, hãy ghi lại):
+                    <div style="margin-top:6px;font:700 20px/1.3 ui-monospace,Consolas,monospace;letter-spacing:1px">@temp</div>
+                    Bạn sẽ được yêu cầu đổi mật khẩu ở lần đăng nhập đầu tiên.</div>
             }
             <a class="cp-btn cp-btn--primary cp-btn--block" asp-action="Login" style="margin-top:16px">@UiIcon.Render("login-2")<span>Đến trang đăng nhập</span></a>
-            @if (!Model.EmailSent) {<p class="cp-auth__foot"><a asp-action="ForgotPassword">Quên mật khẩu</a></p>}
+            @if (!Model.EmailSent && !Model.ZaloSent && Model.Password is null) {<p class="cp-auth__foot"><a asp-action="ForgotPassword">Quên mật khẩu</a></p>}
         </div>
         <partial name="_AuthMaker" />
     </div>

@@ -50,13 +50,13 @@
                         <span asp-validation-for="Phone" class="cp-error"></span></div>
                     @* Operator 2026-12-02: sign in with a username suggested from the company name (editable); the email receives the password. *@
                     <div class="cp-field cp-span"><label asp-for="Username" class="cp-label is-required">Tên đăng nhập</label><div class="cp-input-wrap">@UiIcon.Render("user-circle")<input asp-for="Username" class="cp-input" maxlength="@TAPortal.Shared.UsernameRules.MaxLength" required autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9._]{3,100}" placeholder="Tự gợi ý theo tên doanh nghiệp" data-cp-username /></div><div class="cp-hint">Gợi ý theo tên doanh nghiệp, bạn sửa được. Chỉ gồm chữ không dấu, chữ số, dấu chấm và gạch dưới.</div><span asp-validation-for="Username" class="cp-error"></span></div>
-                    <div class="cp-field cp-span"><label asp-for="Email" class="cp-label is-required">Email nhận mật khẩu</label><div class="cp-input-wrap">@UiIcon.Render("mail")<input asp-for="Email" class="cp-input" type="email" maxlength="100" required autocomplete="email" /></div><div class="cp-hint">Mật khẩu đăng nhập do hệ thống tạo và gửi về email này; bạn đổi mật khẩu ở lần đăng nhập đầu tiên.</div><span asp-validation-for="Email" class="cp-error"></span></div>
+                    <div class="cp-field cp-span"><label asp-for="Email" class="cp-label">Email (không bắt buộc)</label><div class="cp-input-wrap">@UiIcon.Render("mail")<input asp-for="Email" class="cp-input" type="email" maxlength="100" autocomplete="email" placeholder="Để trống nếu chỉ dùng Zalo" /></div><div class="cp-hint">Mật khẩu tạm được gửi qua Zalo tới số điện thoại trên (và về email nếu có nhập); bạn đổi mật khẩu ở lần đăng nhập đầu tiên.</div><span asp-validation-for="Email" class="cp-error"></span></div>
                     <div class="cp-field cp-span"><label class="cp-check"><input type="checkbox" name="AcceptTerms" value="true" checked="@Model.AcceptTerms" required data-cp-terms-accept /><span>Tôi đồng ý với <a asp-action="Terms" target="_blank" data-cp-terms-open>điều khoản sử dụng dịch vụ Hóa đơn tự động</a> và xác nhận thông tin đăng ký là đúng.</span></label><span asp-validation-for="AcceptTerms" class="cp-error"></span></div>
                 </div>
                 @* Operator 2026-12-02: faded and not clickable until the terms are accepted (customer.js; without script the server still checks). *@
                 <button type="submit" class="cp-btn cp-btn--primary cp-btn--block" data-cp-terms-submit>@UiIcon.Render("user-plus")<span>Đăng ký</span></button>
             </form>
-            <p class="cp-auth__foot">Sau khi đăng ký, kiểm tra email để nhận thông tin đăng nhập.</p>
+            <p class="cp-auth__foot">Sau khi đăng ký, kiểm tra Zalo để nhận mật khẩu tạm.</p>
         </div>
         <partial name="_AuthMaker" />
     </div>

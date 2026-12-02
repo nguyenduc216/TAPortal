@@ -99,7 +99,7 @@ public sealed class AccountController(ICustomerStore store, PasswordService pass
     public async Task<IActionResult> Register(SignupVm vm, [FromServices] ISignupStore signups, [FromServices] TAPortal.Integrations.Notifications.NotificationSettings notifications)
     {
         vm.TaxCode = TaxCodeRules.Normalize(vm.TaxCode);
-        vm.Email = vm.Email?.Trim().ToLowerInvariant() ?? "";
+        vm.Email = string.IsNullOrWhiteSpace(vm.Email) ? null : vm.Email.Trim().ToLowerInvariant();
         vm.Username = vm.Username?.Trim().ToLowerInvariant() ?? "";
         if (vm.Username.Length > 0 && !UsernameRules.IsValid(vm.Username)) ModelState.AddModelError(nameof(vm.Username), UsernameRules.Error);
         vm.Phone = vm.Phone?.Trim() ?? "";
@@ -153,16 +153,21 @@ public sealed class AccountController(ICustomerStore store, PasswordService pass
                 break;
             case SignupOutcome.Created:
                 logger.LogInformation("CUSTOMER_SELF_REGISTERED customer {CustomerId} user {UserId}", result.CustomerId, result.UserId);
-                var sent = await SendLoginDetails(vm, result.CustomerCode, password, result.Username ?? vm.Email);
+                var username = result.Username ?? vm.Username;
+                var sent = vm.Email is not null && await SendLoginDetails(vm, vm.Email, result.CustomerCode, password, username);
                 // Operator 2026-11-30: the temporary password also goes by Zalo (T.A's ZNS template "Thông tin đăng nhập tài khoản")
                 // to the phone typed at sign-up, when Admin has set that template; a Zalo failure never undoes the sign-up.
                 var zaloError = await notifications.SendTemporaryPasswordAsync(vm.Phone, vm.ContactName, password, HttpContext.RequestAborted);
                 if (zaloError is null) logger.LogInformation("CUSTOMER_SIGNUP_ZALO_SENT user {UserId}", result.UserId);
                 else logger.LogWarning("CUSTOMER_SIGNUP_ZALO_NOT_SENT user {UserId}: {Reason}", result.UserId, zaloError);
+                TempData["SignupDone"] = true;
                 TempData["SignupEmail"] = vm.Email;
                 TempData["SignupName"] = vm.CompanyName;
+                TempData["SignupUser"] = username;
                 TempData["SignupSent"] = sent;
                 TempData["SignupZalo"] = zaloError is null;
+                // Neither Zalo nor email delivered it: the new owner sees the temporary password once (changed at first sign-in).
+                if (zaloError is not null && !sent) TempData["SignupPassword"] = password;
                 return RedirectToAction(nameof(RegisterDone));
         }
         Response.StatusCode = StatusCodes.Status400BadRequest;
@@ -171,12 +176,13 @@ public sealed class AccountController(ICustomerStore store, PasswordService pass
 
     [AllowAnonymous, HttpGet("register/done")]
     public IActionResult RegisterDone() =>
-        TempData["SignupEmail"] is string mail
-            ? View(new SignupDoneVm(mail, TempData["SignupName"] as string ?? "", TempData["SignupSent"] is true, TempData["SignupZalo"] is true))
+        TempData["SignupDone"] is true
+            ? View(new SignupDoneVm(TempData["SignupEmail"] as string, TempData["SignupName"] as string ?? "", TempData["SignupSent"] is true, TempData["SignupZalo"] is true,
+                TempData["SignupUser"] as string, TempData["SignupPassword"] as string))
             : RedirectToAction(nameof(Login));
 
     /// <summary>The account exists either way; a mail failure is logged and the page says to use "Quên mật khẩu" or support.</summary>
-    private async Task<bool> SendLoginDetails(SignupVm vm, string? customerCode, string password, string username)
+    private async Task<bool> SendLoginDetails(SignupVm vm, string to, string? customerCode, string password, string username)
     {
         if (!email.IsConfigured) { logger.LogError("CUSTOMER_SIGNUP_EMAIL_NOT_CONFIGURED"); return false; }
         try
@@ -189,7 +195,7 @@ public sealed class AccountController(ICustomerStore store, PasswordService pass
                 ["NguoiLienHe"] = vm.ContactName, ["TenKhachHang"] = vm.CompanyName, ["MaKhachHang"] = customerCode ?? vm.TaxCode ?? "",
                 ["DiaChiDangNhap"] = baseUrl + "/account/login", ["TenDangNhap"] = username, ["MatKhau"] = password
             }, baseUrl);
-            await email.SendAsync(new EmailMessage(vm.Email, mail.Subject, mail.TextBody, mail.HtmlBody));
+            await email.SendAsync(new EmailMessage(to, mail.Subject, mail.TextBody, mail.HtmlBody));
             return true;
         }
         catch (Exception ex) when (ex is System.Net.Mail.SmtpException or InvalidOperationException or FormatException)

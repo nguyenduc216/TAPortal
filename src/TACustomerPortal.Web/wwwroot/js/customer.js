@@ -1443,3 +1443,58 @@ document.addEventListener("submit", event => {
     document.addEventListener("ta:load", init);
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 }
+
+// Form checks (operator 2026-12-02: "đổi lại cái control thông báo validation… đẹp hơn"): the browser's own bubble is
+// replaced by a message under the field, in the portal's style; the first wrong field is brought into view.
+{
+    const alertIcon = '<svg class="ta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>';
+    const labelOf = (el, field) => {
+        const label = (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)) || field?.querySelector(".cp-label");
+        return (label?.textContent || "").replace(/\*/g, "").replace(/\(.*?\)/g, "").trim();
+    };
+    const messageFor = (el, field) => {
+        const v = el.validity;
+        const name = labelOf(el, field);
+        if (v.valueMissing) return el.type === "checkbox" ? "Vui lòng đánh dấu ô này để tiếp tục."
+            : el.tagName === "SELECT" || el.type === "radio" ? `Vui lòng chọn ${name ? name.toLowerCase() : "một mục"}.`
+            : `Vui lòng nhập ${name ? name.charAt(0).toLowerCase() + name.slice(1) : "thông tin này"}.`;
+        if (v.typeMismatch && el.type === "email") return "Email chưa đúng định dạng, ví dụ ten@congty.vn.";
+        if (v.patternMismatch) return el.title || (el.name === "Username" ? "Chỉ gồm chữ không dấu, chữ số, dấu chấm và gạch dưới, từ 3 ký tự." : "Giá trị chưa đúng định dạng.");
+        return el.validationMessage;
+    };
+    const fieldOf = el => el.closest(".cp-field") || el.closest("label") || el.parentElement;
+    const clear = el => {
+        const field = fieldOf(el);
+        field?.classList.remove("is-invalid");
+        field?.querySelector(":scope > .cp-invalid-msg")?.remove();
+    };
+    let focused = false;
+    document.addEventListener("invalid", event => {
+        const el = event.target;
+        if (!(el instanceof HTMLElement) || !el.closest("form")) return;
+        event.preventDefault();
+        const field = fieldOf(el);
+        if (!field) return;
+        field.classList.add("is-invalid");
+        let msg = field.querySelector(":scope > .cp-invalid-msg");
+        if (!msg) {
+            msg = document.createElement("div");
+            msg.className = "cp-invalid-msg";
+            msg.setAttribute("role", "alert");
+            // Right under the input (or its lookup row / checkbox label), before any hint and server message.
+            const anchor = el.closest(".cp-lookup") ?? el.closest(".cp-input-wrap") ?? el.closest("label") ?? el;
+            if (anchor !== field && field.contains(anchor)) anchor.after(msg); else field.append(msg);
+        }
+        msg.innerHTML = alertIcon + "<span></span>";
+        msg.querySelector("span").textContent = messageFor(el, field);
+        if (!focused) {
+            focused = true;
+            setTimeout(() => { focused = false; }, 0);
+            el.focus({ preventScroll: true });
+            el.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+    }, true);
+    const revalidate = event => { const el = event.target; if (el.validity && el.validity.valid && fieldOf(el)?.classList.contains("is-invalid")) clear(el); };
+    document.addEventListener("input", revalidate);
+    document.addEventListener("change", revalidate);
+}

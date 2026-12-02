@@ -71,8 +71,9 @@ public sealed class SignupVm
     [Required(ErrorMessage = "Nhập họ tên người liên hệ."), StringLength(200, ErrorMessage = "Họ tên tối đa 200 ký tự.")]
     public string ContactName { get; set; } = "";
 
-    [Required(ErrorMessage = "Nhập email."), EmailAddress(ErrorMessage = "Email không hợp lệ."), StringLength(100, ErrorMessage = "Email tối đa 100 ký tự.")]
-    public string Email { get; set; } = "";
+    /// <summary>Operator 2026-12-02: optional; the account works over Zalo first (password and notices go by Zalo).</summary>
+    [EmailAddress(ErrorMessage = "Email không hợp lệ."), StringLength(100, ErrorMessage = "Email tối đa 100 ký tự.")]
+    public string? Email { get; set; }
 
     /// <summary>
     /// Operator 2026-12-02: the sign-in name, suggested from the company name ("CÔNG TY TNHH TƯ VẤN GIẢI PHÁP T.A" →
@@ -89,4 +90,8 @@ public sealed class SignupVm
 }
 
 /// <summary>After a sign-up: where the login details went and whether the email could be sent.</summary>
-public sealed record SignupDoneVm(string Email, string Name, bool EmailSent, bool ZaloSent = false);
+/// <summary>
+/// After sign-up. <paramref name="Password"/>: shown once only when neither Zalo nor email could deliver it (operator
+/// 2026-12-02: email is optional), so the new owner can still sign in; it must be changed at the first sign-in.
+/// </summary>
+public sealed record SignupDoneVm(string? Email, string Name, bool EmailSent, bool ZaloSent = false, string? Username = null, string? Password = null);
