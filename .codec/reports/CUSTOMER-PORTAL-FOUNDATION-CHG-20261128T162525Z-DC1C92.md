@@ -7,9 +7,9 @@ Change ID: `CUSTOMER-PORTAL-FOUNDATION-CHG-20261128T162525Z-DC1C92`
 2. Danh sách file cập nhật: xem `.codec/changes/CUSTOMER-PORTAL-FOUNDATION-CHG-20261128T162525Z-DC1C92.md` mục "File thay đổi".
 3. Database `TAPortalSys`: NOT_APPLICABLE (không có migration).
 4. Build/test: Release build 0 error; Safe 880/880 PASS; nhóm Tour/UI/Brand/Neutrality 40/40 PASS sau chỉnh cuối; codec unittest OK; `git diff --check` sạch.
-5. Publish: TACustomerPortal.Web — NOT_PUBLISHED / NOT_DEPLOYED.
-6. Git: `feature/customer-tour`; merge PENDING_APPROVAL.
-7. Rủi ro/rollback/việc operator cần làm: chỉ thêm JS/CSS/thuộc tính view; rollback = deploy lại bản trước. Operator xác nhận deploy `invoice` và merge main.
+5. Publish: TACustomerPortal.Web — DEPLOYED (target `invoice`; server đang chạy `f303312`, chứa change này). Smoke 2026-12-02: `/js/cp-tour.js` trên production trùng `39e6b53`.
+6. Git: `ae15cb3`, `208d61e` trên `feature/customer-tour`; MERGED qua `0a407ba` (2026-11-30).
+7. Rủi ro/rollback/việc operator cần làm: chỉ thêm JS/CSS/thuộc tính view; rollback = deploy lại bản trước. Không còn việc chờ operator (đã merge và deploy, audit 2026-12-02).
 8. Bằng chứng kiểm tra: DemoHost http://127.0.0.1:5288 (dữ liệu giả), console không lỗi; ảnh chụp trong phiên làm việc.
 
 ## Findings ledger
