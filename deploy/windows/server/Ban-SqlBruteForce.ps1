@@ -3,6 +3,8 @@
 #   - An address with 10 or more failed SQL logins in 10 minutes is blocked on every port (firewall rule TA-Ban-SQL-BruteForce)
 #     for 7 days. Never blocked: this machine and the office network 192.168.1.0/24.
 #   - Dev_User: 5 wrong passwords within 30 minutes -> the login is disabled for 30 minutes, then enabled again.
+#   - Operator 2026-12-02: an address trying 'sa' (disabled) or a login that does not exist on this server is blocked at the
+#     first try (real users only use the enabled logins; Dev_User is never counted here, even while it is locked).
 # Unblock an address:  powershell -File Ban-SqlBruteForce.ps1 -Unban 1.2.3.4
 # Unlock Dev_User now: powershell -File Ban-SqlBruteForce.ps1 -UnlockDevUser
 param([string]$Unban, [switch]$UnlockDevUser)
@@ -61,6 +63,17 @@ $fails = foreach ($e in $events) {
 
 # 1. Block guessing addresses.
 $changed = $false
+# Logins in use: enabled SQL logins (Dev_User always, so its own lock never bans the operator).
+$known = @(& sqlcmd -S $instance -E -h -1 -W -Q "SET NOCOUNT ON; SELECT name FROM sys.server_principals WHERE type='S' AND is_disabled=0" 2>$null | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+if ($known.Count -gt 0) {
+  $known += $devLogin
+  $fails | Where-Object { $_.At -ge $now.AddMinutes(-$banWindowMin) -and $_.Ip -and $_.User -and -not (Safe $_.Ip) -and -not ($known -contains $_.User) } | Group-Object Ip | ForEach-Object {
+    if (-not $state.bans.ContainsKey($_.Name)) {
+      $state.bans[$_.Name] = $now; $changed = $true
+      Log ("BAN {0} (tried unknown/disabled login: {1})" -f $_.Name, (($_.Group.User | Sort-Object -Unique) -join ','))
+    }
+  }
+}
 $fails | Where-Object { $_.At -ge $now.AddMinutes(-$banWindowMin) -and $_.Ip -and -not (Safe $_.Ip) } | Group-Object Ip | Where-Object { $_.Count -ge $banThreshold } | ForEach-Object {
   if (-not $state.bans.ContainsKey($_.Name)) {
     $state.bans[$_.Name] = $now; $changed = $true
