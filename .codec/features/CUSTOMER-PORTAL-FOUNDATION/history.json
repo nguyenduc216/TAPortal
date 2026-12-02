@@ -1100,7 +1100,7 @@
     "title": "Thu định kỳ: bảng lịch gửi QR hằng tháng qua Zalo, tab công nợ",
     "status": "IMPLEMENTED",
     "commit_sha": null,
-    "migration_status": "NOT_EXECUTED",
+    "migration_status": "086: EXECUTED 2026-12-02T05:03:48Z (dry-run PASS, verify 159 PASS; first dry-run DRY_RUN_FAILED on a duplicate constraint name FK_CRP_Customer, renamed to RecPlan/RecRun, nothing left behind)",
     "publish_status": "NOT_PUBLISHED",
     "merge_status": "PENDING_APPROVAL"
   }

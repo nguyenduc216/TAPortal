@@ -31,7 +31,7 @@ tập trung chức năng này trước.
 - Database: TAPortalSys
 - Script: `database/migrations/086-recurring-billing.sql` (sau 085). Tạo 2 bảng mới `dbo.CustomerRecurringPlans`, `dbo.CustomerRecurringRuns`; không đổi bảng/dòng cũ.
 - Verify: `database/scripts/159-verify-recurring-billing.sql` (VERIFY_STATUS=PASS). Rollback: `database/scripts/160-rollback-recurring-billing.sql`.
-- Execution: xem history.json `migration_status`.
+- Execution: 086 EXECUTED 2026-12-02T05:03:48Z (dry-run PASS; backup TAPortalSys-predeploy-20261202T045846Z.bak). Lần chạy thử đầu DRY_RUN_FAILED vì trùng tên FK_CRP_Customer, đã đổi tên ràng buộc; DB không đổi.
 
 ## Test và kết quả
 - `SafeRecurringTests` (3 test): nội dung theo tháng, ngày gửi tháng ngắn, luồng bảng tháng / công nợ / tạo QR / gửi Zalo / tạm ngưng, quyền MEMBER.
