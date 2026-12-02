@@ -1,3 +1,4 @@
+using TAPortal.Integrations;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -133,17 +134,27 @@ WHERE o.Id=@id AND o.CustomerId=@c
         return job with { Lines = lines, FromDraft = fromDraft };
     }
 
-    public Task CompleteAsync(Guid customerId, Guid orderId, OrderInvoiceIssued issued, string? note, CancellationToken ct = default) => Execute(ct, """
+    public async Task CompleteAsync(Guid customerId, Guid orderId, OrderInvoiceIssued issued, string? note, CancellationToken ct = default)
+    {
+        await Execute(ct, """
 UPDATE dbo.CustomerOrders SET InvoiceStatus='ISSUED',InvoiceNumber=ISNULL(@number,InvoiceNumber),InvoiceLookupCode=ISNULL(@lookup,InvoiceLookupCode),
  InvoiceTrackingCode=ISNULL(@tracking,InvoiceTrackingCode),InvoiceIssuedAt=ISNULL(InvoiceIssuedAt,SYSUTCDATETIME()),InvoiceError=@note,
  InvoiceLockedUntil=NULL,InvoiceNextAttemptAt=NULL,UpdatedAt=SYSUTCDATETIME()
 WHERE Id=@id AND CustomerId=@c
 """, ("@id", orderId), ("@c", customerId), ("@number", Cut(issued.InvoiceNumber, 40)), ("@lookup", Cut(issued.LookupCode, 60)), ("@tracking", Cut(issued.TrackingCode, 100)), ("@note", Cut(note, 500)));
+        // Order history (operator 2026-12-02): every invoice outcome is kept on the order.
+        await OrderEventLog.AddAsync(configuration["Database:ConnectionString"], new OrderEvent(customerId, orderId, OrderEventKinds.InvoiceIssued, Content: $"Số hóa đơn {issued.InvoiceNumber ?? "—"}" + (issued.LookupCode is { Length: > 0 } lc ? $" · mã tra cứu {lc}" : "") + (note is { Length: > 0 } ? " · " + note : ""), Ok: true), ct);
+    }
 
-    public Task DraftAsync(Guid customerId, Guid orderId, string note, CancellationToken ct = default) => Execute(ct, """
+    public async Task DraftAsync(Guid customerId, Guid orderId, string note, CancellationToken ct = default)
+    {
+        await Execute(ct, """
 UPDATE dbo.CustomerOrders SET InvoiceStatus='DRAFT',InvoiceError=@note,InvoiceNextAttemptAt=NULL,InvoiceLockedUntil=NULL,UpdatedAt=SYSUTCDATETIME()
 WHERE Id=@id AND CustomerId=@c AND InvoiceStatus='PENDING'
 """, ("@id", orderId), ("@c", customerId), ("@note", Cut(note, 500)));
+        // Order history (operator 2026-12-02): every invoice outcome is kept on the order.
+        await OrderEventLog.AddAsync(configuration["Database:ConnectionString"], new OrderEvent(customerId, orderId, OrderEventKinds.InvoiceDraft, Content: "Hóa đơn nháp (chưa ký)" + (note is { Length: > 0 } ? " · " + note : ""), Ok: true), ct);
+    }
 
     public async Task<bool> DraftRemovedAsync(Guid customerId, Guid orderId, string newInvoiceCode, CancellationToken ct = default)
     {
@@ -156,18 +167,32 @@ WHERE Id=@id AND CustomerId=@c AND InvoiceStatus='DRAFT'
         return await cmd.ExecuteNonQueryAsync(ct) == 1;
     }
 
-    public Task RetryLaterAsync(Guid customerId, Guid orderId, DateTime nextAttemptAt, string error, CancellationToken ct = default) => Execute(ct, """
+    public async Task RetryLaterAsync(Guid customerId, Guid orderId, DateTime nextAttemptAt, string error, CancellationToken ct = default)
+    {
+        await Execute(ct, """
 UPDATE dbo.CustomerOrders SET InvoiceStatus='PENDING',InvoiceError=@error,InvoiceNextAttemptAt=@next,InvoiceLockedUntil=NULL,UpdatedAt=SYSUTCDATETIME()
 WHERE Id=@id AND CustomerId=@c AND InvoiceStatus='PENDING'
 """, ("@id", orderId), ("@c", customerId), ("@error", Cut(error, 500)), ("@next", nextAttemptAt));
+        // Order history (operator 2026-12-02): every invoice outcome is kept on the order.
+        await OrderEventLog.AddAsync(configuration["Database:ConnectionString"], new OrderEvent(customerId, orderId, OrderEventKinds.InvoiceFailed, Content: $"Chưa xuất được, hệ thống tự thử lại lúc {nextAttemptAt.AddHours(7):HH:mm dd/MM/yyyy}: {error}", Ok: false), ct);
+    }
 
-    public Task FailAsync(Guid customerId, Guid orderId, string error, CancellationToken ct = default) => Execute(ct, """
+    public async Task FailAsync(Guid customerId, Guid orderId, string error, CancellationToken ct = default)
+    {
+        await Execute(ct, """
 UPDATE dbo.CustomerOrders SET InvoiceStatus='FAILED',InvoiceError=@error,InvoiceNextAttemptAt=NULL,InvoiceLockedUntil=NULL,UpdatedAt=SYSUTCDATETIME()
 WHERE Id=@id AND CustomerId=@c AND InvoiceStatus='PENDING'
 """, ("@id", orderId), ("@c", customerId), ("@error", Cut(error, 500)));
+        // Order history (operator 2026-12-02): every invoice outcome is kept on the order.
+        await OrderEventLog.AddAsync(configuration["Database:ConnectionString"], new OrderEvent(customerId, orderId, OrderEventKinds.InvoiceFailed, Content: error, Ok: false), ct);
+    }
 
-    public Task MarkEmailedAsync(Guid customerId, Guid orderId, CancellationToken ct = default) =>
-        Execute(ct, "UPDATE dbo.CustomerOrders SET InvoiceEmailedAt=SYSUTCDATETIME() WHERE Id=@id AND CustomerId=@c", ("@id", orderId), ("@c", customerId));
+    public async Task MarkEmailedAsync(Guid customerId, Guid orderId, CancellationToken ct = default)
+    {
+        await Execute(ct, "UPDATE dbo.CustomerOrders SET InvoiceEmailedAt=SYSUTCDATETIME() WHERE Id=@id AND CustomerId=@c", ("@id", orderId), ("@c", customerId));
+        // Order history (operator 2026-12-02): every invoice outcome is kept on the order.
+        await OrderEventLog.AddAsync(configuration["Database:ConnectionString"], new OrderEvent(customerId, orderId, OrderEventKinds.InvoiceEmailed, Content: "Phần mềm hóa đơn gửi email hóa đơn cho người mua", Ok: true), ct);
+    }
 
     public async Task<IReadOnlyList<SavedInvoiceTemplate>> SavedTemplatesAsync(Guid customerId, string provider, string environment, CancellationToken ct = default)
     {

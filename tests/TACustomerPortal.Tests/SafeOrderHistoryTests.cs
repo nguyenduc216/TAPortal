@@ -16,7 +16,7 @@ public sealed class SafeOrderHistoryTests
     {
         var order = new Order(Guid.NewGuid(), "DH261202-0002", null, "Anh Đức", null, null, 2_160_000m, 2_160_000m, OrderStatus.Paid, null, null, null, null, 60,
             T0.AddHours(1), true, "ISSUED", null, T0, [], InvoiceNumber: "00000125", InvoiceIssuedAt: T0.AddMinutes(30));
-        var activity = new OrderActivity([new OrderPayment(7, 2_160_000m, T0.AddMinutes(20), "MATCHED", null)],
+        var activity = new OrderActivity([new OrderPayment(7, 2_160_000m, T0.AddMinutes(20), "MATCHED", null, "BILL_ID", "MB", "FT26336ABC", "DH2612020002 thanh toan")],
             [new OrderNotice(7, "SMTP", "khach@example.vn", "SENT", T0.AddMinutes(21), T0.AddMinutes(21), "Đã nhận thanh toán", "Kính gửi Anh Đức…", null)]);
         var data = new OrderHistoryData("Nguyễn Văn A",
         [
@@ -38,9 +38,31 @@ public sealed class SafeOrderHistoryTests
         Assert.True(failed.Failed);
         Assert.Contains("Khách chưa nhắn OA trong 7 ngày", failed.Detail);
         Assert.Contains(items, i => i.Title == "Gửi hóa đơn qua Zalo OA" && i.Content!.StartsWith("Hóa đơn điện tử"));
-        Assert.Contains(items, i => i.Title == "Nhận chuyển khoản 2.160.000 ₫");
+        var paid = Assert.Single(items, i => i.Title == "Nhận tiền 2.160.000 ₫");
+        Assert.Equal("Quét mã QR riêng của đơn · Ngân hàng MB · Mã GD FT26336ABC", paid.Detail);
+        Assert.Equal("Nội dung chuyển khoản: DH2612020002 thanh toan", paid.Content);
         Assert.Contains(items, i => i.Title.StartsWith("Email báo khách đã nhận tiền") && i.Content!.Contains("Kính gửi Anh Đức"));
         Assert.Contains(items, i => i.Title == "Xuất hóa đơn điện tử" && i.Detail == "Số hóa đơn 00000125");
+    }
+
+    [Fact]
+    public void ALoggedInvoiceReplacesTheDerivedLineAndAStaffMatchNamesWhoMatchedIt()
+    {
+        var order = new Order(Guid.NewGuid(), "DH261202-0004", null, null, null, null, 500_000m, 500_000m, OrderStatus.Paid, "static-viet-qr", null, null, null, 60,
+            T0.AddHours(1), true, "ISSUED", null, T0, [], InvoiceNumber: "00000126", InvoiceIssuedAt: T0.AddMinutes(40));
+        var activity = new OrderActivity([new OrderPayment(9, 500_000m, T0.AddMinutes(30), "RESOLVED", null, "STAFF", "VCB", null, "chuyen tien", "Kế toán B", "Khách ghi sai nội dung")], []);
+        var data = new OrderHistoryData("Nguyễn Văn A",
+        [
+            new(T0.AddMinutes(40), OrderEventKinds.InvoiceIssued, null, null, null, null, "Số hóa đơn 00000126 · mã tra cứu X1", true, null),
+            new(T0.AddMinutes(39), OrderEventKinds.InvoiceFailed, null, null, null, null, "Phần mềm hóa đơn không phản hồi", false, null),
+        ], new Dictionary<long, string>(), []);
+        var items = OrderHistory.Build(order, activity, data);
+        Assert.Equal("Số hóa đơn 00000126 · mã tra cứu X1", Assert.Single(items, i => i.Title == "Xuất hóa đơn điện tử").Detail);   // not twice
+        Assert.True(Assert.Single(items, i => i.Title == "Xuất hóa đơn không thành công").Failed);
+        var paid = Assert.Single(items, i => i.Title == "Nhận tiền 500.000 ₫");
+        Assert.Equal("Kế toán B", paid.Who);
+        Assert.StartsWith("Đối soát tay bởi Kế toán B · Ngân hàng VCB", paid.Detail);
+        Assert.Contains("Ghi chú đối soát: Khách ghi sai nội dung", paid.Content);
     }
 
     [Fact]

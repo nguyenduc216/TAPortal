@@ -187,7 +187,8 @@ public interface IPaymentStore
 }
 
 /// <summary>A payment counted on an order. <paramref name="CollectionNo"/>: paid through that payment collection (only this order's share).</summary>
-public sealed record OrderPayment(long TransactionId, decimal Amount, DateTime At, string Status, string? CollectionNo);
+public sealed record OrderPayment(long TransactionId, decimal Amount, DateTime At, string Status, string? CollectionNo,
+    string? MatchedBy = null, string? Bank = null, string? TransactionCode = null, string? Content = null, string? ResolvedBy = null, string? ResolutionNote = null);
 
 /// <summary>A message to the buyer (email or Zalo) about a payment of the order, as queued in the notification outbox.</summary>
 public sealed record OrderNotice(long TransactionId, string Channel, string Recipient, string Status, DateTime CreatedAt, DateTime? SentAt, string? Subject, string Body, string? Error);
@@ -401,10 +402,12 @@ FROM dbo.CustomerOrderLines l JOIN dbo.CustomerOrders o ON o.Id=l.OrderId WHERE 
         await using var cn = await Open();
         var payments = new List<OrderPayment>();
         await using (var cmd = Command(cn, """
-SELECT t.Id,t.Amount,ISNULL(t.TransactionAt,t.ReceivedAt),t.Status,CAST(NULL AS nvarchar(30))
+SELECT t.Id,t.Amount,ISNULL(t.TransactionAt,t.ReceivedAt),t.Status,CAST(NULL AS nvarchar(30)),t.MatchedBy,t.Bank,t.TransactionCode,t.Content,
+ (SELECT ISNULL(NULLIF(u.DisplayName,''),u.Username) FROM dbo.Users u WHERE u.Id=t.ResolvedBy),t.ResolutionNote
 FROM dbo.PaymentTransactions t WHERE t.CustomerId=@c AND t.OrderId=@o AND t.Status IN ('MATCHED','REVIEW','RESOLVED')
 UNION ALL
-SELECT t.Id,a.Amount,ISNULL(t.TransactionAt,t.ReceivedAt),t.Status,pc.CollectionNo
+SELECT t.Id,a.Amount,ISNULL(t.TransactionAt,t.ReceivedAt),t.Status,pc.CollectionNo,t.MatchedBy,t.Bank,t.TransactionCode,t.Content,
+ (SELECT ISNULL(NULLIF(u.DisplayName,''),u.Username) FROM dbo.Users u WHERE u.Id=t.ResolvedBy),t.ResolutionNote
 FROM dbo.PaymentAllocations a
 JOIN dbo.PaymentTransactions t ON t.Id=a.TransactionId AND t.CustomerId=@c
 JOIN dbo.PaymentCollections pc ON pc.Id=a.CollectionId AND pc.CustomerId=@c
@@ -413,7 +416,8 @@ ORDER BY 3,1
 """, ("@c", customerId), ("@o", orderId)))
         await using (var r = await cmd.ExecuteReaderAsync())
             while (await r.ReadAsync())
-                payments.Add(new(r.GetInt64(0), r.GetDecimal(1), DateTime.SpecifyKind(r.GetDateTime(2), DateTimeKind.Utc), r.GetString(3), S(r, 4)));
+                payments.Add(new(r.GetInt64(0), r.GetDecimal(1), DateTime.SpecifyKind(r.GetDateTime(2), DateTimeKind.Utc), r.GetString(3), S(r, 4),
+                    S(r, 5), S(r, 6), S(r, 7), S(r, 8), S(r, 9), S(r, 10)));
         var manual = new List<OrderManualPayment>();
         await using (var cmd = Command(cn, "SELECT Id,Amount,Method,PaidAt,Note FROM dbo.CustomerOrderManualPayments WHERE CustomerId=@c AND OrderId=@o ORDER BY PaidAt,Id",
             ("@c", customerId), ("@o", orderId)))

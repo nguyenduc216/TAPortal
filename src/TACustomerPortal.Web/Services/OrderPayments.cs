@@ -142,6 +142,7 @@ public sealed class OrderPayments(IPaymentStore store, ITingeeApi tingee, TimePr
         await store.UpdateOrderAsync(customerId, updated, actor);
         LastLiveCheck[order.Id] = now;
         await LogAsync(customerId, order.Id, TAPortal.Integrations.OrderEventKinds.QrIssued, actor,
+            (updated.QrType == TingeeQrTypes.Static ? "QR tĩnh (chuyển khoản theo nội dung) · " : "QR động riêng của đơn · ") +
             $"Số tiền {TACustomerPortal.Web.Models.PaymentText.Money(due)} · hiệu lực đến {TACustomerPortal.Web.Models.PaymentText.VietnamTime(updated.ExpiresAt)}" + (order.QrPayload is null ? "" : " · thay mã QR cũ"), null);
         return new(updated, null, note);
     }

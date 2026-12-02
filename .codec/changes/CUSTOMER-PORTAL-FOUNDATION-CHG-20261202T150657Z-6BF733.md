@@ -38,5 +38,11 @@ Operator 2026-12-02: mỗi đơn có phần lịch sử (ẩn, bấm mới hiệ
 ## Git
 - Branch: feature/oa-popup-steps (từ origin/main), đẩy thẳng main.
 
+## Bổ sung 2026-12-02 (operator: cách thanh toán, hóa đơn trong lịch sử)
+- Thanh toán: cách khớp (QR riêng của đơn / QR tĩnh - chuyển khoản khớp theo nội dung / phiếu thu gộp / đối soát tay bởi ai), ngân hàng, mã giao dịch, nội dung chuyển khoản, ghi chú đối soát.
+- Mã QR: ghi rõ QR động riêng của đơn hay QR tĩnh.
+- Hóa đơn: mọi kết quả từ SqlOrderInvoiceStore ghi vào lịch sử (đã xuất + số + mã tra cứu, nháp, lỗi / tự thử lại, email).
+- Safe tests 1005/1005.
+
 ## Rủi ro, quyết định và việc còn lại
 - Chưa ghi: sửa đơn nháp, đổi thông tin xuất hóa đơn của người mua (đã hiện ở mục riêng), phiếu thu gộp.
