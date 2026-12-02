@@ -4,7 +4,7 @@
 - Change ID: `CUSTOMER-PORTAL-FOUNDATION-CHG-20261128T162525Z-DC1C92`
 - Created UTC: 2026-11-28T16:25:25.411151+00:00
 - Tiêu đề: Huong dan su dung tung buoc (product tour) trong Hoa don tu dong
-- Trạng thái: IMPLEMENTED
+- Trạng thái: DEPLOYED
 
 ## Yêu cầu và phạm vi
 Operator 2026-11-28: tham khảo kiểu hướng dẫn từng bước (product tour / coach marks) của các phần mềm hóa đơn khác ("Thả hóa đơn vào đây", 3 of 8, Quay lại / Tiếp (Enter), "Đánh dấu đã đọc, không hiển thị lại") và áp dụng cho Hóa đơn tự động. Operator chọn "Chỉ làm app khách": tour cố định trong code, không có màn soạn tour bên T.A Portal.
@@ -41,16 +41,16 @@ Phạm vi: chỉ `TACustomerPortal.Web`. Không đổi Shared, không SQL.
 ## Publish
 - Project: TACustomerPortal.Web
 - Destination (chỉ từ config): `D:\T.A\TAPortal\TAPortal\src\publish\deployed-TACustomerPortal.Web`
-- Trạng thái: NOT_PUBLISHED
-- Artifact SHA256: —
-- Smoke test: —
+- Trạng thái: DEPLOYED (target `invoice`, qua các lần deploy của nhánh chứa change này; không deploy riêng)
+- Artifact SHA256: theo deploy record của commit đã deploy (không tạo artifact riêng cho change này)
+- Smoke test: 2026-12-02 `GET /js/cp-tour.js` trên https://app.hoadontudong.vn và https://hoadon.tuvangiaiphapta.vn: 200, trùng từng byte với `39e6b53` (bản mới nhất của file trên main)
 
 ## Git
 - Branch: `feature/customer-tour` (cắt từ origin/main 665f28d)
-- Commit SHA: xem hand-off
+- Commit SHA: `ae15cb3` (tour), `208d61e` (gộp main + chỉnh nội dung theo luồng tạo đơn mới)
 - PR: —
-- Merge: PENDING_APPROVAL
-- Merge SHA: —
+- Merge: MERGED — `feature/customer-tour` gộp vào `feature/order-details-popups` (`0a407ba`, 2026-11-30), main fast-forward lên commit này
+- Merge SHA: `0a407ba`
 
 ## Gộp main
 - Đã gộp origin/main (e001107) vào nhánh: main đổi luồng tạo đơn (lưu đơn trước, tạo QR ở trang chi tiết; đơn giá chưa/đã gồm VAT). Nội dung tour Tạo đơn hàng / Đơn hàng & QR đã chỉnh theo, thêm bước "Đơn giá chưa gồm / đã gồm VAT" ở Cài đặt thanh toán.
@@ -58,4 +58,10 @@ Phạm vi: chỉ `TACustomerPortal.Web`. Không đổi Shared, không SQL.
 ## Rủi ro, quyết định và việc còn lại
 - Trạng thái "đã đọc" theo trình duyệt: đổi máy thì tour hiện lại một lần (chấp nhận được; muốn đồng bộ đa thiết bị cần thêm cột/bảng + migration).
 - Nội dung tour viết cứng trong `cp-tour.js`; sửa nội dung cần deploy. Màn soạn tour bên T.A Portal là phương án đã đề xuất nhưng operator chọn chưa làm.
-- Việc còn lại: deploy `invoice` và merge main (chờ operator xác nhận).
+- Việc còn lại: không. Đã merge và deploy (xem mục Audit 2026-12-02).
+
+## Audit 2026-12-02
+- Main chứa `ae15cb3` từ merge `0a407ba` (2026-11-30). Các change sau trên main mở rộng tour: tổng quan v2 có lộ trình cài đặt ban đầu; thêm tour Hồ sơ doanh nghiệp, Bảo mật & mật khẩu, Tài khoản ngân hàng, trang thanh toán (chuyển khoản); `39e6b53` lưu "đã đọc" theo tài khoản (migration 085, `dbo.CustomerTourReads`).
+- Server `C:\TADeploy\state\invoice.txt` = `f303312`, chứa `ae15cb3`, `6124e2a`, `39e6b53`.
+- `dbo.CustomerTourReads` có trong TAPortalSys (kiểm chỉ đọc qua `Invoke-TAReadQuery.ps1`).
+- Worktree `sourceN/TAPortal-tour-wt` và nhánh `feature/customer-tour` đã xóa sau audit (đã nằm trong main).
