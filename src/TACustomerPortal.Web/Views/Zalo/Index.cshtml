@@ -78,14 +78,11 @@
             {
                 <p class="cp-hint">Zalo đăng ký bằng số <strong>@oa.Phone</strong> đã quan tâm Zalo OA của Hóa đơn tự động và xác minh số điện thoại: mã QR thanh toán và thông báo được gửi vào Zalo này.</p>
             }
-            else if (oa.Phone is null)
-            {
-                <p class="cp-hint">Lưu số điện thoại ở trên trước, rồi dùng Zalo đăng ký bằng số đó để quan tâm Zalo OA và xác minh số điện thoại.</p>
-            }
             else
             {
-                <p class="cp-hint">Dùng Zalo đăng ký bằng số <strong>@oa.Phone</strong>: quan tâm Zalo OA rồi nhắn <strong>mã liên kết</strong> dưới đây vào OA. Trạng thái tự chuyển sang <strong>Đã liên kết</strong>.</p>
-                <partial name="_ZaloOaLinkCode" model="oa.Phone" />
+                @* Operator 2026-12-02: the OA's QR with the steps (also on the overview popup). *@
+                <p class="cp-hint" style="margin-top:0">Liên kết Zalo để nhận mã QR thanh toán, thông báo tiền về và thông báo tài khoản qua Zalo.</p>
+                <partial name="_ZaloOaGuide" model="oa" />
             }
         </div>
         <div class="cp-card__foot">

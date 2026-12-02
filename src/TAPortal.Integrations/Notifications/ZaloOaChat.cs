@@ -61,7 +61,7 @@ public static partial class ZaloOaChatText
     /// <summary>The event result recorded when the share-phone card was sent (also how "asked in the last 7 days" is found).</summary>
     public const string AskedResult = "Đã gửi yêu cầu chia sẻ số điện thoại";
     public const string AskTitle = "Nhận thông báo từ Hóa đơn tự động qua Zalo";
-    public const string AskText = "Nhận thông báo từ Hóa đơn tự động qua Zalo: nếu bạn có mã liên kết (HD-xxxxxx) trên trang Hóa đơn tự động, hãy nhắn mã đó vào đây. Nếu không, vui lòng nhắn số điện thoại đăng ký Zalo của bạn (ví dụ 0912345678), hệ thống sẽ gửi mã xác minh qua Zalo tới số đó.";
+    public const string AskText = "Nhận thông báo từ Hóa đơn tự động qua Zalo: vui lòng nhắn theo cú pháp HD-mã liên kết (mã trên trang Hóa đơn tự động, ví dụ HD-7K3Q9P) hoặc HD-số điện thoại Zalo của bạn (ví dụ HD-0912345678). Với số điện thoại, hệ thống gửi mã xác minh 6 số qua Zalo tới số đó để bạn nhắn lại vào đây.";
     public const string TooManyCodes = "Bạn đã yêu cầu quá nhiều mã xác minh. Vui lòng thử lại sau 1 giờ.";
     public const string CodeNotSent = "Không gửi được mã xác minh tới số này. Vui lòng kiểm tra lại số điện thoại đăng ký Zalo của bạn.";
     public const string CodeWrong = "Mã xác minh không đúng hoặc đã hết hạn. Nhắn lại số điện thoại để nhận mã mới.";

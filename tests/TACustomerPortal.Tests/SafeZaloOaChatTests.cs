@@ -47,6 +47,10 @@ public sealed class SafeZaloOaChatTests
         Assert.Equal("+84912345678", ZaloOaChatText.PhoneIn("+84 912.345.678"));
         Assert.Null(ZaloOaChatText.PhoneIn("DH2612010002"));                                  // a transfer note is no phone
         Assert.Null(ZaloOaChatText.PhoneIn("091234567"));
+        // Operator 2026-12-02: the syntax shown to customers is HD-<Zalo phone>; it is a phone, not a link code.
+        Assert.Equal("0888578074", ZaloOaChatText.PhoneIn("HD-0888578074"));
+        Assert.Equal("0888578074", ZaloOaChatText.PhoneIn("hd 0888578074"));
+        Assert.Null(ZaloOaChatText.LinkCodeIn("HD-0888578074"));
         Assert.Equal("123456", ZaloOaChatText.OtpIn(" 123 456 "));
         Assert.Null(ZaloOaChatText.OtpIn("mã 123456"));
         Assert.Null(ZaloOaChatText.OtpIn("1234567"));

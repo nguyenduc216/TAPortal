@@ -1,0 +1,42 @@
+@model TACustomerPortal.Web.Controllers.ZaloOaPage
+@* Operator 2026-12-02: the OA's QR on the left and, beside it, the steps to link the account's Zalo (shared by the overview
+   popup and the "Ứng dụng trên Zalo" page; stacks on a phone). Without a phone the first step saves it here. Two ways to send
+   to the OA, both "HD-…": the link code (links at once) or HD-<Zalo phone> (the OA sends a 6-digit code by Zalo to that phone,
+   sent back it links the phone). ViewData["ReturnTo"] = "overview" brings the phone form back to the overview. *@
+@{ var phone = Model.Phone; }
+<div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
+    <div style="flex:0 0 220px;margin:0 auto;text-align:center">
+        <img src="@Url.Action("Qr", "ZaloOa", new { oa = Model.OaId })" alt="Mã QR Zalo OA" width="208" height="208" style="border:1px solid #e2e8f0;border-radius:12px;padding:6px;background:#fff" />
+        <p class="cp-muted" style="margin:6px 0 10px;font-size:12px">Quét bằng Zalo trên điện thoại</p>
+        <a class="cp-btn cp-btn--primary" href="@Model.Link" target="_blank" rel="noopener" data-ta-hard>@UiIcon.Render("external-link")<span>Mở Zalo OA</span></a>
+    </div>
+    <div style="flex:1 1 300px;min-width:0">
+        <strong style="display:block;margin-bottom:6px">Các bước cần làm</strong>
+        <ol style="margin:0;padding-left:20px;line-height:1.6" data-cp-oa-steps>
+            @if (phone is null)
+            {
+                <li style="margin-bottom:8px" data-cp-oa-step="phone"><strong>Nhập số điện thoại Zalo</strong> (số dùng để đăng ký Zalo trên điện thoại của bạn) rồi bấm <strong>Lưu số điện thoại</strong>.
+                    <form method="post" action="@Url.Action("Phone", "Zalo")" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px">
+                        @Html.AntiForgeryToken()
+                        @if (ViewData["ReturnTo"] is string returnTo) {<input type="hidden" name="returnTo" value="@returnTo" />}
+                        <div style="flex:1 1 180px"><div class="cp-input-wrap">@UiIcon.Render("phone")<input name="phone" class="cp-input" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="0912345678" required aria-label="Số điện thoại Zalo" /></div></div>
+                        <button type="submit" class="cp-btn cp-btn--primary">@UiIcon.Render("device-floppy")<span>Lưu số điện thoại</span></button>
+                    </form>
+                </li>
+            }
+            <li style="margin-bottom:8px">Mở <strong>Zalo</strong> trên điện thoại, quét mã QR bên cạnh (đang dùng điện thoại thì bấm <strong>Mở Zalo OA</strong>).</li>
+            <li style="margin-bottom:8px" data-cp-ta-oa>Trong trang OA "Tư vấn giải pháp T.A", bấm <strong>Quan tâm</strong> rồi bấm <strong>Nhắn tin</strong>.</li>
+            <li style="margin-bottom:8px">Nhắn vào OA theo một trong hai cú pháp:
+                <ul style="margin:4px 0 0;padding-left:18px">
+                    <li><strong>HD-mã liên kết</strong>@(phone is null ? " (hiện ra sau khi lưu số điện thoại)" : ""): liên kết ngay.</li>
+                    <li><strong>HD-số điện thoại Zalo</strong>, ví dụ <code>HD-@(phone ?? "0912345678")</code>: OA gửi <strong>mã xác minh 6 số</strong> qua Zalo tới số đó, nhắn lại 6 số này vào OA.</li>
+                </ul>
+            </li>
+            <li>Chờ vài giây: trang tự báo <strong>Đã liên kết Zalo</strong>.</li>
+        </ol>
+        @if (phone is not null)
+        {
+            <partial name="_ZaloOaLinkCode" model="phone" />
+        }
+    </div>
+</div>

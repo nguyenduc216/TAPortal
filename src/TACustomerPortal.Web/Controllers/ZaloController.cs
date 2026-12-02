@@ -28,12 +28,13 @@ public sealed class ZaloController(ZaloAccountService zalo) : Controller
     }
 
     [HttpPost("phone")]
-    public async Task<IActionResult> Phone(string? phone)
+    public async Task<IActionResult> Phone(string? phone, string? returnTo)
     {
         var error = await zalo.ChangePhoneAsync(UserId, phone, Ip, HttpContext.RequestAborted);
         if (error is null) TempData["Success"] = "Đã lưu số điện thoại mới. Vui lòng xác minh số này bằng mã OTP Zalo.";
         else TempData["Error"] = error;
-        return RedirectToAction(nameof(Index));
+        // The overview's "Quan tâm Zalo OA" popup saves the phone too and goes back there (operator 2026-12-02).
+        return returnTo == "overview" ? RedirectToAction("Index", "Dashboard") : RedirectToAction(nameof(Index));
     }
 
     [HttpPost("send-otp")]
