@@ -17,6 +17,6 @@ IF COL_LENGTH(N'dbo.CustomerRecurringPlans', N'Content') = 400 PRINT N'PASS: Pla
 IF COL_LENGTH(N'dbo.CustomerRecurringPlans', N'SendDay') IS NOT NULL PRINT N'PASS: Plans.SendDay'; ELSE BEGIN PRINT N'FAIL: Plans.SendDay'; SET @fail += 1; END
 IF COL_LENGTH(N'dbo.CustomerRecurringRuns', N'BillDespiteDebt') IS NOT NULL PRINT N'PASS: Runs.BillDespiteDebt'; ELSE BEGIN PRINT N'FAIL: Runs.BillDespiteDebt'; SET @fail += 1; END
 IF COL_LENGTH(N'dbo.CustomerRecurringRuns', N'SendStatus') IS NOT NULL PRINT N'PASS: Runs.SendStatus'; ELSE BEGIN PRINT N'FAIL: Runs.SendStatus'; SET @fail += 1; END
-IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.CustomerRecurringRuns') AND name = N'UX_CRR_Plan_Period' AND is_unique = 1)
-    PRINT N'PASS: UX_CRR_Plan_Period'; ELSE BEGIN PRINT N'FAIL: UX_CRR_Plan_Period missing'; SET @fail += 1; END
+IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.CustomerRecurringRuns') AND name = N'UX_RecRun_Plan_Period' AND is_unique = 1)
+    PRINT N'PASS: UX_RecRun_Plan_Period'; ELSE BEGIN PRINT N'FAIL: UX_RecRun_Plan_Period missing'; SET @fail += 1; END
 PRINT N'VERIFY_STATUS=' + CASE WHEN @fail = 0 THEN N'PASS' ELSE N'FAIL' END;
