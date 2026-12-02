@@ -1302,3 +1302,49 @@ document.addEventListener("click", event => {
     if (event.target.closest("[data-cp-oa-close]")) event.target.closest("dialog")?.close();
     else if (event.target.matches("dialog.cp-oa-dialog")) event.target.close();   // a click on the backdrop
 });
+
+// "Thu định kỳ" (operator 2026-12-02): the add/edit dialog, ticking rows and confirming the month's actions. Delegated from the
+// document and set up on ta:load: an inline script in the page does not run when the shell swaps the page in.
+{
+    const planOpen = data => {
+        const dialog = document.querySelector("[data-cp-plan-dialog]");
+        if (!dialog?.showModal) return;
+        const field = name => dialog.querySelector(`[data-cp-plan-${name}]`);
+        field("title").textContent = data.id ? `Sửa thẻ: ${data.name}` : "Thêm khách định kỳ";
+        field("id").value = data.id || "";
+        field("contact").value = data.contact || "";
+        field("content").value = data.content || "";
+        field("amount").value = data.amount || "";
+        field("day").value = data.day || "5";
+        field("tax").value = data.tax || "-1";
+        field("note").hidden = !data.id;
+        dialog.showModal();
+    };
+    const planChecks = () => [...document.querySelectorAll("#recurringTable [data-cp-check]")];
+    const planUpdate = () => {
+        const checks = planChecks(), n = checks.filter(c => c.checked).length;
+        const all = document.querySelector("[data-cp-check-all]"), count = document.querySelector("[data-cp-check-count]");
+        if (count) count.textContent = n ? `Đã chọn ${n} khách` : "Chưa chọn khách nào";
+        if (all) { all.checked = n > 0 && n === checks.length; all.indeterminate = n > 0 && n < checks.length; }
+    };
+    document.addEventListener("click", event => {
+        if (event.target.closest("[data-cp-plan-new]")) { planOpen({}); return; }
+        const edit = event.target.closest("[data-cp-plan-edit]");
+        if (edit) { planOpen(edit.dataset); return; }
+        if (event.target.matches("dialog[data-cp-plan-dialog]")) event.target.close();   // a click on the backdrop
+    });
+    document.addEventListener("change", event => {
+        if (event.target.matches("[data-cp-check-all]"))
+            planChecks().forEach(c => { if (c.closest("tr").style.display !== "none") c.checked = event.target.checked; });
+        if (event.target.matches("[data-cp-check-all], #recurringTable [data-cp-check]")) planUpdate();
+    });
+    document.addEventListener("submit", event => {
+        if (!event.target.matches("[data-cp-recurring-run]")) return;
+        const n = planChecks().filter(c => c.checked).length;
+        if (!n) { event.preventDefault(); alert("Chọn ít nhất một khách hàng trong bảng."); return; }
+        const message = event.submitter?.dataset.cpConfirm;
+        if (message && !confirm(`${message} (${n} khách)`)) event.preventDefault();
+    }, true);
+    document.addEventListener("ta:load", planUpdate);
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", planUpdate); else planUpdate();
+}

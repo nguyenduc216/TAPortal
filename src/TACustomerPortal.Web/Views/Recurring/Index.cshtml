@@ -185,43 +185,4 @@
             </div>
         </form>
     </dialog>
-    <script>
-        // "Thu định kỳ": the add/edit dialog, ticking rows and confirming the month's actions.
-        (() => {
-            const dialog = document.querySelector("[data-cp-plan-dialog]");
-            const field = name => dialog.querySelector(`[data-cp-plan-${name}]`);
-            const open = data => {
-                field("title").textContent = data.id ? `Sửa thẻ: ${data.name}` : "Thêm khách định kỳ";
-                field("id").value = data.id || "";
-                field("contact").value = data.contact || "";
-                field("content").value = data.content || "";
-                field("amount").value = data.amount || "";
-                field("day").value = data.day || "5";
-                field("tax").value = data.tax || "-1";
-                field("note").hidden = !data.id;
-                dialog.showModal();
-            };
-            document.querySelector("[data-cp-plan-new]")?.addEventListener("click", () => open({}));
-            document.querySelectorAll("[data-cp-plan-edit]").forEach(b => b.addEventListener("click", () => open(b.dataset)));
-            dialog.addEventListener("click", e => { if (e.target === dialog) dialog.close(); });
-
-            const checks = [...document.querySelectorAll("[data-cp-check]")];
-            const all = document.querySelector("[data-cp-check-all]");
-            const count = document.querySelector("[data-cp-check-count]");
-            const update = () => {
-                const n = checks.filter(c => c.checked).length;
-                if (count) count.textContent = n ? `Đã chọn ${n} khách` : "Chưa chọn khách nào";
-                if (all) { all.checked = n > 0 && n === checks.length; all.indeterminate = n > 0 && n < checks.length; }
-            };
-            all?.addEventListener("change", () => { checks.forEach(c => { if (c.closest("tr").style.display !== "none") c.checked = all.checked; }); update(); });
-            checks.forEach(c => c.addEventListener("change", update));
-            document.querySelector("[data-cp-recurring-run]")?.addEventListener("submit", e => {
-                const n = checks.filter(c => c.checked).length;
-                if (!n) { e.preventDefault(); alert("Chọn ít nhất một khách hàng trong bảng."); return; }
-                const message = e.submitter?.dataset.cpConfirm;
-                if (message && !confirm(`${message} (${n} khách)`)) e.preventDefault();
-            });
-            update();
-        })();
-    </script>
 }

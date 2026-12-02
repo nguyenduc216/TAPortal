@@ -118,6 +118,20 @@ public sealed class SafeRecurringTests
 
     // ---- helpers ---------------------------------------------------------------------------------------
     /// <summary>The table of the page (the add dialog lists every customer, so the page as a whole is not enough).</summary>
+    [Fact]
+    public void ThePageScriptRunsAfterTheShellSwapsThePageIn()
+    {
+        // Operator 2026-12-02: "Thêm khách định kỳ" did nothing when the page was opened from the menu: an inline script in a
+        // page the shell swaps in never runs, so the page's behaviour lives in customer.js (delegated, set up on ta:load).
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "TAPortal.sln"))) dir = dir.Parent;
+        var web = Path.Combine(dir!.FullName, "src", "TACustomerPortal.Web");
+        Assert.DoesNotContain("<script", File.ReadAllText(Path.Combine(web, "Views", "Recurring", "Index.cshtml")));
+        var js = File.ReadAllText(Path.Combine(web, "wwwroot", "js", "customer.js"));
+        Assert.Contains("event.target.closest(\"[data-cp-plan-new]\")", js);
+        Assert.Contains("event.target.closest(\"[data-cp-plan-edit]\")", js);
+    }
+
     private static string Table(string html) => WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Match(html, @"<table[^>]*id=""recurringTable""[\s\S]*?</table>").Value);
 
     private static Dictionary<string, string> Plan(Guid contact, string amount, Guid? id = null)
