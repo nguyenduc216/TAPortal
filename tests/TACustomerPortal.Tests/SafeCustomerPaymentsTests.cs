@@ -964,6 +964,8 @@ public sealed class SafeCustomerPaymentsTests
                 services.AddSingleton<IPaymentCollectionStore>(collections);
                 services.RemoveAll<IStandeeStore>();
                 services.AddSingleton<IStandeeStore>(new SafeBankStandeeTests.MemoryStandeeStore());
+                services.RemoveAll<ITourReadStore>();
+                services.AddSingleton<ITourReadStore>(new SafeTourReadTests.MemoryTourReadStore());
                 services.RemoveAll<ITaxCodeLookup>();   // never the public register from a test
                 services.AddSingleton<ITaxCodeLookup>(new SafeCustomerSignupTests.FakeLookup());
                 services.RemoveAll<IBankAppCatalog>();  // never VietQR from a test: the built-in list

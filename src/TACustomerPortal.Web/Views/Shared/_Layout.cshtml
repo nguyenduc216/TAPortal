@@ -131,7 +131,7 @@
             <button type="button" class="cp-btn cp-btn--primary cp-btn--sm" data-cp-push-on>@UiIcon.Render("bell")<span>Bật thông báo</span></button>
             <button type="button" class="cp-btn cp-btn--ghost cp-btn--sm" data-cp-push-later>Để sau</button>
         </div>
-        <main id="cpMain" class="cp-main cp-enter" tabindex="-1" data-ta-swap data-cp-tour="@(ViewData["Tour"] as string)" data-cp-tour-user="@User.Identity?.Name">
+        <main id="cpMain" class="cp-main cp-enter" tabindex="-1" data-ta-swap data-cp-tour="@(ViewData["Tour"] as string)" data-cp-tour-user="@User.Identity?.Name" data-cp-tour-reads="@Url.Action("Reads", "Tour")" data-cp-tour-read="@Url.Action("Read", "Tour")">
             @if (!hideHeader)
             {
                 <div class="cp-head">

@@ -29,6 +29,7 @@ builder.Services.AddScoped<CustomerCookieEvents>();
 builder.Services.AddScoped<IPaymentStore, SqlPaymentStore>();
 builder.Services.AddScoped<IStandeeStore, SqlStandeeStore>(); // standee per receiving account (migration 077, operator 2026-11-30)
 builder.Services.AddScoped<IProductStore, SqlProductStore>();
+builder.Services.AddScoped<ITourReadStore, SqlTourReadStore>(); // page guides marked as read, per account (migration 085, operator 2026-12-01)
 builder.Services.AddScoped<OrderPayments>();
 builder.Services.AddScoped<IOrderPageStore, SqlOrderPageStore>();
 builder.Services.AddScoped<IPaymentCollectionStore, SqlPaymentCollectionStore>();
