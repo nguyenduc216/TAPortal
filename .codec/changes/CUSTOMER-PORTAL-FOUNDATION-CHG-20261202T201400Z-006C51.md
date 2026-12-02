@@ -30,7 +30,8 @@ gửi ảnh QR vào Zalo, mở trang thanh toán. Không giới hạn theo hạn
 - Script / absolute path: database/migrations/090-product-sale-page.sql (verify 167, rollback 168)
 - Thứ tự chạy:
 - Preflight / Verify / Rollback:
-- Execution: NOT_EXECUTED
+- Execution: 090 EXECUTED 2026-12-02T20:35:29Z (dry-run PASS, VERIFY_STATUS=PASS).
+- Dữ liệu một lần (không commit, số 091/169/170 giữ chỗ): bật UnlimitedTransactions cho T.A (MST 4020032682), EXECUTED 2026-12-02T20:41:17Z, VERIFY PASS.
 
 ## Test và kết quả
 
