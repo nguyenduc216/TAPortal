@@ -1406,3 +1406,40 @@ document.addEventListener("submit", event => {
     document.addEventListener("ta:load", sync);
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", sync); else sync();
 }
+
+// Sign-up (operator 2026-12-02): once a full mobile number is typed, a green tick shows when it is already linked to the
+// system Zalo OA, with a short line under the field; tapping the tick shows or hides that line.
+{
+    let timer = 0, asked = "";
+    const show = (input, linked) => {
+        const field = input.closest(".cp-field");
+        const tick = field?.querySelector("[data-cp-zalo-tick]");
+        const note = field?.querySelector("[data-cp-zalo-note]");
+        if (tick) tick.hidden = !linked;
+        if (note) note.hidden = !linked;
+    };
+    const check = input => {
+        const phone = input.value.trim();
+        if (!/^0[0-9]{9}$/.test(phone)) { asked = ""; show(input, false); return; }
+        if (phone === asked) return;
+        asked = phone;
+        fetch(input.dataset.cpZaloPhone + "?phone=" + encodeURIComponent(phone), { credentials: "same-origin" })
+            .then(r => r.ok ? r.json() : { linked: false })
+            .then(r => { if (input.value.trim() === phone) show(input, !!r.linked); })
+            .catch(() => show(input, false));
+    };
+    document.addEventListener("input", event => {
+        if (!event.target.matches("[data-cp-zalo-phone]")) return;
+        clearTimeout(timer);
+        const input = event.target;
+        timer = setTimeout(() => check(input), 400);
+    });
+    document.addEventListener("click", event => {
+        const tick = event.target.closest("[data-cp-zalo-tick]");
+        const note = tick?.closest(".cp-field")?.querySelector("[data-cp-zalo-note]");
+        if (note) note.hidden = !note.hidden;
+    });
+    const init = () => document.querySelectorAll("[data-cp-zalo-phone]").forEach(i => { if (i.value.trim()) check(i); });
+    document.addEventListener("ta:load", init);
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+}

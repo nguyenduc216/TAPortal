@@ -203,6 +203,23 @@ public sealed class AccountController(ICustomerStore store, PasswordService pass
     [AllowAnonymous, HttpGet("terms")]
     public IActionResult Terms() => View();
 
+    /// <summary>
+    /// Sign-up (operator 2026-12-02): whether the phone typed is already linked to the system Zalo OA, shown as a green tick.
+    /// Only a yes/no, for a well-formed mobile number, rate-limited like the tax lookup; a failure answers "not linked".
+    /// </summary>
+    [AllowAnonymous, HttpGet("zalo-check"), EnableRateLimiting("lookup")]
+    public async Task<IActionResult> ZaloCheck(string? phone)
+    {
+        var linked = false;
+        if (phone is { Length: 10 } p && p[0] == '0' && p.All(char.IsAsciiDigit)
+            && HttpContext.RequestServices.GetService<TAPortal.Integrations.Notifications.IZaloOaChatStore>() is { } chats)
+        {
+            try { linked = await chats.PhoneLinkedAsync(p, HttpContext.RequestAborted); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogInformation(ex, "Sign-up Zalo check not read."); }
+        }
+        return Json(new { linked });
+    }
+
     /// <summary>Name and address registered for an enterprise tax code, to fill the sign-up and buyer forms (public data).</summary>
     [AllowAnonymous, HttpGet("tax-lookup"), EnableRateLimiting("lookup")]
     public async Task<IActionResult> TaxLookup(string? code, [FromServices] ITaxCodeLookup lookup)

@@ -169,6 +169,11 @@ public sealed class SafeCustomerSignupTests
         // Operator 2026-12-02: required fields are marked, the address is required, and "Đăng ký" waits for the terms box.
         Assert.Equal(7, Regex.Matches(page, "class=\"cp-label is-required\"").Count);   // tax code, name, address, contact, phone, username, email
         Assert.Contains("data-cp-terms-submit", page);
+        // Operator 2026-12-02: the phone field asks whether the number is linked to the system Zalo OA (yes/no only).
+        Assert.Contains("data-cp-zalo-phone=\"/account/zalo-check\"", page);
+        Assert.Contains("data-cp-zalo-tick", page);
+        foreach (var phone in new[] { "", "12345", "0901234567x", "1901234567" })
+            Assert.Equal("{\"linked\":false}", await c.GetStringAsync("/account/zalo-check?phone=" + Uri.EscapeDataString(phone)));
         var noAddress = Form(); noAddress["Address"] = " ";
         Assert.Contains("Nhập địa chỉ.", WebUtility.HtmlDecode(await (await Post(c, "/account/register", await Token(c), noAddress)).Content.ReadAsStringAsync()));
         Assert.Empty(signups.Requests);

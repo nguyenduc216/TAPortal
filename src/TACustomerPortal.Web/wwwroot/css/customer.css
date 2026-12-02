@@ -1290,3 +1290,10 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 
 /* Sign-up (operator 2026-12-02): the button is clearly off until the terms are accepted. */
 [data-cp-terms-submit]:disabled { opacity: .45; box-shadow: none !important; filter: grayscale(.35); }
+
+/* Sign-up phone linked to the system Zalo OA (operator 2026-12-02): a green tick in the field and a short green line. */
+.cp-zalo-tick { color: #16A34A; }
+.cp-zalo-tick:hover { color: #15803D; background: #ECFDF3; }
+.cp-zalo-note { display: flex; align-items: center; gap: 6px; margin-top: 5px; color: #15803D; font-size: 12px; }
+.cp-zalo-note[hidden] { display: none; }
+.cp-zalo-note .ta-icon, .cp-zalo-note svg { width: 14px; height: 14px; flex: none; }
