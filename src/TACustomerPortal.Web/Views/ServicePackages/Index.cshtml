@@ -58,7 +58,7 @@
 <div class="cp-grid" data-sp-balance>
     <section class="cp-card cp-stat" data-sp-balance-transactions="@b.Transactions">
         <div class="cp-stat__top"><span class="cp-stat__label">Giao dịch tra soát còn khả dụng</span><span class="cp-blob">@UiIcon.Render("arrows-exchange")</span></div>
-        @if (ServicePackageRules.IsUnlimited(Model.Customer.TaxCode))
+        @if (ViewData["Unlimited"] is true)
         {
             <div class="cp-stat__value" data-sp-unlimited>Không giới hạn</div>
             <div class="cp-stat__hint">Tài khoản nội bộ, không tính lượt giao dịch</div>

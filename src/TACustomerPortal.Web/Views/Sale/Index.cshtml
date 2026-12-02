@@ -1,0 +1,94 @@
+@model TACustomerPortal.Web.Controllers.SalePageVm
+@{
+    // Public page (operator 2026-12-03): one product of a company, with the buyer form; its own minimal shell like /pay.
+    Layout = null;
+    var p = Model.Sale.Product;
+    var i = Model.Input;
+    var self = "/sp/" + Model.Token;
+    var price = p.PriceWithTax;
+}
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" type="image/png" href="~/images/favicon-32x32.png" />
+    <meta name="theme-color" content="#A16207" />
+    <title>@p.Name · @Model.Sale.SellerName</title>
+    <meta property="og:title" content="@p.Name · @Model.Sale.SellerName" />
+    <meta property="og:description" content="@PaymentText.Money(price)@(p.Description is { Length: > 0 } d ? " · " + (d.Length > 140 ? d[..140] + "…" : d) : "")" />
+    <link rel="stylesheet" href="~/css/customer.css" asp-append-version="true" />
+</head>
+<body class="cp cp-pay-body">
+<main class="cp-pay">
+    <article class="cp-pay__card" aria-labelledby="saleTitle" data-cp-sale>
+        <section class="cp-pay__head">
+            <div class="cp-eyebrow">@Model.Sale.SellerName</div>
+            <h1 id="saleTitle">@p.Name</h1>
+        </section>
+        <section class="cp-sale__product">
+            @if (p.ImageAt is not null) {<img class="cp-sale__img" src="@self/image" alt="@p.Name" />}
+            <div class="cp-sale__price"><strong data-cp-sale-price="@price.ToString(System.Globalization.CultureInfo.InvariantCulture)">@PaymentText.Money(price)</strong>@if (p.UnitName is { Length: > 0 } unit) {<span> / @unit</span>}<small>Giá đã gồm VAT</small></div>
+            @if (p.Description is { Length: > 0 } description) {<div class="cp-sale__desc" data-cp-sale-desc>@description</div>}
+        </section>
+
+        @if (Model.Error is string error) {<div class="cp-flash cp-flash--error" role="alert">@UiIcon.Render("alert-circle")<div>@error</div></div>}
+
+        <form method="post" action="@self" class="cp-pay__invoice" data-cp-sale-form>
+            @Html.AntiForgeryToken()
+            <div class="cp-pay__section-title">@UiIcon.Render("user")Thông tin người mua</div>
+            <div class="cp-field">
+                <label class="cp-label is-required" for="Phone">Số điện thoại Zalo</label>
+                <div class="cp-input-wrap">@UiIcon.Render("phone")<input class="cp-input" id="Phone" name="Phone" value="@i.Phone" inputmode="tel" maxlength="12" autocomplete="tel" required placeholder="0912345678" data-cp-zalo-phone="@Url.Action("ZaloCheck", "Account")" />
+                    <button type="button" class="cp-toggle cp-zalo-tick" hidden data-cp-zalo-tick title="Số này đã kết nối Zalo" aria-label="Số này đã kết nối Zalo">@UiIcon.Render("circle-check")</button></div>
+                <div class="cp-zalo-note" hidden data-cp-zalo-note>@UiIcon.Render("circle-check")<span>Số đã kết nối Zalo: mã QR thanh toán sẽ được gửi vào Zalo của bạn.</span></div>
+                @if (Model.FieldError("Phone") is string e1) {<span class="cp-error">@e1</span>}
+            </div>
+            <div class="cp-field">
+                <label class="cp-label" for="TaxCode">Mã số thuế (nếu cần hóa đơn)</label>
+                <div class="cp-lookup">
+                    <div class="cp-input-wrap">@UiIcon.Render("receipt-tax")<input class="cp-input" id="TaxCode" name="TaxCode" value="@i.TaxCode" inputmode="numeric" maxlength="20" autocomplete="off" placeholder="Không bắt buộc" data-cp-tax-input /></div>
+                    <button class="cp-btn cp-btn--ghost cp-lookup__btn" type="button" title="Tra cứu" aria-label="Tra cứu mã số thuế" data-cp-tax-lookup="@Url.Action("TaxLookup", "Account")" data-cp-fill-name="#Name" data-cp-fill-address="#Address">@UiIcon.Render("search")<span>Tra cứu</span></button>
+                </div>
+                <div class="cp-lookup-msg" aria-live="polite" data-cp-tax-msg></div>
+                @if (Model.FieldError("TaxCode") is string e2) {<span class="cp-error">@e2</span>}
+            </div>
+            <div class="cp-field">
+                <label class="cp-label" for="Name">Tên người mua / đơn vị</label>
+                <div class="cp-input-wrap">@UiIcon.Render("building")<input class="cp-input" id="Name" name="Name" value="@i.Name" maxlength="250" autocomplete="name" placeholder="Không bắt buộc" /></div>
+            </div>
+            <div class="cp-field">
+                <label class="cp-label" for="Address">Địa chỉ</label>
+                <div class="cp-input-wrap">@UiIcon.Render("map-pin")<input class="cp-input" id="Address" name="Address" value="@i.Address" maxlength="1000" autocomplete="street-address" placeholder="Không bắt buộc" /></div>
+            </div>
+            <div class="cp-field">
+                <label class="cp-label" for="Email">Email</label>
+                <div class="cp-input-wrap">@UiIcon.Render("mail")<input class="cp-input" id="Email" name="Email" value="@i.Email" type="email" maxlength="100" autocomplete="email" placeholder="Không bắt buộc" /></div>
+                @if (Model.FieldError("Email") is string e3) {<span class="cp-error">@e3</span>}
+            </div>
+            <div class="cp-field">
+                <label class="cp-label" for="Quantity">Số lượng</label>
+                <div class="cp-input-wrap">@UiIcon.Render("list-tree")<input class="cp-input" id="Quantity" name="Quantity" type="number" min="1" max="@ProductSales.MaxQuantity" step="1" value="@(i.Quantity < 1 ? 1 : i.Quantity)" inputmode="numeric" required data-cp-sale-qty /></div>
+                @if (Model.FieldError("Quantity") is string e4) {<span class="cp-error">@e4</span>}
+            </div>
+            <div class="cp-sale__total">Thành tiền <strong data-cp-sale-total>@PaymentText.Money(price * (i.Quantity < 1 ? 1 : i.Quantity))</strong></div>
+            <button class="cp-btn cp-btn--primary cp-btn--block" type="submit">@UiIcon.Render("qrcode")<span>Tiến hành mua hàng</span></button>
+            <p class="cp-hint" style="margin-top:8px">Hệ thống tạo đơn hàng và mã QR thanh toán, gửi mã vào Zalo của số điện thoại trên. Thông tin người mua dùng để xuất hóa đơn điện tử.</p>
+        </form>
+        <footer class="cp-pay__foot">@UiIcon.Render("shield-check")<span>Thanh toán bằng mã QR ngân hàng. Dịch vụ do Hóa đơn tự động cung cấp.</span></footer>
+    </article>
+    <p class="cp-pay__maker"><a class="cp-maker" href="https://tuvangiaiphapta.vn" target="_blank" rel="noopener" data-ta-hard>Sản phẩm của Tư vấn giải pháp T.A</a></p>
+</main>
+<script src="~/js/customer.js" asp-append-version="true"></script>
+<script>
+    // The total follows the quantity.
+    (() => {
+        const qty = document.querySelector("[data-cp-sale-qty]"), total = document.querySelector("[data-cp-sale-total]");
+        const price = Number(document.querySelector("[data-cp-sale-price]")?.dataset.cpSalePrice || 0);
+        qty?.addEventListener("input", () => { const n = Math.max(1, Math.min(999, parseInt(qty.value || "1", 10) || 1)); total.textContent = (price * n).toLocaleString("vi-VN") + " đ"; });
+    })();
+</script>
+</body>
+</html>

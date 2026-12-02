@@ -13,6 +13,7 @@ public sealed class ServicePackagesController(ICurrentCustomerContext customer, 
     public async Task<IActionResult> Index()
     {
         if (await Current() is not { } m) return SelectCustomer();
+        try { ViewData["Unlimited"] = await store.IsUnlimitedAsync(m.CustomerId); } catch (Exception ex) when (ex is not OperationCanceledException) { ViewData["Unlimited"] = false; }
         return View(new ServicePackagesPageVm(m, CanManage(m), await store.BalanceAsync(m.CustomerId), await store.PackagesAsync(activeOnly: true),
             await store.PurchasesAsync(m.CustomerId, null, 100), clock.GetUtcNow().UtcDateTime));
     }

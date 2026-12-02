@@ -1123,5 +1123,15 @@
     "migration_status": "NOT_EXECUTED",
     "publish_status": "NOT_PUBLISHED",
     "merge_status": "PENDING_APPROVAL"
+  },
+  {
+    "change_id": "CUSTOMER-PORTAL-FOUNDATION-CHG-20261202T201400Z-006C51",
+    "created_at": "2026-12-02T20:14:00.447783+00:00",
+    "title": "Sản phẩm: mô tả, QR nội bộ, trang bán hàng tự tạo đơn; khách hàng không giới hạn lượt giao dịch",
+    "status": "PLANNED",
+    "commit_sha": null,
+    "migration_status": "NOT_EXECUTED",
+    "publish_status": "NOT_PUBLISHED",
+    "merge_status": "PENDING_APPROVAL"
   }
 ]

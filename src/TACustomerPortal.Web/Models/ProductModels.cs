@@ -6,7 +6,7 @@ namespace TACustomerPortal.Web.Models;
 public sealed record ProductsVm(CustomerMembership Customer, bool CanManage, IReadOnlyList<Product> Products);
 
 /// <summary>Edit page: the form plus, for an existing product, the customers that have their own price for it.</summary>
-public sealed record ProductEditVm(ProductInput Input, string? ImageVersion, IReadOnlyList<BuyerPrice> Prices);
+public sealed record ProductEditVm(ProductInput Input, string? ImageVersion, IReadOnlyList<BuyerPrice> Prices, string? SaleUrl = null);
 
 public sealed class ProductInput
 {
@@ -30,4 +30,8 @@ public sealed class ProductInput
     public bool PriceIncludesTax { get; set; } = true;
 
     public bool IsActive { get; set; } = true;
+
+    /// <summary>Operator 2026-12-03: details shown on the product's sale page.</summary>
+    [StringLength(2000, ErrorMessage = "Mô tả tối đa 2000 ký tự.")]
+    public string? Description { get; set; }
 }

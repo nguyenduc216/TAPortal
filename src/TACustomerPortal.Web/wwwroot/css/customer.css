@@ -1320,3 +1320,12 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-quota-mini { color: var(--cp-green-700); font-weight: 600; }
 .cp-quota-mini.is-low { color: var(--cp-gold-800); }
 .cp-quota-mini.is-out { color: var(--cp-red); }
+/* Product sale page (/sp/{token}, operator 2026-12-03). */
+.cp-sale__product { display: grid; gap: 10px; margin: 4px 0 14px; }
+.cp-sale__img { width: 100%; max-height: 260px; object-fit: contain; border-radius: 12px; background: var(--cp-surface-2); }
+.cp-sale__price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.cp-sale__price strong { font-size: 26px; font-weight: 800; color: var(--cp-ink); }
+.cp-sale__price small { flex-basis: 100%; color: var(--cp-ink-3); font-size: 12px; }
+.cp-sale__desc { white-space: pre-wrap; color: var(--cp-ink-2); font-size: 14px; line-height: 1.55; padding: 12px 14px; border-radius: 12px; background: var(--cp-surface-2); }
+.cp-sale__total { display: flex; justify-content: space-between; align-items: baseline; margin: 4px 0 12px; padding-top: 10px; border-top: 1px dashed var(--cp-line); }
+.cp-sale__total strong { font-size: 20px; }

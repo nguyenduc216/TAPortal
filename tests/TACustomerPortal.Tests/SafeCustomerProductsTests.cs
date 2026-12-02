@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
@@ -262,6 +263,58 @@ public sealed class SafeCustomerProductsTests
         Assert.Contains("href=\"/Products\"", await Client(f).GetStringAsync("/products"));
     }
 
+    private const string SaleUrl = @"https://app\.hoadontudong\.vn/sp/[A-Za-z0-9_-]{32}";
+
+    [Fact]
+    public async Task AProductHasItsOwnQrAndSalePageThatMakesTheOrderForTheBuyer()
+    {
+        // Operator 2026-12-03: description, an internal QR per product, and a public sale page that makes the order and its QR.
+        using var f = Factory("OWNER", out var store, out _);
+        Ready(store);
+        var product = Store(f).Add(A, "Gói Tiêu chuẩn", 899_000m, "8", "Gói") with { Description = "2.000 giao dịch tiền về\n3 workspace" };
+        Store(f).Products[^1] = (A, product);
+        var c = Client(f);
+        var edit = WebUtility.HtmlDecode(await c.GetStringAsync($"/products/edit/{product.Id}"));
+        Assert.Contains("name=\"Description\"", edit);
+        var url = Regex.Match(edit, SaleUrl).Value;
+        Assert.StartsWith("https://app.hoadontudong.vn/sp/", url);
+        var path = new Uri(url).AbsolutePath;
+        Assert.Equal(url, Regex.Match(WebUtility.HtmlDecode(await c.GetStringAsync($"/products/edit/{product.Id}")), SaleUrl).Value);   // stable
+        var qr = await c.GetAsync(path + "/qr.png");
+        Assert.Equal("image/png", qr.Content.Headers.ContentType?.MediaType);
+
+        var anon = Client(f);
+        var page = WebUtility.HtmlDecode(await anon.GetStringAsync(path));
+        Assert.Contains("Gói Tiêu chuẩn", page);
+        Assert.Contains("899.000", page);
+        Assert.Contains("2.000 giao dịch tiền về", page);
+        Assert.Contains("Tiến hành mua hàng", page);
+        var token = await Token(anon, path);
+
+        var noPhone = await Post(anon, path, token, new() { ["Quantity"] = "1" });
+        Assert.Equal(HttpStatusCode.BadRequest, noPhone.StatusCode);
+        Assert.Empty(store.Orders);
+
+        var buy = await Post(anon, path, token, new() { ["Phone"] = "0912 345 678", ["TaxCode"] = "0101234567", ["Quantity"] = "2" });
+        Assert.Equal(HttpStatusCode.Redirect, buy.StatusCode);
+        Assert.StartsWith("/pay/", buy.Headers.Location!.OriginalString);
+        var buyer = Assert.Single(store.Contacts, x => x.Customer == A).Contact;
+        Assert.Equal(("0912345678", "0101234567", "CÔNG TY TNHH THỬ NGHIỆM", BuyerTypes.Business), (buyer.Phone, buyer.TaxCode, buyer.Name, buyer.Type));   // filled from the tax register
+        var order = Assert.Single(store.Orders, x => x.Customer == A).Order;
+        Assert.Equal((buyer.Id, 1_798_000m, "Gói Tiêu chuẩn"), (order.ContactId!.Value, order.Amount, order.Description));
+        Assert.NotNull(order.QrPayload);
+
+        // A second tap within 30 minutes shows the same order, for the same customer.
+        var again = await Post(anon, path, token, new() { ["Phone"] = "0912345678", ["Quantity"] = "2" });
+        Assert.Equal(buy.Headers.Location, again.Headers.Location);
+        Assert.Single(store.Orders, x => x.Customer == A);
+        Assert.Single(store.Contacts, x => x.Customer == A);
+
+        // Off sale: the page closes.
+        await Store(f).SetActiveAsync(A, product.Id, false, Guid.Empty);
+        Assert.Equal(HttpStatusCode.NotFound, (await anon.GetAsync(path)).StatusCode);
+    }
+
     // ---- helpers -----------------------------------------------------------------------------------------
     private static MemoryProductStore Store(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> f) => (MemoryProductStore)f.Services.GetRequiredService<IProductStore>();
 
@@ -294,6 +347,18 @@ public sealed class SafeCustomerProductsTests
         public List<(Guid Customer, Product Product)> Products { get; } = [];
         public Dictionary<Guid, LogoImage> Images { get; } = [];
         public Dictionary<(Guid Buyer, Guid Product), decimal> Prices { get; } = [];
+        public Dictionary<Guid, string> SaleTokens { get; } = [];
+        public Task<string?> SaleTokenAsync(Guid customerId, Guid productId)
+        {
+            if (!Products.Any(p => p.Customer == customerId && p.Product.Id == productId)) return Task.FromResult<string?>(null);
+            if (!SaleTokens.TryGetValue(productId, out var token)) SaleTokens[productId] = token = SqlOrderPageStore.NewToken();
+            return Task.FromResult<string?>(token);
+        }
+        public Task<SaleProduct?> SaleProductAsync(string token)
+        {
+            var hit = Products.FirstOrDefault(p => SaleTokens.TryGetValue(p.Product.Id, out var t) && t == token && p.Product.IsActive);
+            return Task.FromResult(hit.Product is null ? null : new SaleProduct(hit.Customer, "Công ty A", "0101234567", With(hit.Product)));
+        }
 
         public Product Add(Guid customer, string name, decimal price, string tax, string? unit = null, bool active = true)
         {

@@ -16,6 +16,8 @@
             <div class="cp-field"><label class="cp-label" for="Price" data-cp-product-price-label>@(i.PriceIncludesTax ? "Đơn giá gồm VAT (₫)" : "Đơn giá chưa VAT (₫)")</label><div class="cp-input-wrap">@UiIcon.Render("report-money")<input class="cp-input cp-num" id="Price" value="@i.Price?.ToString("#,0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))" type="text" inputmode="numeric" autocomplete="off" required data-cp-price-view /><input type="hidden" name="Price" value="@i.Price?.ToString("0", System.Globalization.CultureInfo.InvariantCulture)" data-cp-price /></div><span class="cp-error">@Html.ValidationMessage("Price")</span><label class="cp-check" style="margin-top:6px"><input type="checkbox" name="PriceIncludesTax" value="true" checked="@i.PriceIncludesTax" data-cp-product-includes-tax /><span>Đơn giá đã gồm VAT</span></label><input type="hidden" name="PriceIncludesTax" value="false" /></div>
             <div class="cp-field"><label class="cp-label" for="TaxRate">Thuế suất</label><select class="cp-input cp-input--plain" id="TaxRate" name="TaxRate">@foreach (var (code, label) in OrderMath.TaxRates) {<option value="@code" selected="@(code == i.TaxRate)">@label</option>}</select><span class="cp-error">@Html.ValidationMessage("TaxRate")</span></div>
             <div class="cp-field"><span class="cp-label">Trạng thái</span><label class="cp-check"><input type="checkbox" name="IsActive" value="true" checked="@i.IsActive" /><span>Đang bán (hiện khi chọn sản phẩm cho đơn hàng)</span></label><input type="hidden" name="IsActive" value="false" /></div>
+            @* Operator 2026-12-03: the details shown on the product's sale page. *@
+            <div class="cp-field cp-span"><label class="cp-label" for="Description">Mô tả sản phẩm</label><div class="cp-input-wrap cp-input-wrap--top">@UiIcon.Render("file-text")<textarea class="cp-input" id="Description" name="Description" rows="4" maxlength="2000" placeholder="Chi tiết sản phẩm, quyền lợi, thời hạn... hiện trên trang bán hàng">@i.Description</textarea></div><span class="cp-error">@Html.ValidationMessage("Description")</span></div>
 
             <div class="cp-form-section">Hình ảnh</div>
             <div class="cp-field cp-span" data-cp-logo-picker>
@@ -39,6 +41,26 @@
         <button class="cp-btn cp-btn--primary" type="submit" style="margin-left:auto">@UiIcon.Render("device-floppy")<span>Lưu sản phẩm</span></button>
     </div>
 </form>
+@if (!isNew && Model.SaleUrl is string saleUrl)
+{
+    @* Operator 2026-12-03: the product's own QR and sale page: a buyer opens it, fills the buyer details and the order, its
+       payment QR and the Zalo message are made at once. *@
+    <section class="cp-card" style="margin-top:14px" data-cp-product-sale>
+        <div class="cp-card__head"><span class="cp-blob cp-blob--blue">@UiIcon.Render("qrcode")</span><div><h2>QR và trang bán hàng</h2><p class="cp-muted" style="margin:2px 0 0">Khách quét mã hoặc mở link: xem sản phẩm, nhập thông tin người mua rồi bấm mua; hệ thống tự tạo đơn, tạo mã QR thanh toán và gửi qua Zalo.</p></div></div>
+        <div class="cp-card__body" style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
+            <img src="@(saleUrl)/qr.png" alt="Mã QR trang bán hàng @i.Name" width="200" height="200" style="border:1px solid var(--cp-line);border-radius:12px;padding:6px;background:#fff" data-cp-product-sale-qr />
+            <div style="flex:1 1 280px;min-width:0;display:grid;gap:10px">
+                <div class="cp-field"><span class="cp-label">Link trang bán hàng</span><div class="cp-input-wrap">@UiIcon.Render("link")<input class="cp-input" value="@saleUrl" readonly onclick="this.select()" data-cp-product-sale-url /></div></div>
+                <div style="display:flex;flex-wrap:wrap;gap:8px">
+                    <a class="cp-btn cp-btn--primary" href="@(saleUrl)/qr.png?download=1" download="QR-@(i.Name).png" data-ta-hard>@UiIcon.Render("download")<span>Tải ảnh QR</span></a>
+                    <button type="button" class="cp-btn cp-btn--ghost" data-cp-copy-value="@saleUrl">@UiIcon.Render("copy")<span>Sao chép link</span></button>
+                    <a class="cp-btn cp-btn--ghost" href="@saleUrl" target="_blank" rel="noopener" data-ta-hard>@UiIcon.Render("external-link")<span>Mở trang bán hàng</span></a>
+                </div>
+                <p class="cp-muted" style="margin:0;font-size:12.5px">Mã QR và link cố định cho sản phẩm này, không trùng với sản phẩm khác. Ngừng bán sản phẩm thì trang bán hàng đóng lại.</p>
+            </div>
+        </div>
+    </section>
+}
 @if (!isNew)
 {
     <section class="cp-card" style="margin-top:14px" data-cp-buyer-prices>

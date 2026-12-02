@@ -13,6 +13,20 @@
 {
     <div class="ta-alert ta-alert--danger mb-3" role="alert" data-sp-store-error>@UiIcon.Render("database-off")<div class="ta-alert__body">@Model.StoreError</div></div>
 }
+@* Operator 2026-12-03: a customer may be set as unlimited (T.A itself, or a customer that asks). *@
+<section class="card mb-3" data-sp-unlimited="@(ViewData["Unlimited"] is true ? "on" : "off")">
+    <div class="card-body d-flex flex-wrap align-items-center gap-3">
+        <div class="flex-grow-1"><strong>Không giới hạn lượt giao dịch</strong>
+            <div class="text-secondary small">@(ViewData["Unlimited"] is true ? "Đang bật: giao dịch tiền về của khách hàng này không bị trừ lượt và không bao giờ bị tắt đồng bộ." : "Đang tắt: khách hàng dùng lượt giao dịch theo gói đã mua.")</div></div>
+        @if (AdminPermissions.Has(User, AdminPermissions.PurchasesManage))
+        {
+            <form method="post" asp-action="SetUnlimited" asp-route-id="@ws.Id">
+                <input type="hidden" name="unlimited" value="@(ViewData["Unlimited"] is true ? "false" : "true")" />
+                <button class="btn @(ViewData["Unlimited"] is true ? "btn-outline-secondary" : "btn-primary")" type="submit">@(ViewData["Unlimited"] is true ? "Tắt không giới hạn" : "Bật không giới hạn")</button>
+            </form>
+        }
+    </div>
+</section>
 <section class="ta-kpi-grid mb-3" aria-label="Số lượng còn khả dụng" data-sp-balance>
     <div class="card ta-stat-card" data-sp-balance-transactions="@b.Transactions">
         <div class="ta-stat-head"><span class="ta-stat-icon">@UiIcon.Render("arrows-exchange")</span><div><div class="ta-stat-label">Giao dịch tra soát còn khả dụng</div><div class="ta-stat-value">@ServicePackageRules.Number(b.Transactions)</div></div></div>

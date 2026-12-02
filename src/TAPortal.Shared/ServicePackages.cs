@@ -169,13 +169,6 @@ public sealed class ServicePackageInput
 
 public static class ServicePackageRules
 {
-    /// <summary>
-    /// Operator 2026-12-03: T.A's own company (Tư vấn giải pháp T.A, tax code 4020032682) is never limited: no transaction
-    /// count is taken from it and its sync is never stopped. Counting and stopping (SERVICE-PACKAGES phases 2-4) check this.
-    /// </summary>
-    public static readonly IReadOnlySet<string> UnlimitedTaxCodes = new HashSet<string>(StringComparer.Ordinal) { "4020032682" };
-
-    public static bool IsUnlimited(string? taxCode) => taxCode is not null && UnlimitedTaxCodes.Contains(taxCode.Trim());
 
     /// <summary>Cross-field rules (the type decides which quantities apply); returns (field, message) pairs.</summary>
     public static IEnumerable<(string Field, string Message)> Validate(ServicePackageInput input)
@@ -270,6 +263,14 @@ public interface IServicePackageStore
 
     /// <summary>PENDING → CANCELLED; customerId (Customer Portal) restricts it to that customer's own purchases.</summary>
     Task<ServicePurchaseOutcome> CancelAsync(Guid id, Guid? customerId, string? reason, Guid actor);
+
+    /// <summary>
+    /// Operator 2026-12-03: a customer set by T.A Admin as unlimited (dbo.Customers.UnlimitedTransactions, migration 090; T.A
+    /// itself and any customer that asks): its reconciliation transactions are not counted and its sync is never stopped.
+    /// The counting and stopping of SERVICE-PACKAGES phases 2-4 check this.
+    /// </summary>
+    Task<bool> IsUnlimitedAsync(Guid customerId) => Task.FromResult(false);
+    Task SetUnlimitedAsync(Guid customerId, bool unlimited, Guid actor) => Task.CompletedTask;
 }
 
 public sealed class SqlServicePackageStore(IConfiguration configuration, TimeProvider clock) : IServicePackageStore
@@ -415,6 +416,36 @@ LEFT JOIN dbo.Users xu ON xu.Id=p.CancelledBy
         cmd.Parameters.AddWithValue("@c", (object?)customerId ?? DBNull.Value);
         await using var r = await cmd.ExecuteReaderAsync();
         return await r.ReadAsync() ? ReadPurchase(r) : null;
+    }
+
+    public async Task<bool> IsUnlimitedAsync(Guid customerId)
+    {
+        await using var cn = Connection();
+        await cn.OpenAsync();
+        // Before migration 090 the column is missing: nobody is unlimited.
+        await using var cmd = new SqlCommand("""
+IF COL_LENGTH(N'dbo.Customers', N'UnlimitedTransactions') IS NULL SELECT CAST(0 AS bit);
+ELSE EXEC(N'SELECT ISNULL((SELECT UnlimitedTransactions FROM dbo.Customers WHERE Id=@c),0)', N'@c uniqueidentifier', @c);
+""", cn);
+        cmd.Parameters.AddWithValue("@c", customerId);
+        return await cmd.ExecuteScalarAsync() is true;
+    }
+
+    public async Task SetUnlimitedAsync(Guid customerId, bool unlimited, Guid actor)
+    {
+        await using var cn = Connection();
+        await cn.OpenAsync();
+        await using var tx = (SqlTransaction)await cn.BeginTransactionAsync();
+        await using (var cmd = new SqlCommand("UPDATE dbo.Customers SET UnlimitedTransactions=@u,UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@a WHERE Id=@c", cn, tx))
+        {
+            cmd.Parameters.AddWithValue("@c", customerId);
+            cmd.Parameters.AddWithValue("@u", unlimited);
+            cmd.Parameters.AddWithValue("@a", actor);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        await AuditSql.WriteOrThrowAsync(cn, tx, RequireAudit, actor, unlimited ? "CUSTOMER_UNLIMITED_ON" : "CUSTOMER_UNLIMITED_OFF", "dbo.Customers", customerId.ToString(), "{}",
+            AuditSql.Json(("unlimitedTransactions", unlimited)), null);
+        await tx.CommitAsync();
     }
 
     public async Task<ServiceBalance> BalanceAsync(Guid customerId)

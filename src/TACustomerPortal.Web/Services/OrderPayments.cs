@@ -154,8 +154,10 @@ public sealed class OrderPayments(IPaymentStore store, ITingeeApi tingee, TimePr
     {
         try
         {
-            await store.AddOrderEventAsync(new TAPortal.Integrations.OrderEvent(customerId, orderId, kind, actor == QrLiveness.SystemActor ? null : actor,
-                actor == QrLiveness.SystemActor ? "Hệ thống tự tạo lại (mã cũ không còn ở ngân hàng)" : null, null, null, content, error is null, error));
+            var system = actor == QrLiveness.SystemActor || actor == ProductSales.Actor;
+            await store.AddOrderEventAsync(new TAPortal.Integrations.OrderEvent(customerId, orderId, kind, system ? null : actor,
+                actor == ProductSales.Actor ? "Tự động khi khách đặt mua" : actor == QrLiveness.SystemActor ? "Hệ thống tự tạo lại (mã cũ không còn ở ngân hàng)" : null,
+                null, null, content, error is null, error));
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogInformation(ex, "Order history entry not written."); }
     }

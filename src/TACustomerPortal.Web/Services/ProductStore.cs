@@ -14,7 +14,7 @@ namespace TACustomerPortal.Web.Services;
 /// product starts from Cài đặt thanh toán, products saved before the choice existed include VAT.
 /// </summary>
 public sealed record Product(Guid Id, string Name, string? UnitName, decimal Price, string TaxRateCode, bool IsActive, DateTime? ImageAt, int CustomPrices = 0,
-    bool PriceIncludesTax = true)
+    bool PriceIncludesTax = true, string? Description = null, string? SaleToken = null)
 {
     /// <summary>The price including VAT, as the order form and the prices kept per customer use it.</summary>
     public decimal PriceWithTax => PriceIncludesTax ? Price : Math.Round(Price * (100 + OrderMath.Percent(TaxRateCode)) / 100m, 0, MidpointRounding.AwayFromZero);
@@ -23,8 +23,16 @@ public sealed record Product(Guid Id, string Name, string? UnitName, decimal Pri
 /// <summary>A price agreed with one customer (dbo.CustomerBuyers) for one product.</summary>
 public sealed record BuyerPrice(Guid BuyerId, string BuyerCode, string BuyerName, Guid ProductId, decimal Price, DateTime UpdatedAt);
 
+/// <summary>A product reached through its public sale page (operator 2026-12-03): the product and the company selling it.</summary>
+public sealed record SaleProduct(Guid CustomerId, string SellerName, string? SellerTaxCode, Product Product);
+
 public interface IProductStore
 {
+    /// <summary>The product's sale page token (/sp/{token}), created on first use; null when the product is not this company's.</summary>
+    Task<string?> SaleTokenAsync(Guid customerId, Guid productId) => Task.FromResult<string?>(null);
+    /// <summary>An active product of an active company by its sale page token; null otherwise.</summary>
+    Task<SaleProduct?> SaleProductAsync(string token) => Task.FromResult<SaleProduct?>(null);
+
     Task<IReadOnlyList<Product>> ProductsAsync(Guid customerId);
     Task<Product?> ProductAsync(Guid customerId, Guid id);
     /// <summary>Insert (Id empty) or update; returns the id. image: new image; removeImage: drop the current one.</summary>
@@ -61,12 +69,46 @@ public sealed class SqlProductStore(IConfiguration configuration) : IProductStor
 
     private const string Select = """
 SELECT p.Id,p.Name,p.UnitName,p.Price,p.TaxRateCode,p.IsActive,p.ImageUpdatedAt,
- (SELECT COUNT(*) FROM dbo.CustomerBuyerPrices bp WHERE bp.ProductId=p.Id),p.PriceIncludesTax
+ (SELECT COUNT(*) FROM dbo.CustomerBuyerPrices bp WHERE bp.ProductId=p.Id),p.PriceIncludesTax,p.Description,p.SaleToken
 FROM dbo.CustomerProducts p WHERE p.CustomerId=@c
 """;
 
     private static Product Read(SqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetDecimal(3), r.GetString(4), r.GetBoolean(5),
-        r.IsDBNull(6) ? null : r.GetDateTime(6), r.GetInt32(7), r.GetBoolean(8));
+        r.IsDBNull(6) ? null : r.GetDateTime(6), r.GetInt32(7), r.GetBoolean(8), r.IsDBNull(9) ? null : r.GetString(9), r.IsDBNull(10) ? null : r.GetString(10));
+
+    public async Task<string?> SaleTokenAsync(Guid customerId, Guid productId)
+    {
+        await using var cn = await Open();
+        await using var cmd = Command(cn, """
+UPDATE dbo.CustomerProducts SET SaleToken=@t WHERE CustomerId=@c AND Id=@id AND SaleToken IS NULL;
+SELECT SaleToken FROM dbo.CustomerProducts WHERE CustomerId=@c AND Id=@id;
+""", customerId);
+        cmd.Parameters.Add("@id", SqlDbType.UniqueIdentifier).Value = productId;
+        // 24 random bytes, base64url: the page cannot be found by guessing (same as the order payment page).
+        cmd.Parameters.Add("@t", SqlDbType.VarChar, 40).Value = SqlOrderPageStore.NewToken();
+        return await cmd.ExecuteScalarAsync() as string;
+    }
+
+    public async Task<SaleProduct?> SaleProductAsync(string token)
+    {
+        if (string.IsNullOrWhiteSpace(token) || token.Length > 40) return null;
+        await using var cn = await Open();
+        await using var cmd = new SqlCommand("""
+SELECT c.Id,c.Name,c.TaxCode FROM dbo.CustomerProducts p JOIN dbo.Customers c ON c.Id=p.CustomerId
+WHERE p.SaleToken=@t AND p.IsActive=1 AND c.IsDeleted=0 AND c.IsActive=1
+""", cn);
+        cmd.Parameters.Add("@t", SqlDbType.VarChar, 40).Value = token;
+        Guid customerId; string name; string? tax;
+        await using (var r = await cmd.ExecuteReaderAsync())
+        {
+            if (!await r.ReadAsync()) return null;
+            (customerId, name, tax) = (r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2));
+        }
+        await using var p = Command(cn, Select + " AND p.SaleToken=@t", customerId);
+        p.Parameters.Add("@t", SqlDbType.VarChar, 40).Value = token;
+        await using var pr = await p.ExecuteReaderAsync();
+        return await pr.ReadAsync() ? new SaleProduct(customerId, name, tax, Read(pr)) : null;
+    }
 
     public async Task<IReadOnlyList<Product>> ProductsAsync(Guid customerId)
     {
@@ -94,11 +136,11 @@ FROM dbo.CustomerProducts p WHERE p.CustomerId=@c
         var imageSet = image is not null ? ",ImageType=@it,Image=@img,ImageUpdatedAt=SYSUTCDATETIME()" : removeImage ? ",ImageType=NULL,Image=NULL,ImageUpdatedAt=NULL" : "";
         await using var cmd = Command(cn, p.Id == Guid.Empty
             ? $"""
-INSERT dbo.CustomerProducts(CustomerId,Name,UnitName,Price,PriceIncludesTax,TaxRateCode,IsActive,ImageType,Image,ImageUpdatedAt,UpdatedBy)
-OUTPUT inserted.Id VALUES(@c,@name,@unit,@price,@incl,@tax,@active,@it,@img,{(image is null ? "NULL" : "SYSUTCDATETIME()")},@a)
+INSERT dbo.CustomerProducts(CustomerId,Name,UnitName,Price,PriceIncludesTax,TaxRateCode,IsActive,ImageType,Image,ImageUpdatedAt,UpdatedBy,Description)
+OUTPUT inserted.Id VALUES(@c,@name,@unit,@price,@incl,@tax,@active,@it,@img,{(image is null ? "NULL" : "SYSUTCDATETIME()")},@a,@desc)
 """
             : $"""
-UPDATE dbo.CustomerProducts SET Name=@name,UnitName=@unit,Price=@price,PriceIncludesTax=@incl,TaxRateCode=@tax,IsActive=@active,UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@a{imageSet}
+UPDATE dbo.CustomerProducts SET Name=@name,UnitName=@unit,Price=@price,PriceIncludesTax=@incl,TaxRateCode=@tax,IsActive=@active,Description=@desc,UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@a{imageSet}
 OUTPUT inserted.Id WHERE CustomerId=@c AND Id=@id
 """, customerId);
         cmd.Parameters.Add("@id", SqlDbType.UniqueIdentifier).Value = p.Id;
@@ -112,6 +154,7 @@ OUTPUT inserted.Id WHERE CustomerId=@c AND Id=@id
         cmd.Parameters.Add("@it", SqlDbType.VarChar, 20).Value = (object?)image?.ContentType ?? DBNull.Value;
         cmd.Parameters.Add("@img", SqlDbType.VarBinary, -1).Value = (object?)image?.Data ?? DBNull.Value;
         cmd.Parameters.Add("@a", SqlDbType.UniqueIdentifier).Value = actor;
+        cmd.Parameters.Add("@desc", SqlDbType.NVarChar, 2000).Value = (object?)p.Description ?? DBNull.Value;
         return await cmd.ExecuteScalarAsync() is Guid id ? id : Guid.Empty;
     }
 

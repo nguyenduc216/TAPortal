@@ -3,26 +3,51 @@ using Xunit;
 
 namespace TACustomerPortal.Tests;
 
-// Operator 2026-12-03: T.A's own company is never limited by transactions; the count sits under the account name.
+// Operator 2026-12-03: T.A Admin sets a customer as unlimited (T.A itself, or on request); the count of transactions left
+// sits under the account name, and an unlimited customer reads "Không giới hạn".
 public sealed class SafeUnlimitedAccountTests
 {
-    [Fact]
-    public void OnlyTAsOwnCompanyIsUnlimited()
-    {
-        Assert.True(ServicePackageRules.IsUnlimited("4020032682"));
-        Assert.True(ServicePackageRules.IsUnlimited(" 4020032682 "));
-        Assert.False(ServicePackageRules.IsUnlimited("0101234567"));
-        Assert.False(ServicePackageRules.IsUnlimited(null));
-    }
-
-    [Fact]
-    public void TheCountIsUnderTheAccountNameNotAChip()
+    private static string Root()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "TAPortal.sln"))) dir = dir.Parent;
-        var layout = File.ReadAllText(Path.Combine(dir!.FullName, "src", "TACustomerPortal.Web", "Views", "Shared", "_Layout.cshtml"));
+        return dir!.FullName;
+    }
+
+    private sealed class NoStore : IServicePackageStore
+    {
+        public Task<IReadOnlyList<ServicePackage>> PackagesAsync(bool activeOnly) => throw new NotSupportedException();
+        public Task<ServicePackage?> PackageAsync(Guid id) => throw new NotSupportedException();
+        public Task<(ServicePackageSaveOutcome Outcome, Guid? Id)> SavePackageAsync(Guid? id, ServicePackageInput input, Guid actor) => throw new NotSupportedException();
+        public Task<ServicePackageSaveOutcome> SetPackageActiveAsync(Guid id, bool active, Guid actor) => throw new NotSupportedException();
+        public Task<IReadOnlyList<ServicePurchase>> PurchasesAsync(Guid? customerId, string? status, int take = 500) => throw new NotSupportedException();
+        public Task<ServicePurchase?> PurchaseAsync(Guid id, Guid? customerId = null) => throw new NotSupportedException();
+        public Task<ServiceBalance> BalanceAsync(Guid customerId) => throw new NotSupportedException();
+        public Task<(ServicePurchaseOutcome Outcome, ServicePurchase? Purchase)> RequestAsync(Guid customerId, Guid packageId, string via, Guid actor) => throw new NotSupportedException();
+        public Task<ServicePurchaseOutcome> ConfirmPaidAsync(Guid id, decimal paidAmount, string method, string? reference, Guid actor) => throw new NotSupportedException();
+        public Task<ServicePurchaseOutcome> CancelAsync(Guid id, Guid? customerId, string? reason, Guid actor) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task NobodyIsUnlimitedUnlessAdminSetsIt()
+    {
+        IServicePackageStore store = new NoStore();
+        Assert.False(await store.IsUnlimitedAsync(Guid.NewGuid()));
+        var shared = File.ReadAllText(Path.Combine(Root(), "src", "TAPortal.Shared", "ServicePackages.cs"));
+        Assert.DoesNotContain("4020032682", shared);                       // no hard-coded company: a setting per customer
+        Assert.Contains("UnlimitedTransactions", shared);
+    }
+
+    [Fact]
+    public void AdminTogglesItAndTheCountIsUnderTheAccountName()
+    {
+        var root = Root();
+        var admin = File.ReadAllText(Path.Combine(root, "src", "TAPortal.Web", "Views", "Customers", "ServicePackages.cshtml"));
+        Assert.Contains("asp-action=\"SetUnlimited\"", admin);
+        Assert.Contains("Không giới hạn lượt giao dịch", admin);
+        var layout = File.ReadAllText(Path.Combine(root, "src", "TACustomerPortal.Web", "Views", "Shared", "_Layout.cshtml"));
         Assert.DoesNotContain("cp-chip cp-quota", layout);
-        Assert.Contains("lượt GD", layout);
+        Assert.Contains("IsUnlimitedAsync", layout);
         Assert.Contains("Không giới hạn lượt GD", layout);
     }
 }

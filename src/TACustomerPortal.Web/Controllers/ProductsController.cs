@@ -33,8 +33,9 @@ public sealed class ProductsController(ICurrentCustomerContext customer, IProduc
         if (await Current() is not { } m) return SelectCustomer();
         if (!CanManage(m)) return Forbid();
         if (await products.ProductAsync(m.CustomerId, id) is not { } p) return NotFound();
-        var input = new ProductInput { Id = p.Id, Name = p.Name, UnitName = p.UnitName, Price = p.Price, PriceIncludesTax = p.PriceIncludesTax, TaxRate = p.TaxRateCode, IsActive = p.IsActive };
-        return View(new ProductEditVm(input, Version(p), await products.ProductPricesAsync(m.CustomerId, id)));
+        var input = new ProductInput { Id = p.Id, Name = p.Name, UnitName = p.UnitName, Price = p.Price, PriceIncludesTax = p.PriceIncludesTax, TaxRate = p.TaxRateCode, IsActive = p.IsActive,
+            Description = p.Description };
+        return View(new ProductEditVm(input, Version(p), await products.ProductPricesAsync(m.CustomerId, id), await SaleUrlAsync(m.CustomerId, id)));
     }
 
     [HttpPost]
@@ -59,7 +60,7 @@ public sealed class ProductsController(ICurrentCustomerContext customer, IProduc
             return View("Edit", new ProductEditVm(input, existing is null ? null : Version(existing), existing is null ? [] : await products.ProductPricesAsync(m.CustomerId, existing.Id)));
         }
         var product = new Product(input.Id, input.Name.Trim(), string.IsNullOrWhiteSpace(input.UnitName) ? null : input.UnitName.Trim(), input.Price!.Value, input.TaxRate, input.IsActive, null,
-            PriceIncludesTax: input.PriceIncludesTax);
+            PriceIncludesTax: input.PriceIncludesTax, Description: string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim());
         await products.SaveProductAsync(m.CustomerId, product, picture, removeImage, Actor);
         Flash(input.Id == Guid.Empty ? $"Đã thêm sản phẩm {product.Name}." : $"Đã cập nhật sản phẩm {product.Name}.");
         return RedirectToAction(nameof(Index));
@@ -96,4 +97,13 @@ public sealed class ProductsController(ICurrentCustomerContext customer, IProduc
     }
 
     private static string? Version(Product p) => p.ImageAt is DateTime at ? LogoImage.Version(at) : null;
+
+    /// <summary>
+    /// Operator 2026-12-03: the product's own sale page (/sp/{token}) and its QR, made once for the product; the link always
+    /// uses the public address (app.hoadontudong.vn).
+    /// </summary>
+    private async Task<string?> SaleUrlAsync(Guid customerId, Guid productId) =>
+        await products.SaleTokenAsync(customerId, productId) is string token
+            ? TAPortal.Integrations.Notifications.PublicPayLinks.Url(HttpContext.RequestServices.GetService<IConfiguration>(), Url.Action("Index", "Sale", new { token }))
+            : null;
 }

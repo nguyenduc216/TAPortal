@@ -14,7 +14,8 @@ public static class OrderEventKinds
 {
     public const string QrIssued = "QR_ISSUED", QrFailed = "QR_FAILED", Cancelled = "CANCELLED", InvoiceRequested = "INVOICE_REQUEST",
         ZaloQr = "ZALO_QR", ZaloInvoice = "ZALO_INVOICE",
-        InvoiceIssued = "INVOICE_ISSUED", InvoiceDraft = "INVOICE_DRAFT", InvoiceFailed = "INVOICE_FAILED", InvoiceEmailed = "INVOICE_EMAILED";
+        InvoiceIssued = "INVOICE_ISSUED", InvoiceDraft = "INVOICE_DRAFT", InvoiceFailed = "INVOICE_FAILED", InvoiceEmailed = "INVOICE_EMAILED",
+        SalePage = "SALE_PAGE";
 }
 
 /// <summary>Writes order history entries. A history entry never stops the work it describes: failures are swallowed.</summary>

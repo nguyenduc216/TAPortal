@@ -53,10 +53,14 @@
     // Operator 2026-12-03: the reconciliation transactions left are always in sight (top bar, links to "Gói dịch vụ").
     // Optional service and a failing read hide the chip; they never break the page.
     int? transactionsLeft = null;
-    var unlimited = TAPortal.Shared.ServicePackageRules.IsUnlimited(current?.TaxCode);
-    if (current is not null && !unlimited && Context.RequestServices.GetService(typeof(TAPortal.Shared.IServicePackageStore)) is TAPortal.Shared.IServicePackageStore packageStore)
+    var unlimited = false;
+    if (current is not null && Context.RequestServices.GetService(typeof(TAPortal.Shared.IServicePackageStore)) is TAPortal.Shared.IServicePackageStore packageStore)
     {
-        try { transactionsLeft = (await packageStore.BalanceAsync(current.CustomerId)).Transactions; } catch (Exception) { transactionsLeft = null; }
+        try { unlimited = await packageStore.IsUnlimitedAsync(current.CustomerId); } catch (Exception) { unlimited = false; }
+        if (!unlimited)
+        {
+            try { transactionsLeft = (await packageStore.BalanceAsync(current.CustomerId)).Transactions; } catch (Exception) { transactionsLeft = null; }
+        }
     }
 }
 <!doctype html>
