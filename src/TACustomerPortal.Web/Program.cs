@@ -32,6 +32,8 @@ builder.Services.AddScoped<IProductStore, SqlProductStore>();
 builder.Services.AddScoped<ITourReadStore, SqlTourReadStore>(); // page guides marked as read, per account (migration 085, operator 2026-12-01)
 builder.Services.AddScoped<OrderPayments>();
 builder.Services.AddScoped<IOrderPageStore, SqlOrderPageStore>();
+builder.Services.AddMemoryCache();   // /pay invoice lookup: captcha answers used once
+builder.Services.AddSingleton<PayCaptcha>();
 builder.Services.AddScoped<IPaymentCollectionStore, SqlPaymentCollectionStore>();
 builder.Services.AddScoped<CollectionPayments>();
 builder.Services.AddScoped<IRecurringStore, SqlRecurringStore>();

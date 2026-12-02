@@ -359,3 +359,6 @@ public sealed class StandeeInput
     public string? AccentColor { get; set; }
     public string? BackgroundColor { get; set; }
 }
+
+/// <summary>The public e-invoice lookup page (/pay): the code typed and the error to show (operator 2026-12-02).</summary>
+public sealed record PayLookupVm(string? LookupCode, string? Error);

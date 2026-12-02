@@ -27,10 +27,33 @@ public interface IOrderPageStore
     /// issued, or the order was cancelled.
     /// </summary>
     Task<bool> SaveInvoiceBuyerAsync(string token, string? taxCode, string? name);
+    /// <summary>
+    /// The one issued invoice with this lookup code (operator 2026-12-02: /pay, behind a captcha); null when none or when the
+    /// code is not unique.
+    /// </summary>
+    Task<InvoiceLookupHit?> InvoiceByLookupAsync(string lookupCode) => Task.FromResult<InvoiceLookupHit?>(null);
 }
+
+/// <summary>An issued e-invoice found by its lookup code.</summary>
+public sealed record InvoiceLookupHit(Guid CustomerId, Guid OrderId, string OrderNo, string InvoiceCode);
 
 public sealed class SqlOrderPageStore(IConfiguration configuration) : IOrderPageStore
 {
+    public async Task<InvoiceLookupHit?> InvoiceByLookupAsync(string lookupCode)
+    {
+        await using var cn = await Open();
+        await using var cmd = new SqlCommand("""
+SELECT TOP 2 o.CustomerId,o.Id,o.OrderNo,o.InvoiceCode
+FROM dbo.CustomerOrders o JOIN dbo.Customers c ON c.Id=o.CustomerId
+WHERE o.InvoiceLookupCode=@l AND o.InvoiceStatus='ISSUED' AND o.InvoiceCode IS NOT NULL AND c.IsDeleted=0 AND c.IsActive=1
+""", cn);
+        cmd.Parameters.Add("@l", SqlDbType.VarChar, 60).Value = lookupCode;
+        var hits = new List<InvoiceLookupHit>();
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync()) hits.Add(new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3)));
+        return hits.Count == 1 ? hits[0] : null;
+    }
+
     private async Task<SqlConnection> Open()
     {
         var cn = new SqlConnection(configuration["Database:ConnectionString"] ?? throw new InvalidOperationException("Configure Database__ConnectionString"));

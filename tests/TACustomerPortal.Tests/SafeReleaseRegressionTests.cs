@@ -111,6 +111,9 @@ public sealed class SafeReleaseRegressionTests
             // Public payment page of one order (operator 2026-11-06; reviewed: opened only by a random 32-character token,
             // rate-limited, antiforgery on the invoice details form, which only writes that order's tax code and invoice name).
             "Pay.Index:GET", "Pay.Status:GET", "Pay.Logo:GET", "Pay.QrPng:GET", "Pay.CardPng:GET", "Pay.Invoice:POST", "Pay.InvoicePdf:GET",
+            // Public e-invoice lookup (operator 2026-12-02; reviewed: picture captcha used once, rate-limited, only an issued invoice
+            // whose lookup code is unique; a wrong code and a wrong captcha get the same answer).
+            "PayLookup.Index:GET", "PayLookup.Captcha:GET", "PayLookup.Download:POST",
             // Public payment page of a payment collection (operator 2026-11-27; reviewed: read only, opened only by a random
             // 32-character token, rate-limited; shows the collection's orders and QR, nothing else of the company).
             "CollectionPay.Index:GET", "CollectionPay.Status:GET", "CollectionPay.Logo:GET",

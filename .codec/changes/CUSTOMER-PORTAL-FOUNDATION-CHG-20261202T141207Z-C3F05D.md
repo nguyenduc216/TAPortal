@@ -41,6 +41,11 @@ Operator 2026-12-02: kiểm tra khi xuất hóa đơn có gửi Zalo link xem h�
 - Branch: feature/oa-popup-steps (từ origin/main)
 - Merge: main (push trực tiếp)
 
+## Bổ sung 2026-12-02 (operator: link app.hoadontudong.vn, /pay tra cứu có captcha)
+- Link /pay gửi khách (Zalo, nút sao chép, phiếu thu) luôn là https://app.hoadontudong.vn (TAPortal.Integrations/Notifications/PublicPayLinks.cs; CustomerPortal:PublicBaseUrl ghi đè).
+- `/pay`: trang tra cứu hóa đơn công khai: mã tra cứu + mã xác nhận (ảnh captcha tự vẽ, dùng 1 lần, 10 phút) → tải PDF; giới hạn 20 lần/phút/IP. ADD `Controllers/PayLookupController.cs`, `Services/PayCaptcha.cs`, `Views/PayLookup/Index.cshtml`, `tests/.../SafePayLookupTests.cs`.
+- Safe tests 1002/1002.
+
 ## Rủi ro, quyết định và việc còn lại
 - Chỉ gửi qua chat OA (giới hạn 7 ngày của Zalo); tin ZNS "Thông báo đã xuất hóa đơn điện tử" gửi sau khi mẫu được Zalo duyệt.
 - Hóa đơn xuất trước lần deploy này (quá 2 giờ) không được gửi bù.

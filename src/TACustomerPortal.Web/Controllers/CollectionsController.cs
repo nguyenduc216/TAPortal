@@ -93,7 +93,7 @@ public sealed class CollectionsController(ICurrentCustomerContext customer, IPay
         var qr = c.QrPayload is not null && PaymentCollectionStatus.IsOpen(status) && c.Due > 0 ? QrImage.Svg(c.QrPayload) : null;
         var banks = (await store.BankAccountsAsync(m.CustomerId)).Where(x => x.IsActive && x.ReceiveAccount is not null).ToList();
         var token = await collections.TokenAsync(m.CustomerId, c.Id);
-        var payUrl = token is null ? null : Url.Action("Index", "CollectionPay", new { token }, Request.Scheme);
+        var payUrl = token is null ? null : TAPortal.Integrations.Notifications.PublicPayLinks.Url(HttpContext.RequestServices.GetService<IConfiguration>(), Url.Action("Index", "CollectionPay", new { token }));
         return View(new CollectionDetailsVm(m, CanManage(m), c, status, contact, bank, qr, now, banks, payUrl, await collections.PaymentsAsync(m.CustomerId, c.Id)));
     }
 

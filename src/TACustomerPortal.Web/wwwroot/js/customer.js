@@ -1348,3 +1348,18 @@ document.addEventListener("click", event => {
     document.addEventListener("ta:load", planUpdate);
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", planUpdate); else planUpdate();
 }
+
+// Public invoice lookup (/pay, operator 2026-12-02): "Đổi mã khác" draws a new captcha; after a download the old one is
+// used up, so the picture is replaced too.
+document.addEventListener("click", event => {
+    if (!event.target.closest("[data-cp-captcha-refresh]")) return;
+    const img = document.querySelector("[data-cp-captcha-img]");
+    if (img) img.src = "/pay/captcha.png?t=" + Date.now();
+    const input = document.getElementById("captchaAnswer");
+    if (input) { input.value = ""; input.focus(); }
+});
+document.addEventListener("submit", event => {
+    if (!event.target.matches("[data-cp-invoice-lookup]")) return;
+    // The PDF downloads and the page stays: a fresh picture for the next try.
+    setTimeout(() => { const img = document.querySelector("[data-cp-captcha-img]"); if (img) img.src = "/pay/captcha.png?t=" + Date.now(); const a = document.getElementById("captchaAnswer"); if (a) a.value = ""; }, 1500);
+});

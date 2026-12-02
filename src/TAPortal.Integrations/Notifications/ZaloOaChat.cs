@@ -554,11 +554,11 @@ public sealed record ZaloOaChatSettings(NotificationChannel Channel, string AppI
 public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protector, INotificationTransport transport, IZaloOaChatStore chats, TimeProvider clock,
     IConfiguration configuration, ILogger<ZaloOaChat> logger)
 {
-    public const string DefaultPayBaseUrl = "https://hoadon.tuvangiaiphapta.vn";
+    public const string DefaultPayBaseUrl = PublicPayLinks.DefaultBase;
     /// <summary>New orders are looked at this far back (a worker that was down catches up without sending old orders).</summary>
     public static readonly TimeSpan NewOrderWindow = TimeSpan.FromHours(2);
 
-    private string PayBaseUrl => (configuration["CustomerPortal:PublicBaseUrl"] is { Length: > 0 } u ? u : DefaultPayBaseUrl).TrimEnd('/');
+    private string PayBaseUrl => PublicPayLinks.Base(configuration);
 
     public string PayUrl(string token) => $"{PayBaseUrl}/pay/{Uri.EscapeDataString(token)}";
     public string QrUrl(string token) => $"{PayUrl(token)}/qr.png";

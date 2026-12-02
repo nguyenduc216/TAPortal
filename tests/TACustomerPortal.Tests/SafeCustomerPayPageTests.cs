@@ -45,9 +45,9 @@ public sealed class SafeCustomerPayPageTests
 
         // The order page gives the link; members (not only managers) can see and share it.
         var details = WebUtility.HtmlDecode(await c.GetStringAsync($"/orders/details/{order.Id}"));
-        var link = Regex.Match(details, "href=\"(https://localhost/pay/[A-Za-z0-9_-]{32})[?]v=[a-f0-9]{10}\"[^>]*>.*?Xem link QR", RegexOptions.Singleline).Groups[1].Value;   // ?v= follows the QR (2026-12-01)
+        var link = Regex.Match(details, "href=\"(https://app.hoadontudong.vn/pay/[A-Za-z0-9_-]{32})[?]v=[a-f0-9]{10}\"[^>]*>.*?Xem link QR", RegexOptions.Singleline).Groups[1].Value;   // ?v= follows the QR (2026-12-01)
         Assert.NotEmpty(link);
-        Assert.Equal(link, Regex.Match(await c.GetStringAsync($"/orders/details/{order.Id}"), "https://localhost/pay/[A-Za-z0-9_-]{32}").Value);   // stable
+        Assert.Equal(link, Regex.Match(await c.GetStringAsync($"/orders/details/{order.Id}"), "https://app.hoadontudong.vn/pay/[A-Za-z0-9_-]{32}").Value);   // stable
 
         // Operator 2026-11-30: the QR as a picture to send the customer (Zalo reads a QR from a picture, not from a link).
         Assert.Contains("data-cp-qr-share", details);
@@ -88,7 +88,7 @@ public sealed class SafeCustomerPayPageTests
         Assert.Contains("class=\"cp-pay__bridge is-paid\"", paid);            // paid: a green check instead of the bank
         Assert.Contains("Đơn hàng đã được thanh toán đủ.<br />Cảm ơn quý khách!", paid);   // operator 2026-11-17: two lines on a phone
         store.Orders[i] = (A, store.Orders[i].Order with { Status = OrderStatus.Awaiting, PaidAmount = 0 });
-        Assert.Contains(link[17..] + "/logo/buyer?v=", page);                 // buyer logo uploaded, seller shows initials
+        Assert.Contains(new Uri(link).AbsolutePath + "/logo/buyer?v=", page);                 // buyer logo uploaded, seller shows initials
         Assert.DoesNotContain("/logo/seller", page);
         Assert.Contains("Tiệc cuối năm", page);                               // title = description
         Assert.Contains("<dd>0109876543</dd>", page);                         // invoice details of the buyer, as recorded
@@ -100,7 +100,7 @@ public sealed class SafeCustomerPayPageTests
         Assert.Contains("DH2611060001", page);                               // transfer content
         // Link previews (operator 2026-11-30): seller first in the title, then the transfer content and the customer.
         // Operator 2026-12-01: the preview is the order's QR card (Zalo offers "Chuyển khoản" on it), versioned with the QR.
-        Assert.Matches("<meta property=\"og:image\" content=\"https://localhost/pay/[A-Za-z0-9_-]{32}/card.png[?]v=[a-f0-9]{10}\"", page);
+        Assert.Matches("<meta property=\"og:image\" content=\"https://app.hoadontudong.vn/pay/[A-Za-z0-9_-]{32}/card.png[?]v=[a-f0-9]{10}\"", page);
         var card = await c.GetAsync(link + "/card.png");
         using (var bitmap = SkiaSharp.SKBitmap.Decode(await card.Content.ReadAsByteArrayAsync())) Assert.Equal((1200, 630), (bitmap.Width, bitmap.Height));
         Assert.Contains("<meta property=\"og:title\" content=\"Công ty A · Tiệc cuối năm\"", page);
@@ -108,7 +108,7 @@ public sealed class SafeCustomerPayPageTests
         // "Chuyển khoản" (twice) opens a banking app with the QR's own transfer, like tapping a QR in Zalo.
         Assert.Equal(2, Regex.Matches(page, "data-cp-open-dialog=\"bankApps\"").Count);
         Assert.Contains("href=\"https://dl.vietqr.io/pay?app=mb&amp;ba=", await c.GetStringAsync(link));
-        Assert.Contains("&url=https%3A%2F%2Flocalhost%2Fpay%2F", page);               // back to this page after paying
+        Assert.Contains("&url=https%3A%2F%2Fapp.hoadontudong.vn%2Fpay%2F", page);               // back to this page after paying
         // "Tải ảnh mã QR" (under the QR and among the banks that only open the app) with the details drawn under the QR.
         Assert.Equal(2, Regex.Matches(page, "data-cp-save-qr>").Count);
         Assert.Contains("\"file\":\"QR-DH261106-0001.png\"", page);
@@ -126,11 +126,11 @@ public sealed class SafeCustomerPayPageTests
         var walkIn = OpenOrder(null);
         store.Orders.Add((A, walkIn));
         var form = await Token(c, "/pay/" + await pages.TokenAsync(A, walkIn.Id));
-        var refused = await Post(c, link[17..] + "/invoice", form, new() { ["TaxCode"] = "0309999999" });
+        var refused = await Post(c, new Uri(link).AbsolutePath + "/invoice", form, new() { ["TaxCode"] = "0309999999" });
         Assert.Equal(HttpStatusCode.Redirect, refused.StatusCode);
         Assert.Null((await pages.InvoiceBuyerAsync(A, order.Id)).TaxCode);
         Assert.Matches("data-cp-countdown=\"[0-9T:.-]+", page);
-        Assert.Contains("data-cp-poll=\"" + link[17..] + "/status\"", page);
+        Assert.Contains("data-cp-poll=\"" + new Uri(link).AbsolutePath + "/status\"", page);
         Assert.False(PartnerText.Mentions(Regex.Replace(page, "<script.*?</script>|<link[^>]*>", "", RegexOptions.Singleline)));
         Assert.DoesNotContain("cp-sidebar", page);                            // its own shell, no portal navigation
         var title = page.IndexOf("id=\"payTitle\"", StringComparison.Ordinal);

@@ -1,0 +1,51 @@
+@model PayLookupVm
+@{
+    // Public page (operator 2026-12-02): a buyer without an account downloads an issued e-invoice with its lookup code and a
+    // picture captcha. Its own minimal shell, like the payment page.
+    Layout = null;
+}
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" type="image/png" href="~/images/favicon-32x32.png" />
+    <meta name="theme-color" content="#A16207" />
+    <title>Tra cứu hóa đơn điện tử · Hóa đơn tự động</title>
+    <link rel="stylesheet" href="~/css/customer.css" asp-append-version="true" />
+</head>
+<body class="cp cp-pay-body">
+<main class="cp-pay">
+    <article class="cp-pay__card" aria-labelledby="lookupTitle">
+        <section class="cp-pay__head">
+            <div class="cp-eyebrow">Hóa đơn tự động</div>
+            <h1 id="lookupTitle">Tra cứu hóa đơn điện tử</h1>
+            <p class="cp-muted" style="margin:6px 0 0">Nhập mã tra cứu trên tin nhắn hóa đơn (Zalo, email) và mã xác nhận để tải hóa đơn.</p>
+        </section>
+        @if (Model.Error is string error) {<div class="cp-flash cp-flash--error" role="alert" data-cp-lookup-error>@UiIcon.Render("alert-circle")<div>@error</div></div>}
+        <form method="post" action="/pay" class="cp-pay__invoice" data-cp-invoice-lookup>
+            @Html.AntiForgeryToken()
+            <div class="cp-field">
+                <label class="cp-label" for="lookupCode">Mã tra cứu</label>
+                <div class="cp-input-wrap">@UiIcon.Render("search")<input class="cp-input" id="lookupCode" name="lookupCode" value="@Model.LookupCode" maxlength="60" autocomplete="off" autocapitalize="characters" spellcheck="false" required placeholder="Ví dụ: A1B2C3D4E5" /></div>
+            </div>
+            <div class="cp-field">
+                <label class="cp-label" for="captchaAnswer">Mã xác nhận</label>
+                <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px">
+                    <img src="/pay/captcha.png?t=@DateTime.UtcNow.Ticks" width="180" height="60" alt="Mã xác nhận" style="border:1px solid #e2e8f0;border-radius:8px" data-cp-captcha-img />
+                    <button type="button" class="cp-btn cp-btn--ghost cp-btn--sm" data-cp-captcha-refresh>@UiIcon.Render("refresh")<span>Đổi mã khác</span></button>
+                </div>
+                <div class="cp-input-wrap">@UiIcon.Render("shield-check")<input class="cp-input" id="captchaAnswer" name="captchaAnswer" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" required placeholder="Nhập 5 ký tự trong ảnh" /></div>
+            </div>
+            <button class="cp-btn cp-btn--primary cp-btn--block" type="submit">@UiIcon.Render("download")<span>Tải hóa đơn</span></button>
+            <p class="cp-hint" style="margin-top:10px">Có đường dẫn đơn hàng từ người bán? Mở đường dẫn đó để xem đơn và hóa đơn mà không cần mã xác nhận.</p>
+        </form>
+        <footer class="cp-pay__foot">@UiIcon.Render("shield-check")<span>Dịch vụ do Hóa đơn tự động cung cấp.</span></footer>
+    </article>
+    <p class="cp-pay__maker"><a class="cp-maker" href="https://tuvangiaiphapta.vn" target="_blank" rel="noopener" data-ta-hard>Sản phẩm của Tư vấn giải pháp T.A</a></p>
+</main>
+<script src="~/js/customer.js" asp-append-version="true"></script>
+</body>
+</html>

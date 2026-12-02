@@ -144,7 +144,7 @@ public sealed class SafePaymentCollectionTests
         var details = WebUtility.HtmlDecode(await c.GetStringAsync(created.Headers.Location!.OriginalString));
         Assert.Contains("Phiếu thu " + collection.CollectionNo, details);
         Assert.Contains("<svg", details);
-        var link = Regex.Match(details, "https://localhost/pay/c/[A-Za-z0-9_-]{32}").Value;
+        var link = Regex.Match(details, "https://app.hoadontudong.vn/pay/c/[A-Za-z0-9_-]{32}").Value;
         Assert.NotEmpty(link);
         Assert.Contains(collection.CollectionNo, WebUtility.HtmlDecode(await c.GetStringAsync($"/orders/details/{older.Id}")));
 
