@@ -4,9 +4,9 @@ using TAPortal.Shared;
 namespace TACustomerPortal.Web.Services;
 
 /// <summary>A company signing itself up: the company (dbo.Customers), its first user (dbo.Users) and the OWNER membership.</summary>
-public sealed record SignupRequest(string? TaxCode, string CompanyName, string CustomerType, string? Address, string ContactName, string Email, string Phone, string PasswordHash, string? Ip, string? TermsVersion = null);
+public sealed record SignupRequest(string? TaxCode, string CompanyName, string CustomerType, string? Address, string ContactName, string Email, string Phone, string PasswordHash, string? Ip, string? TermsVersion = null, string? Username = null);
 
-public enum SignupOutcome { Created, TaxCodeTaken, EmailTaken, AuditUnavailable }
+public enum SignupOutcome { Created, TaxCodeTaken, EmailTaken, AuditUnavailable, UsernameTaken }
 
 public sealed record SignupResult(SignupOutcome Outcome, Guid UserId = default, Guid CustomerId = default, string? CustomerCode = null, string? Username = null);
 
@@ -51,10 +51,22 @@ public sealed class SqlSignupStore(IConfiguration configuration) : ISignupStore
             }
             // Operator 2026-11-13: usernames are ASCII letters, digits, '.' and '_' only, so the email is not the username:
             // it is built from the part before '@' (made unique with a number). The email still signs in (CustomerStore.FindUser).
-            var baseName = UsernameRules.FromEmail(x.Email);
-            var username = baseName;
-            for (var n = 2; await Exists(cn, tx, "SELECT 1 FROM dbo.Users WITH (UPDLOCK, HOLDLOCK) WHERE NormalizedUsername=@v", username.ToUpperInvariant()); n++)
-                username = baseName + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            // Operator 2026-12-02: the user chooses the sign-in name (suggested from the company name); it must be free, also as
+            // another account's email, since either signs in.
+            string username;
+            if (x.Username is { Length: > 0 } chosen)
+            {
+                username = chosen;
+                if (await Exists(cn, tx, "SELECT 1 FROM dbo.Users WITH (UPDLOCK, HOLDLOCK) WHERE (NormalizedUsername=@v OR NormalizedEmail=@v) AND IsDeleted=0", chosen.ToUpperInvariant()))
+                { await tx.RollbackAsync(); return new(SignupOutcome.UsernameTaken); }
+            }
+            else
+            {
+                var baseName = UsernameRules.FromEmail(x.Email);
+                username = baseName;
+                for (var n = 2; await Exists(cn, tx, "SELECT 1 FROM dbo.Users WITH (UPDLOCK, HOLDLOCK) WHERE NormalizedUsername=@v", username.ToUpperInvariant()); n++)
+                    username = baseName + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
             var customerId = Guid.NewGuid();
             var userId = Guid.NewGuid();
             await Run(cn, tx, "INSERT dbo.Customers(Id,Code,Name,TaxCode,Email,Phone,Address,CustomerType,Status,IsActive,CreatedBy) VALUES(@id,@code,@name,@tax,@email,@phone,@address,@type,'ACTIVE',1,@u)",

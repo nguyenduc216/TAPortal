@@ -73,6 +73,13 @@ public sealed class SignupVm
     [Required(ErrorMessage = "Nhập email."), EmailAddress(ErrorMessage = "Email không hợp lệ."), StringLength(100, ErrorMessage = "Email tối đa 100 ký tự.")]
     public string Email { get; set; } = "";
 
+    /// <summary>
+    /// Operator 2026-12-02: the sign-in name, suggested from the company name ("CÔNG TY TNHH TƯ VẤN GIẢI PHÁP T.A" →
+    /// "tuvangiaiphapta") and editable; ASCII letters, digits, '.' and '_' (UsernameRules).
+    /// </summary>
+    [Required(ErrorMessage = "Nhập tên đăng nhập.")]
+    public string Username { get; set; } = "";
+
     [Required(ErrorMessage = "Nhập số điện thoại."), RegularExpression("^0[0-9]{9}$", ErrorMessage = "Số điện thoại gồm 10 chữ số và bắt đầu bằng 0.")]
     public string Phone { get; set; } = "";
 

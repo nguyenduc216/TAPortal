@@ -100,6 +100,8 @@ public sealed class AccountController(ICustomerStore store, PasswordService pass
     {
         vm.TaxCode = TaxCodeRules.Normalize(vm.TaxCode);
         vm.Email = vm.Email?.Trim().ToLowerInvariant() ?? "";
+        vm.Username = vm.Username?.Trim().ToLowerInvariant() ?? "";
+        if (vm.Username.Length > 0 && !UsernameRules.IsValid(vm.Username)) ModelState.AddModelError(nameof(vm.Username), UsernameRules.Error);
         vm.Phone = vm.Phone?.Trim() ?? "";
         vm.CompanyName = vm.CompanyName?.Trim() ?? "";
         vm.ContactName = vm.ContactName?.Trim() ?? "";
@@ -125,7 +127,7 @@ public sealed class AccountController(ICustomerStore store, PasswordService pass
         {
             result = await signups.RegisterAsync(new SignupRequest(vm.TaxCode, vm.CompanyName, vm.CustomerType, vm.Address, vm.ContactName, vm.Email, vm.Phone,
                 passwords.Hash(password), HttpContext.Connection.RemoteIpAddress?.ToString(),
-                terms is null ? "default" : terms.UpdatedAt.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture)));
+                terms is null ? "default" : terms.UpdatedAt.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture), vm.Username));
         }
         catch (Exception ex) when (IsDataUnavailable(ex))
         {
@@ -142,6 +144,9 @@ public sealed class AccountController(ICustomerStore store, PasswordService pass
                 break;
             case SignupOutcome.EmailTaken:
                 ModelState.AddModelError(nameof(vm.Email), "Email này đã được dùng cho một tài khoản khác. Hãy đăng nhập hoặc dùng email khác.");
+                break;
+            case SignupOutcome.UsernameTaken:
+                ModelState.AddModelError(nameof(vm.Username), "Tên đăng nhập này đã có người dùng. Vui lòng chọn tên khác, ví dụ thêm số hoặc mã số thuế.");
                 break;
             case SignupOutcome.AuditUnavailable:
                 ModelState.AddModelError("", "Hệ thống tạm thời chưa đăng ký được. Vui lòng thử lại sau.");

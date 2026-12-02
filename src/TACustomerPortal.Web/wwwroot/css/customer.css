@@ -1272,3 +1272,18 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
     .cp-auth:not(.cp-auth--doc) .cp-auth__card .cp-btn--primary { min-height: 48px; border-radius: 12px; box-shadow: 0 8px 18px rgba(37, 99, 235, .28); }
     .cp-auth:not(.cp-auth--doc) .cp-auth__maker { margin-top: 18px; }
 }
+
+/* Sign-up type picker (operator 2026-12-02): the chosen type is filled, not only outlined; on a phone the three types slide
+   sideways with the next one peeking at the edge, and "Tra cứu" keeps only its search icon. */
+[data-cp-signup] .cp-seg label { position: relative; }
+[data-cp-signup] .cp-seg label:has(input:checked) { background: var(--cp-blue-50); border-color: var(--cp-blue-600); box-shadow: 0 0 0 1px var(--cp-blue-600) inset, 0 6px 14px rgba(37, 99, 235, .14); }
+[data-cp-signup] .cp-seg label:has(input:checked) strong { color: var(--cp-blue-700); }
+[data-cp-signup] .cp-seg label:has(input:checked)::after { content: "✓"; position: absolute; top: 8px; right: 8px; width: 20px; height: 20px; display: grid; place-items: center;
+    border-radius: 50%; background: var(--cp-blue-600); color: #fff; font-size: 12px; font-weight: 700; }
+@media (max-width: 767.98px) {
+    [data-cp-signup] .cp-seg--3 { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 20px; margin-inline: -20px; padding: 2px 20px 6px; scrollbar-width: none; }
+    [data-cp-signup] .cp-seg--3::-webkit-scrollbar { display: none; }
+    [data-cp-signup] .cp-seg--3 label { flex: 0 0 44%; scroll-snap-align: start; padding-right: 30px; }
+    [data-cp-signup] .cp-lookup__btn { width: 46px; padding: 0; justify-content: center; }
+    [data-cp-signup] .cp-lookup__btn span { display: none; }
+}

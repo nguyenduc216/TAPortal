@@ -476,7 +476,7 @@ const taxLookup = (button, overwrite) => {
             const form = button.closest("form");
             [[button.dataset.cpFillName, s.name], [button.dataset.cpFillAddress, s.address]].forEach(([selector, value]) => {
                 const target = selector && value ? form.querySelector(selector) : null;
-                if (target && (overwrite || !target.value.trim())) target.value = value;
+                if (target && (overwrite || !target.value.trim())) { target.value = value; target.dispatchEvent(new Event("change", { bubbles: true })); }
             });
             say(s.message + " " + s.name, "ok");
         })
@@ -1363,3 +1363,35 @@ document.addEventListener("submit", event => {
     // The PDF downloads and the page stays: a fresh picture for the next try.
     setTimeout(() => { const img = document.querySelector("[data-cp-captcha-img]"); if (img) img.src = "/pay/captcha.png?t=" + Date.now(); const a = document.getElementById("captchaAnswer"); if (a) a.value = ""; }, 1500);
 });
+
+// Sign-up (operator 2026-12-02): the sign-in name is suggested from the company name ("CÔNG TY TNHH TƯ VẤN GIẢI PHÁP T.A" ->
+// "tuvangiaiphapta") until the user types their own; the server checks it is free.
+{
+    const legalForms = ["cong ty trach nhiem huu han mot thanh vien", "cong ty trach nhiem huu han", "cong ty co phan", "cong ty tnhh mtv",
+        "cong ty tnhh", "cong ty cp", "cong ty", "ho kinh doanh", "doanh nghiep tu nhan", "chi nhanh", "tnhh", "mtv", "cp"];
+    const suggestUsername = name => {
+        let s = (name || "").replace(/[đĐ]/g, "d").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+            .replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+        for (let again = true; again;) {
+            again = false;
+            for (const form of legalForms) if (s === form || s.startsWith(form + " ")) { s = s.slice(form.length).trim(); again = true; }
+        }
+        s = s.replace(/ /g, "").slice(0, 30);
+        return s.length >= 3 ? s : "";
+    };
+    const fill = form => {
+        const user = form?.querySelector("[data-cp-username]");
+        const source = form?.querySelector("[data-cp-username-source]");
+        if (!user || !source || user.dataset.touched === "1") return;
+        user.value = suggestUsername(source.value);
+    };
+    document.addEventListener("input", event => {
+        if (event.target.matches("[data-cp-username]")) event.target.dataset.touched = event.target.value.trim() ? "1" : "";
+        else if (event.target.matches("[data-cp-username-source]")) fill(event.target.form);
+    });
+    document.addEventListener("change", event => { if (event.target.matches("[data-cp-username-source]")) fill(event.target.form); });
+    // A sign-up shown again with errors keeps what the user typed.
+    const init = () => document.querySelectorAll("[data-cp-username]").forEach(u => { if (u.value.trim()) u.dataset.touched = "1"; });
+    document.addEventListener("ta:load", init);
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+}

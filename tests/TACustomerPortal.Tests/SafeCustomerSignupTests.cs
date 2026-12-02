@@ -146,7 +146,29 @@ public sealed class SafeCustomerSignupTests
         Assert.Contains("Mã số thuế này đã có tài khoản", WebUtility.HtmlDecode(await taken.Content.ReadAsStringAsync()));
         signups.Next = SignupOutcome.EmailTaken;
         Assert.Contains("Email này đã được dùng", WebUtility.HtmlDecode(await (await Post(c, "/account/register", token, Form())).Content.ReadAsStringAsync()));
+        // Operator 2026-12-02: the user picks the sign-in name; a taken one and a malformed one are explained.
+        signups.Next = SignupOutcome.UsernameTaken;
+        Assert.Contains("Tên đăng nhập này đã có người dùng", WebUtility.HtmlDecode(await (await Post(c, "/account/register", token, Form())).Content.ReadAsStringAsync()));
+        signups.Next = SignupOutcome.Created;
+        var spaced = Form(); spaced["Username"] = "tu van";
+        Assert.Contains(TAPortal.Shared.UsernameRules.Error, WebUtility.HtmlDecode(await (await Post(c, "/account/register", token, spaced)).Content.ReadAsStringAsync()));
+        Assert.Empty(signups.Requests);
         Assert.Empty(mails.Sent);
+    }
+
+    [Fact]
+    public async Task TheChosenSignInNameIsSentLowerCaseAndTheFormSuggestsIt()
+    {
+        using var f = Factory(out var signups, out _, out _);
+        var c = Client(f);
+        var page = await c.GetStringAsync("/account/register");
+        Assert.Contains("data-cp-username-source", page);
+        Assert.Contains("data-cp-username", page);
+        Assert.Contains("Email nhận mật khẩu", WebUtility.HtmlDecode(page));
+        Assert.DoesNotContain("dùng để đăng nhập", WebUtility.HtmlDecode(page));
+        var form = Form(); form["Username"] = "  TuVan.TA ";
+        await Post(c, "/account/register", await Token(c), form);
+        Assert.Equal("tuvan.ta", Assert.Single(signups.Requests).Username);
     }
 
     [Fact]
@@ -188,7 +210,7 @@ public sealed class SafeCustomerSignupTests
     private static Dictionary<string, string> Form(string tax = "0101234567", string email = "ke.toan@example.vn", string type = "BUSINESS") => new()
     {
         ["CustomerType"] = type, ["TaxCode"] = tax, ["CompanyName"] = "Công ty TNHH Thử Nghiệm", ["Address"] = "1 Tràng Tiền, Hà Nội",
-        ["ContactName"] = "Nguyễn Văn A", ["Email"] = email, ["Phone"] = "0901234567", ["AcceptTerms"] = "true"
+        ["ContactName"] = "Nguyễn Văn A", ["Email"] = email, ["Username"] = "thunghiem", ["Phone"] = "0901234567", ["AcceptTerms"] = "true"
     };
 
     private static async Task<string> Token(HttpClient c) =>
