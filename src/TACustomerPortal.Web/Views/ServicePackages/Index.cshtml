@@ -46,7 +46,7 @@
     .cp-tier--1 { --t1: #3B82F6; --t2: #1D4ED8; --t-soft: #EFF6FF; }
     .cp-tier--2 { --t1: #F59E0B; --t2: #EA580C; --t-soft: #FFF7ED; border-color: #F59E0B; box-shadow: 0 18px 40px -18px rgba(234, 88, 12, .55); }
     .cp-tier--3 { --t1: #10B981; --t2: #047857; --t-soft: #ECFDF5; }
-    .cp-tier__ribbon { position: absolute; top: 14px; right: -34px; width: 130px; padding: 3px 0; transform: rotate(35deg); background: #fff; color: #EA580C; font-size: 11px; font-weight: 800; text-align: center; letter-spacing: .03em; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
+    .cp-tier__ribbon { position: absolute; top: 18px; right: -40px; width: 160px; padding: 3px 0; transform: rotate(35deg); background: #fff; color: #EA580C; font-size: 11px; font-weight: 800; text-align: center; letter-spacing: .03em; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
     .cp-tier--current { outline: 3px solid var(--t1); outline-offset: 2px; }
     .cp-tier__now { display: inline-block; margin-left: auto; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.25); font-size: 11.5px; font-weight: 700; }
     @@media (min-width: 1100px) { .cp-tier--2 { transform: translateY(-8px); } .cp-tier--2:hover { transform: translateY(-11px); } }
@@ -109,7 +109,7 @@
             var tone = Math.Min(n, 2) + 1;   // blue, orange (most popular), green
             var popular = plans.Count >= 3 && n == 1;
             <article class="cp-tier cp-tier--@tone @(isCurrent ? "cp-tier--current" : "")" data-sp-package="@p.Code">
-                @if (popular) {<span class="cp-tier__ribbon" data-sp-popular>PHỔ BIẾN</span>}
+                @if (popular) {<span class="cp-tier__ribbon" data-sp-popular>KHUYÊN DÙNG</span>}
                 <div class="cp-tier__head">
                     <h4 class="cp-tier__name">@UiIcon.Render("package")@p.Name@if (isCurrent) {<span class="cp-tier__now">Đang dùng</span>}</h4>
                     <p class="cp-tier__for">@(p.Description ?? "")</p>
