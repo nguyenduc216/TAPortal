@@ -81,15 +81,39 @@ Mọi gói đều có: QR riêng cho từng đơn, trang `/pay`, tự xác nhậ
 Mỗi giai đoạn chỉ bắt đầu khi operator đồng ý.
 
 ## File thay đổi (relative path, thao tác ADD/MODIFY/DELETE)
+Giai đoạn 1 (operator 2026-12-03: "bắt đầu giai đoạn 1"). Hệ thống đã có sẵn gói dịch vụ từ migration 018: danh mục gói, khách
+đặt mua, T.A xác nhận thanh toán, số lượng còn lại. Giai đoạn 1 mở rộng phần này thay vì làm lại.
+- ADD `database/migrations/089-service-plan-tiers.sql`, `database/scripts/165-verify-service-plan-tiers.sql`, `database/scripts/166-rollback-service-plan-tiers.sql`:
+  thêm vào `dbo.ServicePackages` và `dbo.ServicePackagePurchases` các cột IsPlan, ListPrice, MaxWorkspaces,
+  MaxBankAccountsPerWorkspace, MaxUsers, CustomTemplates, HasWebhook, HasApi, OverageUnitPrice. Lần mua chép lại các cột này
+  tại thời điểm đặt mua.
+- MODIFY `src/TAPortal.Shared/ServicePackages.cs`:
+  - record `ServicePlanTier` (phần trăm giảm, các dòng quyền lợi);
+  - `ServicePackage.Plan` và `ServicePurchase.Plan`;
+  - các trường hạng gói trong form, kèm kiểm tra: phải có giao dịch, đủ giới hạn, giá gốc không nhỏ hơn giá bán, có API thì phải có webhook;
+  - `ServicePackageRules.CurrentPlan`: lần mua hạng gói gần nhất đã thanh toán và còn hạn.
+- MODIFY `src/TAPortal.Web/Views/ServicePackages/Edit.cshtml` (mục "Hạng gói") và `Index.cshtml` (nhãn hạng gói, giới hạn, giá gốc gạch ngang).
+- MODIFY `src/TACustomerPortal.Web/Views/ServicePackages/Index.cshtml`: gói hiện tại, bảng giá hạng gói (giá gốc gạch ngang, phần trăm giảm,
+  đơn giá mỗi giao dịch, quyền lợi), "Mọi gói đều có", rồi đến "Mua thêm số lượng".
+- MODIFY `tests/TACustomerPortal.Tests/SafeServicePackagesTests.cs`, `SafeCustomerPaymentsTests.cs`: thêm 3 test, mở rộng 1 test.
+- Dữ liệu (không commit, chạy một lần sau migration): 3 gói CO-BAN, TIEU-CHUAN, DOANH-NGHIEP theo bảng ở mục 1.
+- Website hoadontudong.vn (repo HoaDonTuDong.website, commit 77714a4): bảng giá #bang-gia theo 3 hạng gói.
 
 ## Migration SQL (KHÔNG tự chạy)
 - Database: TAPortalSys
 - Script / absolute path:
 - Thứ tự chạy:
 - Preflight / Verify / Rollback:
-- Execution: NOT_EXECUTED
+- Execution: 089 EXECUTED 2026-12-02T19:12:34Z bằng `deploy/windows/Invoke-TAMigrations.ps1 -Plan 089:165:166`:
+  - pre-check NOT_APPLIED;
+  - dry-run PASS/NOT_APPLIED, @@TRANCOUNT=0;
+  - gates 1009/1009;
+  - chạy thật, verify PASS.
+  Log: `.codec/reports/SERVICE-PACKAGES-CHG-20261202T185628Z-82D267-migrations-20261202T191048Z.log`.
 
 ## Test và kết quả
+- `dotnet build TAPortal.sln -c Release`: 0 lỗi. Safe tests: 1009/1009 pass.
+- Website: xem thử trên localhost:5178 ở 1280px và 375px, không tràn ngang.
 
 ## Publish
 - Project:
