@@ -1098,10 +1098,10 @@
     "change_id": "CUSTOMER-PORTAL-FOUNDATION-CHG-20261202T043659Z-589F91",
     "created_at": "2026-12-02T04:36:59.880912+00:00",
     "title": "Thu định kỳ: bảng lịch gửi QR hằng tháng qua Zalo, tab công nợ",
-    "status": "IMPLEMENTED",
-    "commit_sha": null,
+    "status": "DEPLOYED",
+    "commit_sha": "9c8a6142179fa274545dfd460d7274f99a84d5f5",
     "migration_status": "086: EXECUTED 2026-12-02T05:03:48Z (dry-run PASS, verify 159 PASS; first dry-run DRY_RUN_FAILED on a duplicate constraint name FK_CRP_Customer, renamed to RecPlan/RecRun, nothing left behind)",
-    "publish_status": "NOT_PUBLISHED",
+    "publish_status": "invoice DEPLOYED 2026-12-02T05:15:29Z source 9c8a614, artifact 5528e9d1f46c1015290ddf142c3b795d0abaef9edc77182795da9f82067f29a0, package E307C6EA982B5FECC23CB88CF442D09A8E1824D78A8A55968389CBAC16377BEE, health 200 (first audit stopped on a flaky SafeOrderCompleteTests run; retry passed 996/996)",
     "merge_status": "PENDING_APPROVAL"
   }
 ]

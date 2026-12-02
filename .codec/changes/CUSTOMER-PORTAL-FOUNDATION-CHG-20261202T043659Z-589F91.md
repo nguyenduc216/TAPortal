@@ -39,7 +39,7 @@ tập trung chức năng này trước.
 
 ## Publish
 - Project: TACustomerPortal.Web (target `invoice`)
-- Trạng thái: xem history.json `publish_status`.
+- Trạng thái: DEPLOYED invoice 2026-12-02 05:15 UTC, source 9c8a614, artifact SHA256 5528e9d1f46c1015290ddf142c3b795d0abaef9edc77182795da9f82067f29a0, health 200. Backup server: `C:TADeploybackupsinvoice-20261202-121521`.
 
 ## Git
 - Branch: feature/recurring-orders (từ origin/main 5a6e135)
