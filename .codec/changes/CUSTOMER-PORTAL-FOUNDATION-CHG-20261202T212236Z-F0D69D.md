@@ -4,7 +4,7 @@
 - Change ID: `CUSTOMER-PORTAL-FOUNDATION-CHG-20261202T212236Z-F0D69D`
 - Created UTC: 2026-12-02T21:22:36.035846+00:00
 - Tiêu đề: Zalo OA tự trải nghiệm: lời chào bước 1, danh sách lựa chọn bước 2, link mời có sẵn số điện thoại
-- Trạng thái: IMPLEMENTED
+- Trạng thái: DEPLOYED
 
 ## Yêu cầu và phạm vi
 Operator 2026-12-03 (phần C kế hoạch tự trải nghiệm, brochure chỉ có QR của OA T.A):
@@ -34,7 +34,7 @@ Operator 2026-12-03 (phần C kế hoạch tự trải nghiệm, brochure chỉ 
 ## Publish
 - Project:
 - Destination (chỉ từ config):
-- Trạng thái: NOT_PUBLISHED
+- Trạng thái: DEPLOYED invoice + webhooks + portal 2026-12-02 21:37 UTC, source 520e918, health 200. Migration 092 EXECUTED 2026-12-02T21:34:15Z.
 - Artifact SHA256:
 - Smoke test:
 
