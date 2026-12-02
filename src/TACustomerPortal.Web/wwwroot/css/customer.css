@@ -129,6 +129,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .cp-topbar__end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .cp-chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--cp-blue-100); background: var(--cp-blue-50); color: var(--cp-blue-700); font-weight: 600; font-size: 12.5px; }
 .cp-chip:hover { background: var(--cp-blue-100); color: var(--cp-blue-700); }
+.cp-quota { border-color: var(--cp-green-100); background: #ECFDF3; color: var(--cp-green-700); }
+.cp-quota:hover { background: var(--cp-green-100); color: var(--cp-green-700); }
+.cp-quota b { font-size: 13.5px; font-weight: 800; }
+.cp-quota--low { border-color: var(--cp-gold-200); background: var(--cp-gold-100); color: var(--cp-gold-800); }
+.cp-quota--low:hover { background: var(--cp-gold-200); color: var(--cp-gold-900); }
+.cp-quota--out { border-color: #FECACA; background: var(--cp-red-50); color: var(--cp-red); }
+.cp-quota--out:hover { background: #FEE2E2; color: var(--cp-red); }
 .cp-user { position: relative; }
 .cp-user > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 3px 8px 3px 3px; border-radius: 10px; cursor: pointer; }
 .cp-user > summary::-webkit-details-marker { display: none; }

@@ -496,7 +496,8 @@ public sealed class SafeCustomerPaymentsTests
         var c = Client(f);
         var html = WebUtility.HtmlDecode(await c.GetStringAsync("/servicepackages"));
         Assert.Contains("data-sp-balance-transactions=\"1000\"", html);
-        Assert.Contains("data-sp-balance-invoices=\"0\"", html);
+        Assert.DoesNotContain("data-sp-balance-invoices", html);   // invoices are counted by the e-invoice provider, not here
+        Assert.Contains("data-cp-quota=\"1000\"", html);           // top bar: transactions left
         Assert.Contains("data-sp-package=\"HD-500\"", html);
         Assert.DoesNotContain("data-sp-package=\"OLD\"", html);
         Assert.Contains("990.000đ", html);

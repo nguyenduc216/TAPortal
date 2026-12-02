@@ -24,10 +24,33 @@
     .cp-plan__desc { margin: 0; font-size: 13px; }
     .cp-plan__buy { margin-top: auto; }
     .cp-plan__buy .cp-btn { width: 100%; justify-content: center; }
-    .cp-plan--tier { border-width: 2px; }
+    .cp-tiers { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 18px; align-items: stretch; margin-top: 18px; }
+    .cp-tier { position: relative; display: flex; flex-direction: column; overflow: hidden; padding: 0; border: 1.5px solid var(--cp-line); border-radius: 16px; background: var(--cp-surface); box-shadow: var(--cp-shadow); transition: transform .15s, box-shadow .15s; }
+    .cp-tier:hover { transform: translateY(-3px); box-shadow: var(--cp-shadow-lg); }
+    .cp-tier__head { padding: 20px 20px 18px; color: #fff; background: linear-gradient(135deg, var(--t1), var(--t2)); }
+    .cp-tier__name { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 18px; font-weight: 800; color: #fff; }
+    .cp-tier__for { margin: 2px 0 12px; font-size: 13px; opacity: .9; }
+    .cp-tier__list-price { font-size: 13.5px; opacity: .85; }
+    .cp-tier__list-price s { margin-right: 6px; }
+    .cp-tier__off { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #fff; color: var(--t2); font-size: 12px; font-weight: 800; }
+    .cp-tier__price { margin-top: 4px; font-size: 30px; font-weight: 800; line-height: 1.1; letter-spacing: -.02em; }
+    .cp-tier__price small { margin-left: 6px; font-size: 13px; font-weight: 500; opacity: .85; }
+    .cp-tier__unit { margin-top: 4px; font-size: 13px; opacity: .9; }
+    .cp-tier__body { display: flex; flex: 1; flex-direction: column; gap: 14px; padding: 18px 20px 20px; }
+    .cp-tier__qty { display: flex; align-items: baseline; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--t-soft); color: var(--t2); font-size: 13.5px; font-weight: 600; }
+    .cp-tier__qty strong { font-size: 22px; font-weight: 800; }
+    .cp-tier .cp-plan__list .ta-icon { color: var(--t2); }
+    .cp-tier__buy { margin-top: auto; }
+    .cp-tier__buy .cp-btn { width: 100%; justify-content: center; height: 42px; font-weight: 700; border: 0; background: linear-gradient(135deg, var(--t1), var(--t2)); color: #fff; }
+    .cp-tier__buy .cp-btn:hover { filter: brightness(1.06); color: #fff; }
+    .cp-tier--1 { --t1: #3B82F6; --t2: #1D4ED8; --t-soft: #EFF6FF; }
+    .cp-tier--2 { --t1: #F59E0B; --t2: #EA580C; --t-soft: #FFF7ED; border-color: #F59E0B; box-shadow: 0 18px 40px -18px rgba(234, 88, 12, .55); }
+    .cp-tier--3 { --t1: #10B981; --t2: #047857; --t-soft: #ECFDF5; }
+    .cp-tier__ribbon { position: absolute; top: 14px; right: -34px; width: 130px; padding: 3px 0; transform: rotate(35deg); background: #fff; color: #EA580C; font-size: 11px; font-weight: 800; text-align: center; letter-spacing: .03em; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
+    .cp-tier--current { outline: 3px solid var(--t1); outline-offset: 2px; }
+    .cp-tier__now { display: inline-block; margin-left: auto; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.25); font-size: 11.5px; font-weight: 700; }
+    @@media (min-width: 1100px) { .cp-tier--2 { transform: translateY(-8px); } .cp-tier--2:hover { transform: translateY(-11px); } }
     .cp-plan--current { border-color: var(--cp-green-700); }
-    .cp-plan__list-price { font-size: 13px; color: var(--cp-muted, #64748B); text-decoration: line-through; }
-    .cp-plan__unit { font-size: 12.5px; color: var(--cp-muted, #64748B); }
     .cp-plan-common { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 18px; margin: 0; padding: 0; list-style: none; font-size: 13.5px; }
     .cp-plan-common li { display: flex; gap: 8px; }
     .cp-plan-common .ta-icon { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--cp-green-700); }
@@ -38,10 +61,12 @@
         <div class="cp-stat__value">@ServicePackageRules.Number(b.Transactions)</div>
         <div class="cp-stat__hint">Lượt tra soát giao dịch thanh toán</div>
     </section>
-    <section class="cp-card cp-stat" data-sp-balance-invoices="@b.Invoices">
-        <div class="cp-stat__top"><span class="cp-stat__label">Hóa đơn còn khả dụng</span><span class="cp-blob cp-blob--gold">@UiIcon.Render("file-invoice")</span></div>
-        <div class="cp-stat__value">@ServicePackageRules.Number(b.Invoices)</div>
-        <div class="cp-stat__hint">Hóa đơn điện tử có thể xuất</div>
+    @* Operator 2026-12-03: invoices are bought from the e-invoice provider (EasyInvoice has no API for the number left), so
+       the page shows the plan instead of an invoice balance it cannot know. *@
+    <section class="cp-card cp-stat" data-sp-plan-stat>
+        <div class="cp-stat__top"><span class="cp-stat__label">Gói đang dùng</span><span class="cp-blob cp-blob--gold">@UiIcon.Render("package")</span></div>
+        <div class="cp-stat__value">@(current?.PackageName ?? "Chưa có")</div>
+        <div class="cp-stat__hint">@(current is null ? "Chọn một gói bên dưới để bắt đầu" : "Hóa đơn điện tử tính theo gói của nhà cung cấp hóa đơn")</div>
     </section>
     <section class="cp-card cp-stat">
         <div class="cp-stat__top"><span class="cp-stat__label">Hạn sử dụng gần nhất</span><span class="cp-blob cp-blob--ink">@UiIcon.Render("calendar")</span></div>
@@ -74,33 +99,38 @@
             <li>@UiIcon.Render("check")<span>Cảnh báo trả dư, nhận trùng tiền cho kế toán</span></li>
         </ul>
     </section>
-    <div class="cp-plans" style="margin-top:14px" data-sp-group="PLAN">
-        @foreach (var p in plans)
+    <div class="cp-tiers" data-sp-group="PLAN">
+        @for (var n = 0; n < plans.Count; n++)
         {
+            var p = plans[n];
             var t = p.Plan!;
             var off = t.DiscountPercent(p.Price);
             var isCurrent = current?.PackageId == p.Id;
-            <article class="cp-card cp-plan cp-plan--tier @(isCurrent ? "cp-plan--current" : "")" data-sp-package="@p.Code">
-                <div class="cp-plan__head"><span class="cp-blob">@UiIcon.Render("package")</span><h4>@p.Name</h4>@if (off is int o) {<span class="cp-badge cp-badge--gold" data-sp-discount>-@o%</span>}</div>
-                <div>
-                    @if (t.ListPrice is decimal lp && lp > p.Price) {<div class="cp-plan__list-price" data-sp-list-price>@ServicePackageRules.Money(lp)</div>}
-                    <div class="cp-plan__price">@ServicePackageRules.Money(p.Price)<span>gồm VAT</span></div>
-                    @if (p.TransactionQuota > 0) {<div class="cp-plan__unit">≈ @ServicePackageRules.Money(Math.Round(p.Price / p.TransactionQuota)) / giao dịch</div>}
+            var tone = Math.Min(n, 2) + 1;   // blue, orange (most popular), green
+            var popular = plans.Count >= 3 && n == 1;
+            <article class="cp-tier cp-tier--@tone @(isCurrent ? "cp-tier--current" : "")" data-sp-package="@p.Code">
+                @if (popular) {<span class="cp-tier__ribbon" data-sp-popular>PHỔ BIẾN</span>}
+                <div class="cp-tier__head">
+                    <h4 class="cp-tier__name">@UiIcon.Render("package")@p.Name@if (isCurrent) {<span class="cp-tier__now">Đang dùng</span>}</h4>
+                    <p class="cp-tier__for">@(p.Description ?? "")</p>
+                    @if (t.ListPrice is decimal lp && lp > p.Price) {<div class="cp-tier__list-price" data-sp-list-price><s>@ServicePackageRules.Money(lp)</s>@if (off is int o) {<span class="cp-tier__off" data-sp-discount>-@o%</span>}</div>}
+                    <div class="cp-tier__price">@ServicePackageRules.Money(p.Price)<small>/ @(p.ValidityDays is int vd && vd % 365 == 0 ? $"{vd / 365 * 12} tháng" : p.ValidityDays is int d0 ? $"{d0} ngày" : "trọn đời")</small></div>
+                    @if (p.TransactionQuota > 0) {<div class="cp-tier__unit">≈ @ServicePackageRules.Money(Math.Round(p.Price / p.TransactionQuota)) / giao dịch · gồm VAT</div>}
                 </div>
-                <ul class="cp-plan__list">
-                    @if (p.TransactionQuota > 0) {<li>@UiIcon.Render("check")<span><strong>@ServicePackageRules.Number(p.TransactionQuota)</strong> giao dịch tiền về</span></li>}
-                    @if (p.InvoiceQuota > 0) {<li>@UiIcon.Render("check")<span><strong>@ServicePackageRules.Number(p.InvoiceQuota)</strong> hóa đơn điện tử</span></li>}
-                    @foreach (var line in t.Lines()) {<li>@UiIcon.Render("check")<span>@line</span></li>}
-                    <li>@UiIcon.Render("calendar")<span>@(p.ValidityDays is int d ? $"Sử dụng trong {ServicePackageRules.Number(d)} ngày" : "Không giới hạn thời gian")</span></li>
-                </ul>
-                @if (p.Description is not null) {<p class="cp-muted cp-plan__desc">@p.Description</p>}
-                @if (Model.CanManage)
-                {
-                    <form method="post" asp-action="Buy" class="cp-plan__buy" onsubmit="return confirm('Đặt mua @p.Name với giá @ServicePackageRules.Money(p.Price)?')">
-                        <input type="hidden" name="packageId" value="@p.Id" />
-                        <button class="cp-btn cp-btn--primary" type="submit">@UiIcon.Render("plus")<span>@(isCurrent ? "Gia hạn / mua thêm" : "Mua gói")</span></button>
-                    </form>
-                }
+                <div class="cp-tier__body">
+                    @if (p.TransactionQuota > 0) {<div class="cp-tier__qty"><strong>@ServicePackageRules.Number(p.TransactionQuota)</strong> giao dịch tiền về</div>}
+                    <ul class="cp-plan__list">
+                        @if (p.InvoiceQuota > 0) {<li>@UiIcon.Render("check")<span><strong>@ServicePackageRules.Number(p.InvoiceQuota)</strong> hóa đơn điện tử</span></li>}
+                        @foreach (var line in t.Lines()) {<li>@UiIcon.Render("check")<span>@line</span></li>}
+                    </ul>
+                    @if (Model.CanManage)
+                    {
+                        <form method="post" asp-action="Buy" class="cp-tier__buy" onsubmit="return confirm('Đặt mua @p.Name với giá @ServicePackageRules.Money(p.Price)?')">
+                            <input type="hidden" name="packageId" value="@p.Id" />
+                            <button class="cp-btn" type="submit">@UiIcon.Render("plus")<span>@(isCurrent ? "Gia hạn / mua thêm" : "Mua gói")</span></button>
+                        </form>
+                    }
+                </div>
             </article>
         }
     </div>

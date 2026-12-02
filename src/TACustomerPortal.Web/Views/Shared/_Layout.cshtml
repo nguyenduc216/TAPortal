@@ -50,6 +50,13 @@
     {
         try { logoVersion = await Logos.LogoVersionAsync(current.CustomerId, null) is { } at ? TAPortal.Integrations.Branding.LogoImage.Version(at) : null; } catch (Exception) { logoVersion = null; }
     }
+    // Operator 2026-12-03: the reconciliation transactions left are always in sight (top bar, links to "Gói dịch vụ").
+    // Optional service and a failing read hide the chip; they never break the page.
+    int? transactionsLeft = null;
+    if (current is not null && Context.RequestServices.GetService(typeof(TAPortal.Shared.IServicePackageStore)) is TAPortal.Shared.IServicePackageStore packageStore)
+    {
+        try { transactionsLeft = (await packageStore.BalanceAsync(current.CustomerId)).Transactions; } catch (Exception) { transactionsLeft = null; }
+    }
 }
 <!doctype html>
 <html lang="vi">
@@ -110,6 +117,10 @@
             <div class="cp-topbar__end">
                 @* Replays the step-by-step guide of the current page (cp-tour.js shows it only on pages that have one). *@
                 <button type="button" class="cp-icon-btn cp-tour-help" data-cp-tour-help hidden title="Hướng dẫn sử dụng trang này" aria-label="Hướng dẫn sử dụng trang này"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M12 17l0 .01"/><path d="M12 13.5a1.5 1.5 0 0 1 1 -1.5a2.6 2.6 0 1 0 -3 -4"/></svg></button>
+                @if (transactionsLeft is int left)
+                {
+                    <a class="cp-chip cp-quota @(left <= 0 ? "cp-quota--out" : left < 100 ? "cp-quota--low" : "")" asp-controller="ServicePackages" asp-action="Index" title="Giao dịch tra soát còn khả dụng: @TAPortal.Shared.ServicePackageRules.Number(left). Bấm để xem hoặc mua gói." data-cp-quota="@left">@UiIcon.Render("arrows-exchange")<b>@TAPortal.Shared.ServicePackageRules.Number(left)</b><span>giao dịch còn lại</span></a>
+                }
                 <a class="cp-chip" asp-controller="Account" asp-action="SelectCustomer" title="Đổi doanh nghiệp">@UiIcon.Render("switch-horizontal")<span>Đổi doanh nghiệp</span></a>
                 <details class="cp-user" data-cp-menu>
                     <summary aria-label="Tài khoản: @displayName"><span class="cp-avatar" aria-hidden="true">@Initials(displayName)</span><span class="cp-user__name">@displayName<small>@User.Identity?.Name</small></span>@UiIcon.Render("chevron-down")</summary>
