@@ -20,6 +20,7 @@
     var barW = Math.Min(28, slot * 0.6);
 }
 <div class="cp-section" data-cp-business><h2>Hiệu quả kinh doanh</h2><p>30 ngày gần nhất, so với 30 ngày trước đó. Doanh thu là tiền khách chuyển khoản đã khớp đơn và các khoản thu ghi nhận tay.</p></div>
+@* Operator 2026-11-13: a card group is one row of at most 4 cards; the 10 figures are 3 groups so none slides out of view. *@
 <div class="cp-stats cp-biz">
     <a class="cp-card cp-stat" asp-controller="Transactions" asp-action="Index" data-cp-kpi="revenue">
         <div class="cp-stat__top"><span class="cp-stat__label">Doanh thu 30 ngày</span><span class="cp-blob cp-blob--green">@UiIcon.Render("report-money")</span></div>
@@ -31,6 +32,18 @@
         <div class="cp-stat__value">@Model.PaidOrders30.ToString("N0", vi) đơn</div>
         <div class="cp-stat__hint">@if (orderChange is int oc) {<span class="cp-biz__delta @(oc >= 0 ? "is-up" : "is-down")">@Delta(oc)</span>} TB @PaymentText.Money(Math.Round(Model.AverageOrder90, 0))/đơn</div>
     </a>
+    <a class="cp-card cp-stat" asp-controller="Orders" asp-action="Index" data-cp-kpi="open">
+        <div class="cp-stat__top"><span class="cp-stat__label">Chờ thanh toán</span><span class="cp-blob">@UiIcon.Render("clock")</span></div>
+        <div class="cp-stat__value">@PaymentText.Money(Model.OpenAmount)</div>
+        <div class="cp-stat__hint">@Model.OpenOrders đơn còn hiệu lực QR hoặc đã trả một phần</div>
+    </a>
+    <a class="cp-card cp-stat" asp-controller="Orders" asp-action="Index" data-cp-kpi="multi">
+        <div class="cp-stat__top"><span class="cp-stat__label">Đơn thu nhiều lần</span><span class="cp-blob cp-blob--ink">@UiIcon.Render("arrows-exchange")</span></div>
+        <div class="cp-stat__value">@Model.MultiPaymentOrders90 đơn</div>
+        <div class="cp-stat__hint">Nhận từ 2 lần chuyển khoản trở lên (90 ngày)</div>
+    </a>
+</div>
+<div class="cp-stats cp-biz">
     <a class="cp-card cp-stat" asp-controller="Contacts" asp-action="Index" data-cp-kpi="customers">
         <div class="cp-stat__top"><span class="cp-stat__label">Khách hàng</span><span class="cp-blob cp-blob--gold">@UiIcon.Render("users")</span></div>
         <div class="cp-stat__value">@Model.Customers.ToString("N0", vi) khách</div>
@@ -41,26 +54,18 @@
         <div class="cp-stat__value">@Model.ReturningCustomers90 khách · @Model.ReturningRate%</div>
         <div class="cp-stat__hint">@Model.RepeatOrders90.ToString("N0", vi) đơn quay đầu (mua lại) trong 90 ngày</div>
     </a>
-    <a class="cp-card cp-stat" asp-controller="Orders" asp-action="Index" data-cp-kpi="open">
-        <div class="cp-stat__top"><span class="cp-stat__label">Chờ thanh toán</span><span class="cp-blob">@UiIcon.Render("clock")</span></div>
-        <div class="cp-stat__value">@PaymentText.Money(Model.OpenAmount)</div>
-        <div class="cp-stat__hint">@Model.OpenOrders đơn còn hiệu lực QR hoặc đã trả một phần</div>
-    </a>
     <a class="cp-card cp-stat" asp-controller="Transactions" asp-action="Index" data-cp-kpi="reconcile">
         <div class="cp-stat__top"><span class="cp-stat__label">Cần đối soát</span><span class="cp-blob @(Model.ToReconcile > 0 ? "cp-blob--red" : "cp-blob--green")">@UiIcon.Render(Model.ToReconcile > 0 ? "alert-triangle" : "checks")</span></div>
         <div class="cp-stat__value">@Model.ToReconcile giao dịch</div>
         <div class="cp-stat__hint">@(Model.ToReconcile > 0 ? "Chuyển trùng, sai nội dung hoặc sau khi QR hết hạn" : "Mọi giao dịch đã khớp đơn")</div>
-    </a>
-    <a class="cp-card cp-stat" asp-controller="Orders" asp-action="Index" data-cp-kpi="multi">
-        <div class="cp-stat__top"><span class="cp-stat__label">Đơn thu nhiều lần</span><span class="cp-blob cp-blob--ink">@UiIcon.Render("arrows-exchange")</span></div>
-        <div class="cp-stat__value">@Model.MultiPaymentOrders90 đơn</div>
-        <div class="cp-stat__hint">Nhận từ 2 lần chuyển khoản trở lên (90 ngày)</div>
     </a>
     <a class="cp-card cp-stat" asp-controller="EInvoice" asp-action="Index" data-cp-kpi="invoices">
         <div class="cp-stat__top"><span class="cp-stat__label">Hóa đơn điện tử</span><span class="cp-blob">@UiIcon.Render("file-text")</span></div>
         <div class="cp-stat__value">@Model.InvoicesIssued30 đã xuất</div>
         <div class="cp-stat__hint">@Model.InvoiceDrafts hóa đơn nháp · @Model.InvoicesFailed lỗi cần xuất lại</div>
     </a>
+</div>
+<div class="cp-stats cp-biz">
     <a class="cp-card cp-stat" asp-controller="Recurring" asp-action="Index" data-cp-kpi="recurring">
         <div class="cp-stat__top"><span class="cp-stat__label">Thu định kỳ tháng này</span><span class="cp-blob cp-blob--green">@UiIcon.Render("calendar")</span></div>
         <div class="cp-stat__value">@Model.RecurringPaid/@Model.RecurringRuns kỳ đã thu</div>
