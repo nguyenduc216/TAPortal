@@ -28,5 +28,15 @@
     "migration_status": "NOT_EXECUTED",
     "publish_status": "NOT_PUBLISHED",
     "merge_status": "PENDING_APPROVAL"
+  },
+  {
+    "change_id": "SERVICE-PACKAGES-CHG-20261203T191310Z-2A0F81",
+    "created_at": "2026-12-03T19:13:10.042349+00:00",
+    "title": "One-off 996: tạm đặt giá sản phẩm Gói Cơ bản 50.000 đ để thử mua (operator)",
+    "status": "PLANNED",
+    "commit_sha": null,
+    "migration_status": "NOT_EXECUTED",
+    "publish_status": "NOT_PUBLISHED",
+    "merge_status": "PENDING_APPROVAL"
   }
 ]
