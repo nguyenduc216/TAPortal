@@ -1,0 +1,49 @@
+# Change CUSTOMER-PORTAL-FOUNDATION-CHG-20261203T144841Z-ECCC8A
+
+- Feature ID: `CUSTOMER-PORTAL-FOUNDATION`
+- Change ID: `CUSTOMER-PORTAL-FOUNDATION-CHG-20261203T144841Z-ECCC8A`
+- Created UTC: 2026-12-03T14:48:41.897643+00:00
+- Tiêu đề: Dashboard business figures, order payment list, gym demo data (one-off 993)
+- Trạng thái: IN_PROGRESS
+
+## Yêu cầu và phạm vi
+Operator 2026-12-03: chuẩn bị demo ngày 04/12 — dữ liệu demo 1 khách hàng phòng gym tại Hà Nội (2 chi nhánh, sản phẩm có ảnh và QR riêng, khách hàng, giao dịch chuyển khoản 3 tháng > 700 triệu, thu định kỳ, đủ trạng thái đơn/hóa đơn, đơn nhận nhiều lần chuyển); bổ sung card thống kê trên Tổng quan (doanh thu, khách hàng, khách quay lại / đơn quay đầu, chờ thanh toán, cần đối soát, đơn thu nhiều lần, hóa đơn, thu định kỳ, sản phẩm có QR, biểu đồ doanh thu theo tuần, sản phẩm bán chạy, doanh thu theo chi nhánh); kiểm tra hiển thị các lần chuyển của một đơn.
+- Kiểm tra: mỗi lần chuyển đã được ghi nhận (một dòng PaymentTransactions gắn OrderId) và hiện trong "Lịch sử đơn hàng" (thu gọn) + dòng "N lần thanh toán" ở tiến độ; chưa có danh sách rõ ràng ⇒ thêm bảng "Các lần thanh toán" (thời gian, số tiền, hình thức, mã GD, lũy kế) trong thẻ Thanh toán của chi tiết đơn.
+
+## File thay đổi (relative path, thao tác ADD/MODIFY/DELETE)
+- ADD src/TACustomerPortal.Web/Services/DashboardStats.cs (IDashboardStatsStore, SqlDashboardStatsStore — chỉ đọc)
+- ADD src/TACustomerPortal.Web/Views/Dashboard/_BusinessStats.cshtml
+- MODIFY src/TACustomerPortal.Web/Controllers/DashboardController.cs (số liệu cho OWNER/ADMIN; lỗi đọc không chặn trang)
+- MODIFY src/TACustomerPortal.Web/Program.cs (đăng ký store)
+- MODIFY src/TACustomerPortal.Web/Views/Dashboard/Index.cshtml, Views/Orders/Details.cshtml, wwwroot/css/customer.css
+- ADD tests/TACustomerPortal.Tests/SafeDashboardStatsTests.cs
+
+## Migration SQL (KHÔNG tự chạy)
+- Database: TAPortalSys
+- One-off data 993 (KHÔNG commit theo quy tắc no-data-migrations): migrations/993-gym-demo-data.sql, verify scripts/993, rollback scripts/994 — dữ liệu giả lập công ty FitLife (2 workspace, 3 người dùng, 20 sản phẩm có ảnh + trang bán hàng QR, 139 khách, 503 đơn, 502 giao dịch, 23 gói thu định kỳ). Không có dữ liệu khách hàng thật.
+- Dry-run lần 1, 2: DRY_RUN_FAILED (CK_CPF_LegalForm; cột CustomerTourReads.CustomerId trong rollback) — không để lại gì (pre-check lại NOT_APPLIED). Lần 3: DRY_RUN_PASSED.
+- Lần chạy thật 1 (14:51Z): dừng ở gate Safe tests (test mới sai kỳ vọng), không chạy thật. Đã sửa test.
+- Lần chạy thật 2 (15:08Z): pre-check NOT_APPLIED → dry-run PASS/NOT_APPLIED, @@TRANCOUNT=0 → backup full 556 phút (<24h) → gates PASS (1118 Safe) → REAL RUN VERIFY_STATUS=PASS ⇒ **EXECUTED**. File 993/994 đã xóa khỏi working tree, không commit.
+- Kiểm tra chỉ đọc sau khi chạy (Invoke-TAReadQuery, truy vấn của SqlDashboardStatsStore): doanh thu 90 ngày 2 workspace ≈ 713 triệu (3 tháng ≈ 726 triệu), truy vấn chạy đúng trên SQL Server 2014.
+
+## Test và kết quả
+- dotnet build Release: 0 lỗi. Safe tests: 1118 passed (thêm SafeDashboardStatsTests).
+
+## Publish
+- Project:
+- Destination (chỉ từ config):
+- Trạng thái: NOT_PUBLISHED
+- Artifact SHA256:
+- Smoke test:
+
+## Git
+- Branch:
+- Commit SHA:
+- PR:
+- Merge: PENDING_APPROVAL
+- Merge SHA:
+
+## Rủi ro, quyết định và việc còn lại
+- Dữ liệu demo dùng tài khoản ngân hàng giả (không liên kết dịch vụ thanh toán): xem đơn, QR, lịch sử, thống kê đều được; tạo QR mới/khách đặt qua trang bán hàng sẽ báo lỗi liên kết ngân hàng. Hóa đơn chỉ là trạng thái trên đơn (chưa kết nối phần mềm hóa đơn): nút xem PDF/bản nháp sẽ không mở được.
+- Đồng bộ khách T.A (TaCustomerSyncWorker) sẽ thêm 2 workspace FitLife vào danh sách khách của T.A — cần dọn khi xóa dữ liệu demo (rollback 994 + gỡ liên kết).
+- Số liệu kinh doanh chỉ hiện với OWNER/ADMIN; nhân viên (STAFF) không thấy doanh thu.

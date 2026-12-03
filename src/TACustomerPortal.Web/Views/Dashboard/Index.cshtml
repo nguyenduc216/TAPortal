@@ -73,6 +73,10 @@
         </dialog>
     }
 }
+@if (ViewData["Stats"] is DashboardStats stats && stats.HasData)
+{
+    <partial name="_BusinessStats" model="stats" />
+}
 <div class="cp-section"><h2>Tóm tắt</h2></div>
 <div class="cp-grid">
     <a class="cp-card cp-stat" asp-controller="Profile" asp-action="Company" style="color:inherit;text-decoration:none">

@@ -77,6 +77,42 @@
                     <div><dt>@UiIcon.Render("qrcode")Loại QR</dt><dd>@(o.QrType == TingeeQrTypes.Recurring ? "QR động (trả nhiều lần đến khi đủ)" : o.QrType == TingeeQrTypes.Static ? $"QR tĩnh (nội dung: {OrderMath.TransferContent(o.OrderNo)})" : "—")</dd></div>
                 </dl>
                 <div class="cp-progress" style="margin-top:14px" role="progressbar" aria-valuenow="@percent" aria-valuemin="0" aria-valuemax="100" aria-label="Tỷ lệ đã thanh toán"><span style="width:@(percent)%"></span></div>
+                @{
+                    // Operator 2026-12-03: every transfer (and hand-recorded payment) of the order in one list, oldest first, with the
+                    // running total, so an order paid in several transfers shows each of them.
+                    var payRows = (Model.Activity?.Payments ?? []).Select(p => (p.At, p.Amount, Counted: p.Status is "MATCHED" or "RESOLVED",
+                            How: p.CollectionNo is string cno ? $"Phiếu thu gộp {cno}" : p.MatchedBy == "BILL_ID" ? "Quét QR của đơn" : p.MatchedBy == "CONTENT" ? "Chuyển khoản theo nội dung" : p.MatchedBy == "STAFF" ? "Đối soát tay" : "Chuyển khoản",
+                            Ref: p.TransactionCode, Bank: p.Bank, Review: p.Status == "REVIEW"))
+                        .Concat((Model.Activity?.Manual ?? []).Select(m => (At: m.At, m.Amount, Counted: true, How: ManualPaymentMethod.Label(m.Method) + " (ghi nhận tay)", Ref: m.Note, Bank: (string?)null, Review: false)))
+                        .OrderBy(p => p.At).ToList();
+                }
+                @if (payRows.Count > 0)
+                {
+                    var running = 0m; var k = 0;
+                    <div style="margin-top:14px" data-cp-payments="@payRows.Count">
+                        <strong>Các lần thanh toán (@payRows.Count(p => p.Counted) lần@(payRows.Any(p => p.Review) ? $", {payRows.Count(p => p.Review)} chờ đối soát" : ""))</strong>
+                        <div class="cp-table-wrap" style="margin-top:6px">
+                            <table class="cp-table cp-table--stack cp-paylist">
+                                <thead><tr><th>#</th><th>Thời gian</th><th class="cp-num">Số tiền</th><th>Hình thức</th><th>Mã giao dịch</th><th class="cp-num">Lũy kế</th></tr></thead>
+                                <tbody>
+                                @foreach (var p in payRows)
+                                {
+                                    k++;
+                                    if (p.Counted) running += p.Amount;
+                                    <tr data-cp-payment-row>
+                                        <td data-label="#">@k</td>
+                                        <td data-label="Thời gian">@PaymentText.VietnamTime(p.At)</td>
+                                        <td class="cp-num" data-label="Số tiền"><strong>@PaymentText.Money(p.Amount)</strong></td>
+                                        <td data-label="Hình thức">@p.How@if (p.Review) {<span class="cp-badge cp-badge--red" style="margin-left:6px">Chờ đối soát</span>}</td>
+                                        <td data-label="Mã giao dịch">@if (p.Ref is string re) {<span class="cp-code">@re</span>} else {<span>—</span>}@if (p.Bank is string bk) {<span class="cp-muted"> · @bk</span>}</td>
+                                        <td class="cp-num" data-label="Lũy kế">@(p.Counted ? PaymentText.Money(running) : "—")</td>
+                                    </tr>
+                                }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                }
                 @if (Model.InCollection is { } inside) {<aside class="cp-note" style="margin-top:12px" data-cp-in-collection>@UiIcon.Render("cash")<div>Đơn này đang nằm trong phiếu thu gộp <a class="cp-link" asp-controller="Collections" asp-action="Details" asp-route-id="@inside.Id">@inside.CollectionNo</a>: tiền khách trả qua mã QR của phiếu thu cũng được trừ vào đơn này.</div></aside>}
                 @if (o.LastError is string err) {<div class="cp-error" style="margin-top:10px">@err</div>}
                 @if (o.InvoiceError is string invoiceError) {<div class="@(issued || draft ? "cp-muted" : "cp-error")" style="margin-top:10px" data-cp-invoice-error>Hóa đơn: @PartnerText.Scrub(invoiceError)</div>}
