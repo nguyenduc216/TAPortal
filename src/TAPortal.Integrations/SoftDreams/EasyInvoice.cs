@@ -273,7 +273,7 @@ public static class EasyInvoiceXml
         var company = job.BuyerType is "BUSINESS" or "ORGANIZATION" || (job.BuyerType is null && job.BuyerTaxCode is not null);
         var taxCode = Blank(job.BuyerTaxCode);
         var legal = company || taxCode is not null ? Blank(job.BuyerLegalName) ?? Blank(job.BuyerName) : null;
-        var buyer = company ? Blank(job.BuyerName) is string n && n != legal ? n : null : Blank(job.BuyerName) ?? (legal is null ? OrderInvoiceRules.AnonymousBuyer : null);
+        var buyer = company ? Blank(job.BuyerName) is string n && n != legal ? n : null : OrderInvoiceRules.RetailName(job.BuyerName) ?? (legal is null ? OrderInvoiceRules.AnonymousBuyer : null);
         var note = $"Thanh toán đơn hàng {job.OrderNo}" + (Blank(job.Description) is string d ? $" — {d}" : "");
 
         var lines = job.Lines.OrderBy(l => l.LineNumber).Select((l, i) => (Line: l, No: i + 1, Rate: VatRate(l.TaxRateCode), Amounts: Amounts(l))).ToList();

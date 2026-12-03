@@ -43,6 +43,10 @@ public sealed class SafeCustomerEInvoiceTests
         var anonymous = OrderInvoiceRules.Build(Job(null, null, null, null, null), settings, date);
         Assert.Equal(OrderInvoiceRules.AnonymousBuyer, anonymous.BuyerName);
         Assert.Null(anonymous.BuyerTaxCode);
+
+        // Operator 2026-12-03: a sale-page buyer who typed only the phone is a consumer: "Người mua không lấy hóa đơn".
+        var consumer = OrderInvoiceRules.Build(Job("INDIVIDUAL", OrderInvoiceRules.PlaceholderName("0912345678"), null, null, null), settings, date);
+        Assert.Equal((OrderInvoiceRules.AnonymousBuyer, (string?)null), (consumer.BuyerName, consumer.BuyerTaxCode));
     }
 
     // ---- issuing -------------------------------------------------------------------------------------
