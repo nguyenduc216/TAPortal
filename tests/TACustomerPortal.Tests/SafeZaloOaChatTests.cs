@@ -243,8 +243,8 @@ public sealed class SafeZaloOaChatTests
         Assert.Contains("Ngày xuất: 01/12/2026", sent.Text);
         Assert.Contains("Mã tra cứu: A1B2C3D4E5", sent.Text);
         // Operator 2026-12-03: buttons open the invoice through the order's own link (no lookup code to type).
-        Assert.Equal([new("Xem hóa đơn", "https://hoadon.example.vn/pay/tok_9#invoice"), new ZaloOaButton("Tải hóa đơn PDF", "https://hoadon.example.vn/pay/tok_9/invoice.pdf")],
-            transport.Buttons[^1]);
+        // The invoice is shown in the payment page; its PDF download there asks for a captcha.
+        Assert.Equal(new ZaloOaButton("Xem hóa đơn", "https://hoadon.example.vn/pay/tok_9#invoice"), Assert.Single(transport.Buttons[^1]));
         Assert.Equal(0, await chat.ProcessAsync());                                    // once only
         Assert.Single(transport.Chats);
     }

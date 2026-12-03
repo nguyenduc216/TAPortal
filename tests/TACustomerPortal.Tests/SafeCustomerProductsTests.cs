@@ -393,6 +393,22 @@ public sealed class SafeCustomerProductsTests
         Assert.Equal(HttpStatusCode.Redirect, nameless.StatusCode);
         Assert.Contains("g0901234567", products.SaleUsernames.Values);                       // "g" + phone (operator 2026-12-03)
 
+        // Operator 2026-12-03: the payment page shows the issued invoice itself (drawn, Zalo's browser cannot open a PDF);
+        // downloading the PDF asks for the captcha; the older /invoice link lands on the page.
+        var pages = f.Services.GetRequiredService<MemoryOrderPageStore>();
+        var payToken = await pages.TokenAsync(A, order.Id);
+        Assert.Equal($"/pay/{payToken}#invoice", (await anon.GetAsync($"/pay/{payToken}/invoice")).Headers.Location!.OriginalString);
+        var at = store.Orders.FindIndex(x => x.Order.Id == order.Id);
+        store.Orders[at] = (A, store.Orders[at].Order with { InvoiceStatus = OrderInvoiceStatus.Issued, InvoiceCode = "HD-1", InvoiceNumber = "00000002" });
+        var payPage = WebUtility.HtmlDecode(await anon.GetStringAsync($"/pay/{payToken}"));
+        Assert.Contains("/lib/pdfjs/pdf.min.js", payPage);
+        Assert.Contains($"data-src=\"/pay/{payToken}/invoice.pdf\"", payPage);
+        Assert.Contains($"action=\"/pay/{payToken}/invoice/download\"", payPage);
+        Assert.Contains("data-cp-captcha-img", payPage);
+        var noCaptcha = await Post(anon, $"/pay/{payToken}/invoice/download", await Token(anon, $"/pay/{payToken}"), new() { ["captchaAnswer"] = "ABCDE" });
+        Assert.Equal(HttpStatusCode.Redirect, noCaptcha.StatusCode);                         // wrong captcha: no file
+        Assert.Equal($"/pay/{payToken}#invoice", noCaptcha.Headers.Location!.OriginalString);
+
         // A tax code that already has an account: the popup says the package goes there.
         signups.TaxAccounts.Add("0101234567");
         var known = await Post(anon, path, token, new() { ["Phone"] = "0933333333", ["TaxCode"] = "0101234567", ["Quantity"] = "1" });
