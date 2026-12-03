@@ -107,3 +107,25 @@ public sealed class ServiceUsageWorker(IServiceScopeFactory scopes, ILogger<Serv
         }
     }
 }
+
+/// <summary>SERVICE-PACKAGES phase 6: plans and sends the companies' webhook deliveries every 15 seconds.</summary>
+public sealed class CustomerWebhookWorker(IServiceScopeFactory scopes, ILogger<CustomerWebhookWorker> logger) : BackgroundService
+{
+    public static readonly TimeSpan Interval = TimeSpan.FromSeconds(15);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        logger.LogInformation("CUSTOMER_WEBHOOK_WORKER_STARTED interval={Interval}", Interval);
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                await scope.ServiceProvider.GetRequiredService<TAPortal.Integrations.Billing.CustomerWebhookDispatcher>().RunOnceAsync(stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            catch (Exception ex) { logger.LogError(ex, "CUSTOMER_WEBHOOK_WORKER_ERROR"); }
+            try { await Task.Delay(Interval, stoppingToken); } catch (OperationCanceledException) { break; }
+        }
+    }
+}

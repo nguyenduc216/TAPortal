@@ -48,6 +48,8 @@ builder.Services.AddScoped<IServicePackageStore, SqlServicePackageStore>();
 builder.Services.AddScoped<IServiceUsageStore, SqlServiceUsageStore>();
 builder.Services.AddScoped<IServiceBillingStore, SqlServiceBillingStore>();
 builder.Services.AddScoped<TACustomerPortal.Web.Services.ITeamStore, TACustomerPortal.Web.Services.SqlTeamStore>();
+builder.Services.AddScoped<TACustomerPortal.Web.Services.IApiKeyStore, TACustomerPortal.Web.Services.SqlApiKeyStore>();
+builder.Services.AddScoped<TAPortal.Integrations.Billing.ICustomerWebhookStore, TAPortal.Integrations.Billing.SqlCustomerWebhookStore>();
 builder.Services.AddScoped<TAPortal.Integrations.Billing.IServiceSyncStore, TAPortal.Integrations.Billing.SqlServiceSyncStore>();
 builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.SectionName));
 builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
@@ -95,6 +97,8 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("pay", context => RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     // Zalo Mini App API: sign-in steps and signed-in calls, per address.
     o.AddPolicy("miniapp", context => RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    // SERVICE-PACKAGES phase 6: the company API, per API key (else per address).
+    o.AddPolicy("api", context => RateLimitPartition.GetFixedWindowLimiter(context.Request.Headers["X-Api-Key"].FirstOrDefault() is { Length: > 12 } k ? "k:" + k[..12] : context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     o.AddPolicy("login", context => RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
 // Read configuration when options are resolved, including host-supplied configuration.

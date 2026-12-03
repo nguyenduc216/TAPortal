@@ -12,3 +12,8 @@ public sealed record ServicePackagesPageVm(CustomerMembership Customer, bool Can
 // SERVICE-PACKAGES phase 5: "Người dùng" page.
 public sealed record TeamVm(CustomerMembership Customer, bool CanManage, bool IsOwner, TeamLimits Limits, IReadOnlyList<TeamMember> Members, int AccountUsers,
     IReadOnlyList<TeamWorkspace> Workspaces, string? NewPassword, string? NewPasswordUser);
+
+// SERVICE-PACKAGES phase 6: "Tích hợp" page (webhook, API keys).
+public sealed record IntegrationsVm(CustomerMembership Customer, bool HasWebhook, TAPortal.Integrations.Billing.CustomerWebhookSettings? Webhook,
+    IReadOnlyList<TAPortal.Integrations.Billing.CustomerWebhookDelivery> Deliveries, bool HasApi, IReadOnlyList<ApiKeyInfo> Keys,
+    string? NewSecret, string? NewKey, string ApiBase);

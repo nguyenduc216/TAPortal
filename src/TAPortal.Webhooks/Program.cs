@@ -29,6 +29,10 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["Database:ConnectionString"
     // SERVICE-PACKAGES phase 4: monthly overage bills (ServiceBillingRunner, hourly in the same worker).
     builder.Services.AddScoped<IServiceBillingStore, SqlServiceBillingStore>();
     builder.Services.AddScoped<TAPortal.Webhooks.ServiceBillingRunner>();
+    // SERVICE-PACKAGES phase 6: the companies' own webhooks (signed JSON per payment applied to an order).
+    builder.Services.AddScoped<TAPortal.Integrations.Billing.ICustomerWebhookStore, TAPortal.Integrations.Billing.SqlCustomerWebhookStore>();
+    builder.Services.AddScoped<TAPortal.Integrations.Billing.CustomerWebhookDispatcher>();
+    builder.Services.AddHostedService<TAPortal.Webhooks.CustomerWebhookWorker>();
     builder.Services.AddHostedService<TAPortal.Webhooks.ServiceUsageWorker>();
 }
 builder.Services.AddTingee(builder.Configuration);

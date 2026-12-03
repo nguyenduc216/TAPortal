@@ -48,7 +48,23 @@ Giai đoạn 5 (đặc tả mục 2-3; operator 2026-12-03 "Đúng, dùng chung"
   (không tính liên kết lỗi/đã xóa). Chưa có gói: 1/1/1. Không giới hạn: không chặn.
 - Chưa làm: Admin gắn workspace có sẵn vào một tài khoản (hiện workspace mới chỉ tạo từ trang khách); gửi mật khẩu tạm qua email.
 
+Giai đoạn 6 (operator 2026-12-03 "Làm tiếp GĐ 6"):
+- Trang "Tích hợp" (menu tài khoản, chỉ chủ tài khoản). Quyền theo gói của tài khoản (HasWebhook / HasApi, hoặc không giới hạn).
+- Webhook: 1 địa chỉ https công khai mỗi workspace, khóa ký whsec_ (lưu mã hóa như khóa kênh thông báo, hiện 1 lần, tạo lại được).
+  Worker webhook (15 giây): mỗi giao dịch tiền về đã ghi vào đơn sau khi bật thành 1 lần gửi (order.payment / order.paid, khóa "tx:<id>" không trùng),
+  POST JSON, header X-HDTD-Event / -Delivery / -Timestamp / -Signature (sha256=HMAC(khóa, timestamp.body)), chờ 10 giây, không theo redirect,
+  chỉ gọi máy chủ công khai; lỗi thì gửi lại sau 1, 2, 4... phút, tối đa 8 lần. Nhật ký 30 lần gửi gần nhất trên trang.
+- API: khóa hdtd_ (lưu SHA-256, hiện 1 lần, thu hồi được), header X-Api-Key hoặc Authorization: Bearer, giới hạn 120 lần/phút mỗi khóa.
+  POST /api/v1/orders (tạo đơn + mã QR, trả qr, payUrl), GET /api/v1/orders/{orderNo|id}, GET /api/v1/orders?status=&take=.
+  Người tạo khóa được ghi là người thực hiện. Chưa có: phiếu thu nhiều đơn qua API/webhook.
+
 ## File thay đổi (relative path, thao tác ADD/MODIFY/DELETE)
+Giai đoạn 6:
+- ADD `database/migrations/098-customer-webhooks-and-api.sql`, `database/scripts/181-verify-customer-webhooks-and-api.sql`, `database/scripts/182-rollback-customer-webhooks-and-api.sql`.
+- ADD `src/TAPortal.Integrations/Billing/CustomerWebhooks.cs`; MODIFY `src/TAPortal.Webhooks/ServiceUsageMeter.cs` (CustomerWebhookWorker), `Program.cs`.
+- ADD `src/TACustomerPortal.Web/Services/ApiKeyStore.cs`, `Controllers/ApiOrdersController.cs`, `Controllers/IntegrationsController.cs`, `Views/Integrations/Index.cshtml`;
+  MODIFY `Program.cs` (đăng ký, giới hạn "api"), `Views/Shared/_Layout.cshtml`, `Models/ServicePackageModels.cs`, `wwwroot/css/customer.css`.
+- ADD `tests/TACustomerPortal.Tests/SafeServiceIntegrationTests.cs` (5 test).
 Giai đoạn 5:
 - ADD `database/migrations/097-service-accounts-and-staff.sql`, `database/scripts/179-verify-service-accounts-and-staff.sql`, `database/scripts/180-rollback-service-accounts-and-staff.sql`.
 - MODIFY `src/TAPortal.Shared/ServicePackages.cs` (AccountOfAsync; mọi truy vấn theo khách quy về tài khoản), `ServiceUsage.cs`, `ServiceBilling.cs`,

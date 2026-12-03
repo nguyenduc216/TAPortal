@@ -1342,3 +1342,6 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-team-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cp-team-row .cp-input-wrap { width: 170px; }
 .cp-team-row select { width: auto; }
+/* SERVICE-PACKAGES phase 6: "Tích hợp". */
+.cp-api-doc { margin-top: 14px; padding: 12px 14px; border-radius: var(--cp-radius-sm); background: #F6F8FB; font-size: 13px; }
+.cp-api-doc pre { margin: 6px 0; padding: 8px 10px; overflow-x: auto; border-radius: 6px; background: #0B2A66; color: #E6EEFF; font-size: 12px; white-space: pre-wrap; word-break: break-word; }
