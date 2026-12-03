@@ -4,7 +4,7 @@
 - Change ID: `CUSTOMER-PORTAL-FOUNDATION-CHG-20261203T144841Z-ECCC8A`
 - Created UTC: 2026-12-03T14:48:41.897643+00:00
 - Tiêu đề: Dashboard business figures, order payment list, gym demo data (one-off 993)
-- Trạng thái: IN_PROGRESS
+- Trạng thái: DEPLOYED
 
 ## Yêu cầu và phạm vi
 Operator 2026-12-03: chuẩn bị demo ngày 04/12 — dữ liệu demo 1 khách hàng phòng gym tại Hà Nội (2 chi nhánh, sản phẩm có ảnh và QR riêng, khách hàng, giao dịch chuyển khoản 3 tháng > 700 triệu, thu định kỳ, đủ trạng thái đơn/hóa đơn, đơn nhận nhiều lần chuyển); bổ sung card thống kê trên Tổng quan (doanh thu, khách hàng, khách quay lại / đơn quay đầu, chờ thanh toán, cần đối soát, đơn thu nhiều lần, hóa đơn, thu định kỳ, sản phẩm có QR, biểu đồ doanh thu theo tuần, sản phẩm bán chạy, doanh thu theo chi nhánh); kiểm tra hiển thị các lần chuyển của một đơn.
@@ -30,18 +30,17 @@ Operator 2026-12-03: chuẩn bị demo ngày 04/12 — dữ liệu demo 1 khách
 - dotnet build Release: 0 lỗi. Safe tests: 1118 passed (thêm SafeDashboardStatsTests).
 
 ## Publish
-- Project:
-- Destination (chỉ từ config):
-- Trạng thái: NOT_PUBLISHED
-- Artifact SHA256:
-- Smoke test:
+- Project: TACustomerPortal.Web (target invoice, app.hoadontudong.vn)
+- Trạng thái: DEPLOYED 2026-12-03T15:18Z (server 22:18), Deploy-TARemote, source 84e96c9, server backup invoice-20261203-221801
+- Artifact SHA256: e05552602f0b33028931eba5f21eb2163d38860524af2b18ccbc7aaf65a850c6; package 3CFF338E036DF7429034B0208AE7B5696F0E34489413F566141D3A9039B16699
+- Smoke test: health 200; /sp/{token} trang bán hàng sản phẩm demo, ảnh và qr.png HTTP 200
 
 ## Git
-- Branch:
-- Commit SHA:
+- Branch: feature/gym-demo
+- Commit SHA: 84e96c9
 - PR:
-- Merge: PENDING_APPROVAL
-- Merge SHA:
+- Merge: main fast-forward
+- Merge SHA: 84e96c9
 
 ## Rủi ro, quyết định và việc còn lại
 - Dữ liệu demo dùng tài khoản ngân hàng giả (không liên kết dịch vụ thanh toán): xem đơn, QR, lịch sử, thống kê đều được; tạo QR mới/khách đặt qua trang bán hàng sẽ báo lỗi liên kết ngân hàng. Hóa đơn chỉ là trạng thái trên đơn (chưa kết nối phần mềm hóa đơn): nút xem PDF/bản nháp sẽ không mở được.
