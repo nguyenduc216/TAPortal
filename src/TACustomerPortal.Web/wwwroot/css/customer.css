@@ -1350,3 +1350,10 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 /* SERVICE-PACKAGES phase 6: "Tích hợp". */
 .cp-api-doc { margin-top: 14px; padding: 12px 14px; border-radius: var(--cp-radius-sm); background: #F6F8FB; font-size: 13px; }
 .cp-api-doc pre { margin: 6px 0; padding: 8px 10px; overflow-x: auto; border-radius: 6px; background: #0B2A66; color: #E6EEFF; font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+/* Tài liệu API (SERVICE-PACKAGES phase 6 follow-up) */
+.cp-apidoc { font-size: 14px; line-height: 1.6; }
+.cp-apidoc h3 { margin: 22px 0 6px; font-size: 16px; scroll-margin-top: 80px; }
+.cp-apidoc ul { margin: 4px 0 8px; padding-left: 20px; }
+.cp-apidoc .cp-table-wrap { margin: 6px 0 10px; }
+.cp-apidoc pre { margin: 6px 0 10px; padding: 10px 12px; overflow-x: auto; border-radius: 8px; background: #0B2A66; color: #E6EEFF; font-size: 12px; white-space: pre; }
+.cp-apidoc__toc { padding: 10px 12px; border-radius: var(--cp-radius-sm); background: #F6F8FB; font-size: 13px; }

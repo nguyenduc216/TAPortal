@@ -126,7 +126,11 @@ public sealed class SafeReleaseRegressionTests
             "ZaloMiniApp.Resume:POST", "ZaloMiniApp.Qr:POST", "ZaloMiniApp.Login:POST", "ZaloMiniApp.Select:POST", "ZaloMiniApp.Me:GET", "ZaloMiniApp.Logout:POST",
             // Company API (SERVICE-PACKAGES phase 6, operator 2026-12-03; reviewed: no cookie, so no antiforgery; every call needs an
             // X-Api-Key of a workspace whose plan has the API (SHA-256 hashed, revocable); rate-limited per key; scoped to that workspace).
-            "ApiOrders.Create:POST", "ApiOrders.Get:GET", "ApiOrders.List:GET" }, anonymous);
+            "ApiOrders.Create:POST", "ApiOrders.Get:GET", "ApiOrders.List:GET",
+            // Same rules for payment collections and the read-only buyer list (operator 2026-12-03).
+            "ApiCollections.Create:POST", "ApiCollections.Get:GET", "ApiCollections.List:GET", "ApiContacts.List:GET",
+            // Public API reference "Tài liệu API" (operator 2026-12-03; reviewed: static text, no data, no form).
+            "ApiDocs.Index:GET" }, anonymous);
         // Everything else falls under the authenticated fallback policy.
         Assert.NotNull(f.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<AuthorizationOptions>>().Value.FallbackPolicy);
     }

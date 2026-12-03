@@ -58,7 +58,27 @@ Giai đoạn 6 (operator 2026-12-03 "Làm tiếp GĐ 6"):
   POST /api/v1/orders (tạo đơn + mã QR, trả qr, payUrl), GET /api/v1/orders/{orderNo|id}, GET /api/v1/orders?status=&take=.
   Người tạo khóa được ghi là người thực hiện. Chưa có: phiếu thu nhiều đơn qua API/webhook.
 
+Bổ sung sau giai đoạn 6 (operator 2026-12-03 "làm từ 1 tới 4"; không có migration):
+1. Trang công khai "Tài liệu API" `/tai-lieu-api` (không cần đăng nhập): xác thực, giới hạn, mã lỗi, trường của đơn hàng / phiếu thu gộp /
+   khách hàng, trạng thái, sự kiện và nội dung webhook, ví dụ kiểm tra chữ ký (Node.js, PHP, Python, C#). Trang Tích hợp dẫn link sang.
+2. Admin, tab "Gói dịch vụ" của khách hàng: khung "Tài khoản dịch vụ" (tài khoản đang thuộc, các workspace dùng chung) và nút gắn vào tài khoản
+   (theo mã khách hàng chủ) / tách ra (quyền PurchasesManage). Quy tắc mặc định đã đề xuất (operator không đổi): không gắn khi workspace còn gói riêng
+   chưa hết hạn hoặc chờ thanh toán, đang bật không giới hạn, có workspace bên dưới, hoặc còn nợ vượt gói; không tách khi còn nợ vượt gói.
+   Khi gắn: chủ tài khoản thành chủ workspace, chủ cũ của workspace thành quản trị. Có audit CUSTOMER_SERVICE_ACCOUNT_LINKED / _UNLINKED.
+   Bản ghi khách hàng cũ mã TA chưa gắn (chờ operator).
+3. Mật khẩu tạm khi thêm người dùng / đặt lại mật khẩu: gửi thêm qua email (mẫu dựng sẵn, chưa sửa được ở Admin vì dbo.PortalContent chỉ nhận
+   mã của migration 036); chỉ hiện trên màn hình khi cả Zalo và email đều không gửi được.
+4. Phiếu thu gộp qua API và webhook: POST/GET /api/v1/collections, GET /api/v1/contacts (chỉ đọc), trường contactId cho POST /api/v1/orders;
+   webhook collection.payment / collection.paid (khóa "tx:<id>", kèm cách chia tiền cho từng đơn và số đã thu của phiếu tới giao dịch đó).
+
 ## File thay đổi (relative path, thao tác ADD/MODIFY/DELETE)
+Bổ sung sau giai đoạn 6:
+- ADD `src/TACustomerPortal.Web/Controllers/ApiControllerBase.cs`, `ApiCollectionsController.cs`, `ApiContactsController.cs`, `ApiDocsController.cs`,
+  `Views/ApiDocs/Index.cshtml`, `Views/ApiDocs/_ApiDocBody.cshtml`; ADD `src/TAPortal.Shared/ServiceAccountLinks.cs`.
+- MODIFY `ApiOrdersController.cs` (contactId, dùng ApiControllerBase), `TeamController.cs` + `Views/Team/Index.cshtml` (email), `Views/Integrations/Index.cshtml`,
+  `wwwroot/css/customer.css`; `src/TAPortal.Integrations/Billing/CustomerWebhooks.cs` (sự kiện phiếu thu); `src/TAPortal.Shared/PortalContent.cs` (mẫu email);
+  `src/TAPortal.Web/Controllers/CustomerServicePackageActions.cs`, `Views/Customers/ServicePackages.cshtml`, `Program.cs`.
+- MODIFY tests: `SafeServiceIntegrationTests.cs` (+5), `SafeReleaseRegressionTests.cs` (endpoint ẩn danh đã duyệt: ApiCollections.*, ApiContacts.List, ApiDocs.Index).
 Giai đoạn 6:
 - ADD `database/migrations/099-customer-webhooks-and-api.sql`, `database/scripts/183-verify-customer-webhooks-and-api.sql`, `database/scripts/184-rollback-customer-webhooks-and-api.sql`.
 - ADD `src/TAPortal.Integrations/Billing/CustomerWebhooks.cs`; MODIFY `src/TAPortal.Webhooks/ServiceUsageMeter.cs` (CustomerWebhookWorker), `Program.cs`.
@@ -109,6 +129,8 @@ Giai đoạn 3-4:
   Kiểm tra chỉ đọc sau đó: biểu thức tạm dừng cho T.A = NULL (mở), cho doanh nghiệp chưa có gói = NO_QUOTA; 0 HELD, 0 phiếu thu.
 
 ## Test và kết quả
+- Bổ sung sau giai đoạn 6: build Release 0 lỗi; Safe tests 1058/1058. SQL mới (kiểm tra gắn workspace, lấy giao dịch phiếu thu cho webhook,
+  cách chia) chạy thử chỉ đọc trên production qua Invoke-TAReadQuery: PASS.
 - `dotnet build TAPortal.sln -c Release`: 0 lỗi. Safe tests: 1024/1024 pass (giai đoạn 2), 1029/1029 pass (giai đoạn 3-4).
 
 ## Publish

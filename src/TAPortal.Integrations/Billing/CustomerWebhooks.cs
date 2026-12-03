@@ -12,7 +12,7 @@ namespace TAPortal.Integrations.Billing;
 
 // SERVICE-PACKAGES phase 6 (operator 2026-12-03): webhooks for companies whose plan includes them (Tiêu chuẩn, Doanh nghiệp).
 // Every incoming payment applied to an order after the webhook was turned on becomes one delivery (event "order.payment",
-// or "order.paid" when the order is paid in full), POSTed as JSON to the company's HTTPS endpoint with an HMAC-SHA256
+// or "order.paid" when the order is paid in full; a payment to a payment collection: "collection.payment" / "collection.paid"), POSTed as JSON to the company's HTTPS endpoint with an HMAC-SHA256
 // signature, retried with backoff (1, 2, 4 ... minutes, 8 attempts). Only public HTTPS hosts are called.
 
 public static class ServiceFeatureSql
@@ -32,6 +32,9 @@ public sealed record CustomerWebhookSettings(string Url, bool IsEnabled, DateTim
 
 public sealed record CustomerWebhookDelivery(long Id, string EventKey, string EventType, string Status, int Attempts, int? LastStatusCode, string? LastError,
     DateTime CreatedAtUtc, DateTime? SentAtUtc);
+
+/// <summary>The part of a collection payment that went to one order.</summary>
+public sealed record WebhookAllocation(Guid OrderId, string OrderNo, decimal Amount, decimal PaidAfter, string OrderStatusAfter);
 
 public sealed record PendingWebhookDelivery(long Id, Guid CustomerId, string Url, byte[] Secret, string EventKey, string EventType, string Payload, int Attempts);
 
@@ -63,6 +66,23 @@ public static class CustomerWebhookRules
             data = new
             {
                 order = new { id = orderId, orderNo, amount = orderAmount, paidAmount, status = orderStatus },
+                transaction = new { id = transactionId, code = transactionCode, amount, content, accountNumber, transactionAt = transactionAtUtc?.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) }
+            }
+        });
+
+    /// <summary>One payment to a payment collection (events collection.payment / collection.paid) and how it was split over the orders.</summary>
+    public static string CollectionPayload(string eventKey, string eventType, DateTime createdUtc, Guid collectionId, string collectionNo, decimal collectionAmount,
+        decimal paidAmount, IReadOnlyList<WebhookAllocation> allocations, long transactionId, string? transactionCode, decimal amount, string? content,
+        string? accountNumber, DateTime? transactionAtUtc) =>
+        JsonSerializer.Serialize(new
+        {
+            id = eventKey,
+            type = eventType,
+            createdAt = createdUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+            data = new
+            {
+                collection = new { id = collectionId, collectionNo, amount = collectionAmount, paidAmount, status = paidAmount >= collectionAmount ? "PAID" : "PARTIALLY_PAID" },
+                orders = allocations.Select(a => new { id = a.OrderId, orderNo = a.OrderNo, amount = a.Amount, paidAmount = a.PaidAfter, status = a.OrderStatusAfter }),
                 transaction = new { id = transactionId, code = transactionCode, amount, content, accountNumber, transactionAt = transactionAtUtc?.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) }
             }
         });
@@ -184,6 +204,57 @@ ORDER BY t.Id
             var key = "tx:" + x.Tx.ToString(CultureInfo.InvariantCulture);
             var type = x.Status == "PAID" ? "order.paid" : "order.payment";
             var payload = CustomerWebhookRules.Payload(key, type, x.Created, x.Order, x.OrderNo, x.OrderAmount, x.Paid, x.Status, x.Tx, x.Code, x.Amount, x.Content, x.Account, x.At);
+            await using var ins = new SqlCommand("IF NOT EXISTS(SELECT 1 FROM dbo.CustomerWebhookDeliveries WHERE EventKey=@k) INSERT dbo.CustomerWebhookDeliveries(CustomerId,EventKey,EventType,Payload) VALUES(@c,@k,@t,@p)", cn);
+            ins.Parameters.AddWithValue("@c", x.Customer);
+            ins.Parameters.AddWithValue("@k", key);
+            ins.Parameters.AddWithValue("@t", type);
+            ins.Parameters.AddWithValue("@p", payload);
+            try { planned += await ins.ExecuteNonQueryAsync(ct) > 0 ? 1 : 0; }
+            catch (SqlException e) when (e.Number is 2601 or 2627) { }
+        }
+        return planned + await PlanCollectionsAsync(cn, max, allowed, ct);
+    }
+
+    // Payments to a payment collection (OrderId NULL, CollectionId set): one delivery each, with the split over the orders
+    // and the collection's paid amount right after this payment (sum of its allocations up to this transaction).
+    private async Task<int> PlanCollectionsAsync(SqlConnection cn, int max, Dictionary<Guid, bool> allowed, CancellationToken ct)
+    {
+        var rows = new List<(long Tx, Guid Customer, Guid Collection, string No, decimal Amount, decimal Paid, string? Code, decimal TxAmount, string? Content, string? Account, DateTime? At, DateTime Created)>();
+        await using (var cmd = new SqlCommand("""
+SELECT TOP (@max) t.Id,t.CustomerId,pc.Id,pc.CollectionNo,pc.Amount,
+ ISNULL((SELECT SUM(a.Amount) FROM dbo.PaymentAllocations a WHERE a.CollectionId=pc.Id AND a.TransactionId<=t.Id),0),
+ t.TransactionCode,t.Amount,t.Content,COALESCE(t.VaAccountNumber,t.AccountNumber),t.TransactionAt,t.CreatedAt
+FROM dbo.PaymentTransactions t
+JOIN dbo.CustomerWebhooks w ON w.CustomerId=t.CustomerId AND w.IsEnabled=1
+JOIN dbo.PaymentCollections pc ON pc.Id=t.CollectionId AND pc.CustomerId=t.CustomerId
+WHERE t.Direction='CREDIT' AND t.OrderId IS NULL AND t.CreatedAt>=w.EnabledAt
+ AND EXISTS(SELECT 1 FROM dbo.PaymentAllocations a WHERE a.TransactionId=t.Id)
+ AND NOT EXISTS(SELECT 1 FROM dbo.CustomerWebhookDeliveries d WHERE d.EventKey='tx:'+CAST(t.Id AS varchar(20)))
+ORDER BY t.Id
+""", cn))
+        {
+            cmd.Parameters.AddWithValue("@max", max);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+                rows.Add((r.GetInt64(0), r.GetGuid(1), r.GetGuid(2), r.GetString(3), r.GetDecimal(4), r.GetDecimal(5), r.IsDBNull(6) ? null : r.GetString(6), r.GetDecimal(7),
+                    r.IsDBNull(8) ? null : r.GetString(8), r.IsDBNull(9) ? null : r.GetString(9), r.IsDBNull(10) ? null : DateTime.SpecifyKind(r.GetDateTime(10), DateTimeKind.Utc),
+                    DateTime.SpecifyKind(r.GetDateTime(11), DateTimeKind.Utc)));
+        }
+        var planned = 0;
+        foreach (var x in rows)
+        {
+            if (!allowed.TryGetValue(x.Customer, out var ok)) allowed[x.Customer] = ok = await HasFeatureAsync(x.Customer, ct);
+            if (!ok) continue;
+            var split = new List<WebhookAllocation>();
+            await using (var q = new SqlCommand("SELECT a.OrderId,o.OrderNo,a.Amount,a.PaidAfter,a.OrderStatusAfter FROM dbo.PaymentAllocations a JOIN dbo.CustomerOrders o ON o.Id=a.OrderId WHERE a.TransactionId=@t ORDER BY a.Id", cn))
+            {
+                q.Parameters.AddWithValue("@t", x.Tx);
+                await using var r = await q.ExecuteReaderAsync(ct);
+                while (await r.ReadAsync(ct)) split.Add(new(r.GetGuid(0), r.GetString(1), r.GetDecimal(2), r.GetDecimal(3), r.GetString(4)));
+            }
+            var key = "tx:" + x.Tx.ToString(CultureInfo.InvariantCulture);
+            var type = x.Paid >= x.Amount ? "collection.paid" : "collection.payment";
+            var payload = CustomerWebhookRules.CollectionPayload(key, type, x.Created, x.Collection, x.No, x.Amount, x.Paid, split, x.Tx, x.Code, x.TxAmount, x.Content, x.Account, x.At);
             await using var ins = new SqlCommand("IF NOT EXISTS(SELECT 1 FROM dbo.CustomerWebhookDeliveries WHERE EventKey=@k) INSERT dbo.CustomerWebhookDeliveries(CustomerId,EventKey,EventType,Payload) VALUES(@c,@k,@t,@p)", cn);
             ins.Parameters.AddWithValue("@c", x.Customer);
             ins.Parameters.AddWithValue("@k", key);

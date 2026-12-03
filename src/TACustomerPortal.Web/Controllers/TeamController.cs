@@ -11,8 +11,43 @@ namespace TACustomerPortal.Web.Controllers;
 // changed at first sign-in), set role, department and position, lock and reset passwords; the owner creates workspaces.
 // The plan of the account limits workspaces and users.
 public sealed class TeamController(ICurrentCustomerContext customer, ITeamStore team, IServicePackageStore packages, PasswordService passwords,
-    TimeProvider clock, ILogger<TeamController> logger) : CustomerAreaController(customer)
+    TimeProvider clock, ILogger<TeamController> logger, IEmailSender email, Microsoft.Extensions.Options.IOptions<EmailOptions> emailOptions) : CustomerAreaController(customer)
 {
+    /// <summary>
+    /// Operator 2026-12-03: the temporary password also goes to the user's email (when the user has one and email is set up);
+    /// it is shown on screen only when neither Zalo nor email delivered it. True when the email was sent.
+    /// </summary>
+    private async Task<bool> EmailLoginAsync(CustomerMembership m, string? to, string name, string username, string password)
+    {
+        if (string.IsNullOrWhiteSpace(to) || !email.IsConfigured) return false;
+        try
+        {
+            var baseUrl = emailOptions.Value.PublicBaseUrl!.TrimEnd('/');
+            var mail = PortalEmailRenderer.Render(PortalEmailTemplates.TeamMemberAdded, null, null, new Dictionary<string, string>
+            {
+                ["NguoiLienHe"] = name, ["NguoiThem"] = User.FindFirst("display_name")?.Value ?? User.Identity?.Name ?? "Chủ tài khoản",
+                ["TenKhachHang"] = m.Name, ["DiaChiDangNhap"] = baseUrl + "/account/login", ["TenDangNhap"] = username, ["MatKhau"] = password
+            }, baseUrl);
+            await email.SendAsync(new EmailMessage(to.Trim(), mail.Subject, mail.TextBody, mail.HtmlBody), HttpContext.RequestAborted);
+            return true;
+        }
+        catch (Exception ex) when (ex is System.Net.Mail.SmtpException or InvalidOperationException or FormatException)
+        {
+            logger.LogError(ex, "TEAM_MEMBER_EMAIL_FAILED customer {CustomerId}", m.CustomerId);
+            return false;
+        }
+    }
+
+    /// <summary>"qua Zalo tới …", "qua email …", or both; null when neither channel delivered.</summary>
+    public static string? Channels(string? phone, bool zalo, string? mail, bool emailed) =>
+        (zalo, emailed) switch
+        {
+            (true, true) => $"qua Zalo tới {phone} và email {mail}",
+            (true, false) => $"qua Zalo tới {phone}",
+            (false, true) => $"qua email {mail}",
+            _ => null
+        };
+
     public async Task<IActionResult> Index()
     {
         if (await Current() is not { } m) return SelectCustomer();
@@ -40,9 +75,11 @@ public sealed class TeamController(ICurrentCustomerContext customer, ITeamStore 
         if (outcome != TeamOutcome.Done) { Flash(Text(outcome), error: true); return RedirectToAction(nameof(Index)); }
         var zalo = notifications is null ? "Chưa bật gửi Zalo." : await notifications.SendTemporaryPasswordAsync(input.Phone, input.Name, password, HttpContext.RequestAborted);
         if (zalo is not null) logger.LogInformation("TEAM_MEMBER_PASSWORD_NOT_SENT_BY_ZALO customer {CustomerId}: {Reason}", m.CustomerId, zalo);
-        Flash(zalo is null ? $"Đã thêm {input.Name!.Trim()} (tên đăng nhập {username}). Mật khẩu tạm đã gửi qua Zalo tới {input.Phone}."
+        var emailed = await EmailLoginAsync(m, input.Email, input.Name!.Trim(), username!, password);
+        var sent = Channels(input.Phone, zalo is null, input.Email?.Trim(), emailed);
+        Flash(sent is not null ? $"Đã thêm {input.Name!.Trim()} (tên đăng nhập {username}). Mật khẩu tạm đã gửi {sent}."
             : $"Đã thêm {input.Name!.Trim()} (tên đăng nhập {username}). Hãy gửi mật khẩu tạm bên dưới cho người dùng; mật khẩu chỉ hiện một lần.");
-        if (zalo is not null) { TempData["TeamPassword"] = password; TempData["TeamUser"] = username; }
+        if (sent is null) { TempData["TeamPassword"] = password; TempData["TeamUser"] = username; }
         return RedirectToAction(nameof(Index));
     }
 
@@ -72,8 +109,10 @@ public sealed class TeamController(ICurrentCustomerContext customer, ITeamStore 
         var password = PasswordPolicy.GenerateTemporary();
         if (await team.ResetPasswordAsync(m.CustomerId, id, passwords.Hash(password), Actor) is not { } member) return NotFound();
         var zalo = notifications is null ? "Chưa bật gửi Zalo." : await notifications.SendTemporaryPasswordAsync(member.Phone, member.Name, password, HttpContext.RequestAborted);
-        Flash(zalo is null ? $"Đã đặt lại mật khẩu cho {member.Name}; mật khẩu tạm đã gửi qua Zalo." : $"Đã đặt lại mật khẩu cho {member.Name}. Hãy gửi mật khẩu tạm bên dưới; mật khẩu chỉ hiện một lần.");
-        if (zalo is not null) { TempData["TeamPassword"] = password; TempData["TeamUser"] = member.Username; }
+        var emailed = await EmailLoginAsync(m, member.Email, member.Name, member.Username, password);
+        var sent = Channels(member.Phone, zalo is null, member.Email, emailed);
+        Flash(sent is not null ? $"Đã đặt lại mật khẩu cho {member.Name}; mật khẩu tạm đã gửi {sent}." : $"Đã đặt lại mật khẩu cho {member.Name}. Hãy gửi mật khẩu tạm bên dưới; mật khẩu chỉ hiện một lần.");
+        if (sent is null) { TempData["TeamPassword"] = password; TempData["TeamUser"] = member.Username; }
         return RedirectToAction(nameof(Index));
     }
 

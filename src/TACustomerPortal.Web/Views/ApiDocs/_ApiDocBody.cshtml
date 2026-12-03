@@ -1,0 +1,161 @@
+@using TAPortal.Integrations.Billing
+@{
+    var api = ViewData["ApiBase"] as string ?? "/api/v1";
+}
+<div class="cp-apidoc" data-api-doc>
+    <nav class="cp-apidoc__toc" aria-label="Mục lục">
+        <a href="#tong-quan">Tổng quan</a> · <a href="#ma-loi">Mã lỗi</a> · <a href="#khach-hang">Khách hàng</a> · <a href="#don-hang">Đơn hàng</a> ·
+        <a href="#phieu-thu">Phiếu thu gộp</a> · <a href="#trang-thai">Trạng thái</a> · <a href="#webhook">Webhook</a> · <a href="#kiem-chu-ky">Kiểm tra chữ ký</a>
+    </nav>
+
+    <h3 id="tong-quan">Tổng quan</h3>
+    <ul>
+        <li>Địa chỉ gốc: <span class="cp-code">@api</span>. Gửi và nhận JSON (UTF-8), chỉ qua HTTPS.</li>
+        <li>Xác thực: header <span class="cp-code">X-Api-Key: hdtd_…</span> (hoặc <span class="cp-code">Authorization: Bearer hdtd_…</span>). Chủ tài khoản tạo khóa ở mục <strong>Tích hợp</strong>; khóa chỉ hiện một lần và thu hồi được bất cứ lúc nào. Mỗi khóa thuộc một workspace (doanh nghiệp) và chỉ thấy dữ liệu của workspace đó.</li>
+        <li>Gói dịch vụ: API dùng được với gói <strong>Doanh nghiệp</strong>; webhook dùng được với gói <strong>Tiêu chuẩn</strong> và <strong>Doanh nghiệp</strong>.</li>
+        <li>Giới hạn: 120 lần gọi mỗi phút cho mỗi khóa; vượt quá trả về 429, chờ sang phút sau rồi gọi lại.</li>
+        <li>Tiền là số đồng (VND), số nguyên. Thời gian theo chuẩn ISO 8601, múi giờ UTC.</li>
+    </ul>
+    <pre>curl -H "X-Api-Key: hdtd_..." "@api/orders?status=PAID&amp;take=20"</pre>
+
+    <h3 id="ma-loi">Mã lỗi</h3>
+    <p>Lỗi trả về dạng <span class="cp-code">{ "error": "mô tả lỗi bằng tiếng Việt" }</span>.</p>
+    <div class="cp-table-wrap"><table class="cp-table">
+        <thead><tr><th>HTTP</th><th>Ý nghĩa</th></tr></thead>
+        <tbody>
+            <tr><td>200 / 201</td><td>Thành công / đã tạo.</td></tr>
+            <tr><td>202</td><td>Đã tạo đơn hoặc phiếu thu nhưng chưa tạo được mã QR (xem <span class="cp-code">qrError</span>); tạo lại QR trên trang quản lý.</td></tr>
+            <tr><td>400</td><td>Dữ liệu gửi lên không hợp lệ.</td></tr>
+            <tr><td>401</td><td>Thiếu khóa, khóa sai hoặc đã bị thu hồi.</td></tr>
+            <tr><td>403</td><td>Gói dịch vụ hiện tại không có API.</td></tr>
+            <tr><td>404</td><td>Không tìm thấy đơn hàng / phiếu thu.</td></tr>
+            <tr><td>409</td><td>Chưa kích hoạt dịch vụ thanh toán, chưa có tài khoản nhận tiền, hoặc đơn không thể đưa vào phiếu thu.</td></tr>
+            <tr><td>429</td><td>Gọi quá 120 lần trong một phút.</td></tr>
+        </tbody>
+    </table></div>
+
+    <h3 id="khach-hang">Khách hàng (người mua)</h3>
+    <p><span class="cp-code">GET @api/contacts?q=&amp;take=100</span>: danh sách khách hàng của doanh nghiệp (tìm theo mã, tên, mã số thuế, số điện thoại). Khách hàng được thêm ở mục <strong>Khách hàng</strong> trên trang quản lý.</p>
+    <pre>{ "data": [ { "id": "3f2c…", "code": "KH001", "name": "Công ty ABC", "taxCode": "0101234567", "isActive": true } ] }</pre>
+
+    <h3 id="don-hang">Đơn hàng</h3>
+    <p><strong>Tạo đơn kèm mã QR</strong>: <span class="cp-code">POST @api/orders</span></p>
+    <div class="cp-table-wrap"><table class="cp-table">
+        <thead><tr><th>Trường</th><th>Kiểu</th><th>Mô tả</th></tr></thead>
+        <tbody>
+            <tr><td>lines</td><td>mảng, bắt buộc</td><td>1 đến 50 dòng hàng.</td></tr>
+            <tr><td>lines[].itemName</td><td>chuỗi, bắt buộc</td><td>Tên hàng hóa, dịch vụ (tối đa 500 ký tự).</td></tr>
+            <tr><td>lines[].unitName</td><td>chuỗi</td><td>Đơn vị tính (tối đa 50 ký tự).</td></tr>
+            <tr><td>lines[].quantity</td><td>số</td><td>Số lượng, lớn hơn 0 (mặc định 1).</td></tr>
+            <tr><td>lines[].unitPrice</td><td>số nguyên</td><td>Đơn giá (đồng), không âm.</td></tr>
+            <tr><td>lines[].taxRate</td><td>chuỗi</td><td>Thuế suất: <span class="cp-code">"0"</span>, <span class="cp-code">"5"</span>, <span class="cp-code">"8"</span>, <span class="cp-code">"10"</span>, <span class="cp-code">"-1"</span> (không chịu thuế), <span class="cp-code">"-2"</span> (không kê khai nộp thuế). Mặc định "0".</td></tr>
+            <tr><td>pricesIncludeTax</td><td>true/false</td><td>Đơn giá đã gồm thuế (mặc định false).</td></tr>
+            <tr><td>contactId</td><td>id</td><td>Khách hàng mua (từ <span class="cp-code">GET /contacts</span>). Cần có nếu muốn thu đơn này trong phiếu thu gộp.</td></tr>
+            <tr><td>description</td><td>chuỗi</td><td>Ghi chú đơn (tối đa 500 ký tự).</td></tr>
+            <tr><td>bankAccountId</td><td>id</td><td>Tài khoản nhận tiền; bỏ trống thì dùng tài khoản đang hoạt động đầu tiên.</td></tr>
+            <tr><td>qrExpireMinutes</td><td>số nguyên</td><td>Thời hạn mã QR, 1 đến 43200 phút; bỏ trống thì theo cài đặt thanh toán.</td></tr>
+            <tr><td>autoIssueInvoice</td><td>true/false</td><td>Tự xuất hóa đơn khi đơn được thanh toán đủ; bỏ trống thì theo cài đặt.</td></tr>
+        </tbody>
+    </table></div>
+    <pre>curl -X POST "@api/orders" -H "X-Api-Key: hdtd_..." -H "Content-Type: application/json" \
+  -d '{ "contactId": "3f2c…", "description": "Đơn 123", "qrExpireMinutes": 1440,
+        "lines": [ { "itemName": "Phí dịch vụ", "quantity": 1, "unitPrice": 500000, "taxRate": "8" } ] }'</pre>
+    <p>Kết quả (201):</p>
+    <pre>{ "id": "…", "orderNo": "DH-…", "amount": 540000, "paidAmount": 0, "remaining": 540000, "status": "AWAITING_PAYMENT",
+  "contactId": "3f2c…", "description": "Đơn 123", "createdAt": "…", "qrExpiresAt": "…", "invoiceNumber": null,
+  "qr": "000201…", "payUrl": "https://…/pay/…",
+  "lines": [ { "lineNumber": 1, "itemName": "Phí dịch vụ", "unitName": null, "quantity": 1, "unitPrice": 500000, "taxRate": "8", "total": 540000 } ],
+  "qrError": null }</pre>
+    <p><span class="cp-code">qr</span> là nội dung mã QR chuyển khoản (tự vẽ thành ảnh QR), <span class="cp-code">payUrl</span> là trang thanh toán gửi cho người mua. <span class="cp-code">qr</span> chỉ có khi đơn còn chờ thanh toán.</p>
+    <p><strong>Xem một đơn</strong>: <span class="cp-code">GET @api/orders/{orderNo hoặc id}</span> (kết quả như trên).<br />
+       <strong>Danh sách đơn</strong>: <span class="cp-code">GET @api/orders?status=PAID&amp;take=50</span> (take 1 đến 200, mới nhất trước) trả về <span class="cp-code">{ "data": [ … ] }</span>.</p>
+
+    <h3 id="phieu-thu">Phiếu thu gộp</h3>
+    <p>Một mã QR thu cho nhiều đơn còn nợ của <strong>cùng một khách hàng</strong>. Tiền về được chia lần lượt cho các đơn theo thứ tự gửi lên. Một đơn chỉ nằm trong một phiếu thu đang mở.</p>
+    <p><strong>Tạo phiếu thu kèm mã QR</strong>: <span class="cp-code">POST @api/collections</span></p>
+    <div class="cp-table-wrap"><table class="cp-table">
+        <thead><tr><th>Trường</th><th>Kiểu</th><th>Mô tả</th></tr></thead>
+        <tbody>
+            <tr><td>orders</td><td>mảng, bắt buộc</td><td>Mã đơn hoặc id của các đơn còn nợ (tối đa 100), theo thứ tự trả tiền.</td></tr>
+            <tr><td>amount</td><td>số nguyên</td><td>Số tiền thu; bỏ trống thì thu toàn bộ số còn nợ của các đơn. Không lớn hơn tổng còn nợ.</td></tr>
+            <tr><td>description</td><td>chuỗi</td><td>Ghi chú (tối đa 500 ký tự).</td></tr>
+            <tr><td>bankAccountId</td><td>id</td><td>Tài khoản nhận tiền; bỏ trống thì dùng tài khoản đang hoạt động đầu tiên.</td></tr>
+            <tr><td>qrExpireMinutes</td><td>số nguyên</td><td>Thời hạn mã QR, 1 đến 43200 phút.</td></tr>
+        </tbody>
+    </table></div>
+    <pre>curl -X POST "@api/collections" -H "X-Api-Key: hdtd_..." -H "Content-Type: application/json" \
+  -d '{ "orders": [ "DH-0001", "DH-0002" ], "description": "Công nợ tháng 11" }'</pre>
+    <pre>{ "id": "…", "collectionNo": "TT-…", "contactId": "3f2c…", "amount": 1080000, "paidAmount": 0, "remaining": 1080000, "status": "AWAITING_PAYMENT",
+  "description": "Công nợ tháng 11", "createdAt": "…", "qrExpiresAt": "…", "qr": "000201…", "payUrl": "https://…/pay/c/…",
+  "orders": [ { "id": "…", "orderNo": "DH-0001", "position": 1, "amount": 540000, "paidAmount": 0, "remaining": 540000, "status": "AWAITING_PAYMENT", "received": 0 } ],
+  "qrError": null }</pre>
+    <p><strong>Xem một phiếu thu</strong>: <span class="cp-code">GET @api/collections/{collectionNo hoặc id}</span> (<span class="cp-code">received</span> là số tiền đơn đã nhận từ phiếu thu này).<br />
+       <strong>Danh sách</strong>: <span class="cp-code">GET @api/collections?status=PAID&amp;take=50</span>.</p>
+
+    <h3 id="trang-thai">Trạng thái</h3>
+    <div class="cp-table-wrap"><table class="cp-table">
+        <thead><tr><th>status</th><th>Ý nghĩa</th></tr></thead>
+        <tbody>
+            <tr><td><span class="cp-code">DRAFT</span></td><td>Đơn nháp, chưa có mã QR.</td></tr>
+            <tr><td><span class="cp-code">AWAITING_PAYMENT</span></td><td>Chờ thanh toán.</td></tr>
+            <tr><td><span class="cp-code">PARTIALLY_PAID</span></td><td>Đã nhận một phần tiền.</td></tr>
+            <tr><td><span class="cp-code">PAID</span></td><td>Đã thanh toán đủ.</td></tr>
+            <tr><td><span class="cp-code">EXPIRED</span></td><td>Mã QR đã hết hạn mà chưa nhận đủ tiền.</td></tr>
+            <tr><td><span class="cp-code">CANCELLED</span></td><td>Đã hủy.</td></tr>
+        </tbody>
+    </table></div>
+
+    <h3 id="webhook">Webhook</h3>
+    <p>Chủ tài khoản nhập địa chỉ nhận (https, máy chủ công khai) ở mục <strong>Tích hợp</strong>. Mỗi khoản tiền về được ghi nhận, hệ thống gửi <span class="cp-code">POST</span> JSON tới địa chỉ đó:</p>
+    <div class="cp-table-wrap"><table class="cp-table">
+        <thead><tr><th>Sự kiện</th><th>Khi nào</th></tr></thead>
+        <tbody>
+            <tr><td><span class="cp-code">order.payment</span></td><td>Đơn hàng nhận được tiền nhưng chưa đủ.</td></tr>
+            <tr><td><span class="cp-code">order.paid</span></td><td>Đơn hàng đã thanh toán đủ.</td></tr>
+            <tr><td><span class="cp-code">collection.payment</span></td><td>Phiếu thu gộp nhận được tiền nhưng chưa đủ (kèm cách chia cho từng đơn).</td></tr>
+            <tr><td><span class="cp-code">collection.paid</span></td><td>Phiếu thu gộp đã thu đủ.</td></tr>
+        </tbody>
+    </table></div>
+    <p>Header của mỗi lần gửi:</p>
+    <ul>
+        <li><span class="cp-code">@CustomerWebhookRules.EventHeader</span>: tên sự kiện.</li>
+        <li><span class="cp-code">@CustomerWebhookRules.IdHeader</span>: mã sự kiện (trùng trường <span class="cp-code">id</span>), không đổi khi gửi lại. Dùng mã này để bỏ qua sự kiện đã xử lý.</li>
+        <li><span class="cp-code">@CustomerWebhookRules.TimestampHeader</span>: thời điểm gửi (giây Unix).</li>
+        <li><span class="cp-code">@CustomerWebhookRules.SignatureHeader</span>: <span class="cp-code">sha256=</span> + HMAC-SHA256 theo khóa ký.</li>
+    </ul>
+    <p>Trả về HTTP 2xx trong 10 giây khi đã nhận. Nếu lỗi hoặc quá thời gian, hệ thống gửi lại sau 1, 2, 4, 8… phút, tối đa @CustomerWebhookRules.MaxAttempts lần. Webhook không đi theo chuyển hướng (redirect). Nhật ký gửi xem ở mục Tích hợp.</p>
+    <p>Nội dung <span class="cp-code">order.paid</span>:</p>
+    <pre>{ "id": "tx:12345", "type": "order.paid", "createdAt": "2026-12-03T08:15:00Z",
+  "data": {
+    "order": { "id": "…", "orderNo": "DH-0001", "amount": 540000, "paidAmount": 540000, "status": "PAID" },
+    "transaction": { "id": 12345, "code": "FT2633…", "amount": 540000, "content": "DH-0001", "accountNumber": "…", "transactionAt": "2026-12-03T08:14:52Z" } } }</pre>
+    <p>Nội dung <span class="cp-code">collection.payment</span> / <span class="cp-code">collection.paid</span>:</p>
+    <pre>{ "id": "tx:12346", "type": "collection.paid", "createdAt": "…",
+  "data": {
+    "collection": { "id": "…", "collectionNo": "TT-…", "amount": 1080000, "paidAmount": 1080000, "status": "PAID" },
+    "orders": [ { "id": "…", "orderNo": "DH-0001", "amount": 540000, "paidAmount": 540000, "status": "PAID" },
+                { "id": "…", "orderNo": "DH-0002", "amount": 540000, "paidAmount": 540000, "status": "PAID" } ],
+    "transaction": { "id": 12346, "code": "…", "amount": 1080000, "content": "TT-…", "accountNumber": "…", "transactionAt": "…" } } }</pre>
+    <p>Trong <span class="cp-code">orders</span>, <span class="cp-code">amount</span> là phần tiền của lần chuyển khoản này chia cho đơn, <span class="cp-code">paidAmount</span> và <span class="cp-code">status</span> là của đơn sau khi nhận.</p>
+
+    <h3 id="kiem-chu-ky">Kiểm tra chữ ký</h3>
+    <p>Tính HMAC-SHA256 với khóa ký (<span class="cp-code">whsec_…</span>, hiện một lần khi lưu webhook) trên chuỗi <span class="cp-code">timestamp + "." + nội dung</span>, dùng đúng nội dung nhận được (chưa đọc thành JSON), rồi so với header chữ ký. Nên từ chối khi timestamp lệch quá 5 phút.</p>
+    <p><strong>Node.js</strong></p>
+    <pre>const crypto = require('crypto');
+function verify(rawBody, timestamp, signature, secret) {
+  const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(timestamp + '.' + rawBody).digest('hex');
+  return signature.length === expected.length &amp;&amp; crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
+}</pre>
+    <p><strong>PHP</strong></p>
+    <pre>$raw = file_get_contents('php://input');
+$expected = 'sha256=' . hash_hmac('sha256', $_SERVER['HTTP_X_HDTD_TIMESTAMP'] . '.' . $raw, $secret);
+if (!hash_equals($expected, $_SERVER['HTTP_X_HDTD_SIGNATURE'] ?? '')) { http_response_code(401); exit; }</pre>
+    <p><strong>Python</strong></p>
+    <pre>import hmac, hashlib
+expected = 'sha256=' + hmac.new(secret.encode(), timestamp.encode() + b'.' + raw_body, hashlib.sha256).hexdigest()
+ok = hmac.compare_digest(expected, signature)</pre>
+    <p><strong>C#</strong></p>
+    <pre>var expected = "sha256=" + Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret),
+    Encoding.UTF8.GetBytes(timestamp + "." + body))).ToLowerInvariant();
+var ok = CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(expected), Encoding.UTF8.GetBytes(signature));</pre>
+</div>

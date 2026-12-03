@@ -16,7 +16,7 @@
     <div class="cp-flash cp-flash--warn" role="status" data-int-key>@UiIcon.Render("key")<div>Khóa API mới (chỉ hiện một lần): <span class="cp-code">@Model.NewKey</span></div></div>
 }
 
-<div class="cp-section"><h2>Webhook</h2><p>Mỗi lần tiền về được ghi vào một đơn hàng, hệ thống gửi JSON tới địa chỉ của bạn (sự kiện <span class="cp-code">order.payment</span>, hoặc <span class="cp-code">order.paid</span> khi đơn đã thanh toán đủ). Lỗi thì gửi lại sau 1, 2, 4… phút, tối đa @CustomerWebhookRules.MaxAttempts lần.</p></div>
+<div class="cp-section"><h2>Webhook</h2><p>Mỗi lần tiền về được ghi vào một đơn hàng hoặc phiếu thu gộp, hệ thống gửi JSON tới địa chỉ của bạn (sự kiện <span class="cp-code">order.payment</span> / <span class="cp-code">order.paid</span>, <span class="cp-code">collection.payment</span> / <span class="cp-code">collection.paid</span>). Lỗi thì gửi lại sau 1, 2, 4… phút, tối đa @CustomerWebhookRules.MaxAttempts lần.</p></div>
 <section class="cp-card" style="padding:16px 18px" data-int-webhook>
     @if (!Model.HasWebhook)
     {
@@ -48,7 +48,7 @@
     }
 </section>
 
-<div class="cp-section"><h2>API</h2><p>Gọi API bằng header <span class="cp-code">X-Api-Key</span>. Mỗi khóa thuộc workspace đang chọn.</p></div>
+<div class="cp-section"><h2>API</h2><p>Gọi API bằng header <span class="cp-code">X-Api-Key</span>. Mỗi khóa thuộc workspace đang chọn. Tài liệu đầy đủ (trường dữ liệu, mã lỗi, nội dung webhook, ví dụ kiểm tra chữ ký): <a asp-controller="ApiDocs" asp-action="Index" target="_blank" rel="noopener" data-int-doc-link>Tài liệu API</a>.</p></div>
 <section class="cp-card" style="padding:16px 18px" data-int-api>
     @if (!Model.HasApi)
     {
@@ -81,6 +81,7 @@
             <pre>{ "description": "Đơn 123", "qrExpireMinutes": 1440, "lines": [ { "itemName": "Phí dịch vụ", "quantity": 1, "unitPrice": 500000, "taxRate": "8" } ] }</pre>
             <p>Trả về <span class="cp-code">orderNo</span>, <span class="cp-code">qr</span> (nội dung mã QR), <span class="cp-code">payUrl</span> (trang thanh toán), <span class="cp-code">status</span>. Không gửi <span class="cp-code">bankAccountId</span> thì dùng tài khoản nhận tiền đang hoạt động đầu tiên.</p>
             <p><strong>Xem đơn</strong>: <span class="cp-code">GET @Model.ApiBase/{orderNo hoặc id}</span> · <strong>Danh sách</strong>: <span class="cp-code">GET @Model.ApiBase?status=PAID&amp;take=50</span></p>
+            <p>Phiếu thu gộp (<span class="cp-code">/api/v1/collections</span>) và khách hàng (<span class="cp-code">/api/v1/contacts</span>): xem <a asp-controller="ApiDocs" asp-action="Index" target="_blank" rel="noopener">Tài liệu API</a>.</p>
         </div>
     }
 </section>

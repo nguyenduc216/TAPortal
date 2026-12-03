@@ -120,6 +120,7 @@ builder.Services.AddHttpClient<TAPortal.Web.Services.TaxInvoices.IGdtInvoicePort
 builder.Services.AddScoped<TAPortal.Web.Services.TaxInvoices.ITaxInvoiceStore, TAPortal.Web.Services.TaxInvoices.SqlTaxInvoiceStore>();
 builder.Services.AddScoped<TAPortal.Web.Services.TaxInvoices.TaxInvoiceSync>();
 builder.Services.AddScoped<IServicePackageStore, SqlServicePackageStore>();
+builder.Services.AddScoped<IServiceAccountLinkStore, SqlServiceAccountLinkStore>();
 builder.Services.AddScoped<IServiceBillingStore, SqlServiceBillingStore>();
 builder.Services.AddScoped<ITingeeSandboxInbox, SqlTingeeSandboxInbox>();
 builder.Services.AddScoped<TAPortal.Integrations.Tingee.IPaymentTransactionStore, TAPortal.Integrations.Tingee.SqlPaymentTransactionStore>();

@@ -27,6 +27,45 @@
         }
     </div>
 </section>
+@* Operator 2026-12-03: workspaces of one service account share one plan; T.A Admin puts an existing workspace under an account or takes it out. *@
+@if (ViewData["ServiceAccount"] is ServiceAccountInfo acc)
+{
+    <section class="card mb-3" data-sp-service-account="@(acc.IsLinked ? "linked" : "own")">
+        <div class="card-body">
+            <strong>Tài khoản dịch vụ</strong>
+            @if (acc.IsLinked)
+            {
+                <div class="text-secondary small mb-2">Workspace này thuộc tài khoản dịch vụ <a asp-action="ServicePackages" asp-route-id="@acc.Account.Id">@acc.Account.Code · @acc.Account.Name</a> và dùng chung gói, lượt giao dịch của tài khoản đó.</div>
+            }
+            else
+            {
+                <div class="text-secondary small mb-2">Khách hàng này là tài khoản dịch vụ riêng@(acc.Workspaces.Count > 0 ? $", có {acc.Workspaces.Count} workspace dùng chung gói:" : ".")</div>
+            }
+            @if (acc.Workspaces.Count > 0)
+            {
+                <ul class="small mb-2">@foreach (var w in acc.Workspaces) {<li><a asp-action="ServicePackages" asp-route-id="@w.Id">@w.Code · @w.Name</a></li>}</ul>
+            }
+            @if (AdminPermissions.Has(User, AdminPermissions.PurchasesManage))
+            {
+                if (acc.IsLinked)
+                {
+                    <form method="post" asp-action="UnlinkServiceAccount" asp-route-id="@ws.Id" onsubmit="return confirm('Tách workspace khỏi tài khoản dịch vụ? Sau khi tách, workspace cần mua gói riêng.')">
+                        <button class="btn btn-outline-secondary" type="submit" data-sp-unlink>Tách thành tài khoản riêng</button>
+                    </form>
+                }
+                else if (acc.Workspaces.Count == 0)
+                {
+                    <form method="post" asp-action="LinkServiceAccount" asp-route-id="@ws.Id" class="d-flex flex-wrap gap-2 align-items-end" data-sp-link>
+                        <div><label class="form-label small mb-1" for="accountCode">Gắn vào tài khoản dịch vụ (mã khách hàng chủ)</label>
+                            <div class="ta-input-icon">@UiIcon.Render("hash")<input id="accountCode" name="accountCode" class="form-control" maxlength="50" required placeholder="Ví dụ: TVGPTA" /></div></div>
+                        <button class="btn btn-primary" type="submit">Gắn vào tài khoản</button>
+                    </form>
+                    <div class="form-hint">Chỉ gắn được khi workspace không còn gói riêng chưa hết hạn, không bật không giới hạn và không còn nợ vượt gói. Chủ tài khoản sẽ thành chủ workspace; chủ cũ của workspace thành quản trị.</div>
+                }
+            }
+        </div>
+    </section>
+}
 <section class="ta-kpi-grid mb-3" aria-label="Số lượng còn khả dụng" data-sp-balance>
     <div class="card ta-stat-card" data-sp-balance-transactions="@b.Transactions">
         <div class="ta-stat-head"><span class="ta-stat-icon">@UiIcon.Render("arrows-exchange")</span><div><div class="ta-stat-label">Giao dịch tra soát còn khả dụng</div><div class="ta-stat-value">@ServicePackageRules.Number(b.Transactions)</div></div></div>

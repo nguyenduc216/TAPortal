@@ -1,0 +1,25 @@
+@{
+    ViewData["Title"] = "Tài liệu API";
+    ViewData["Eyebrow"] = "Tích hợp";
+    ViewData["Subtitle"] = "Tạo đơn hàng, phiếu thu và mã QR từ phần mềm của doanh nghiệp; nhận webhook khi tiền về.";
+    var signedIn = User.Identity?.IsAuthenticated == true;
+}
+@if (signedIn)
+{
+    <section class="cp-card" style="padding:16px 18px"><partial name="_ApiDocBody" /></section>
+}
+else
+{
+    <div class="cp-auth cp-auth--doc">
+        <div class="cp-auth__form">
+            <partial name="~/Views/Account/_AuthBackdrop.cshtml" />
+            <div class="cp-auth__card cp-auth__card--doc">
+                <span class="cp-brand cp-brand--ink"><img src="~/images/logo.png" class="cp-brand__logo" alt="" width="34" height="34" /><span class="cp-brand__text">Hóa đơn tự động<small>Thu tiền &amp; xuất hóa đơn</small></span></span>
+                <h2>Tài liệu API và webhook</h2>
+                <partial name="_ApiDocBody" />
+                <p class="cp-auth__foot"><a asp-controller="Account" asp-action="Login">Đăng nhập</a> · <a asp-controller="Account" asp-action="Register">Đăng ký</a></p>
+            </div>
+            <partial name="~/Views/Account/_AuthMaker.cshtml" />
+        </div>
+    </div>
+}
