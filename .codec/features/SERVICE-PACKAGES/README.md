@@ -13,3 +13,4 @@
 | Change ID | Ngày UTC | Nội dung | Commit SHA | Migration | Publish | Merge |
 |---|---|---|---|---|---|---|
 | `SERVICE-PACKAGES-CHG-20261202T185628Z-82D267` | 2026-12-02 | Gói dịch vụ Hóa đơn tự động: gói, sổ sử dụng, workspace, vai trò, công nợ | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `SERVICE-PACKAGES-CHG-20261203T000013Z-19B013` | 2026-12-03 | Giai đoạn 2: sổ sử dụng, đếm mọi giao dịch tiền về, vượt gói, cảnh báo 20%/5%/hết | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
