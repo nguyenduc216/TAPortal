@@ -22,7 +22,7 @@
         <section class="cp-pay__head">
             <div class="cp-eyebrow">Hóa đơn tự động</div>
             <h1 id="lookupTitle">Tra cứu hóa đơn điện tử</h1>
-            <p class="cp-muted" style="margin:6px 0 0">Nhập mã tra cứu trên tin nhắn hóa đơn (Zalo, email) và mã xác nhận để tải hóa đơn.</p>
+            <p class="cp-muted" style="margin:6px 0 0">Nhập mã tra cứu trên tin nhắn hóa đơn (Zalo, email) và mã xác nhận để xem hoặc tải hóa đơn.</p>
         </section>
         @if (Model.Error is string error) {<div class="cp-flash cp-flash--error" role="alert" data-cp-lookup-error>@UiIcon.Render("alert-circle")<div>@error</div></div>}
         <form method="post" action="/pay" class="cp-pay__invoice" data-cp-invoice-lookup>
@@ -39,7 +39,11 @@
                 </div>
                 <div class="cp-input-wrap">@UiIcon.Render("shield-check")<input class="cp-input" id="captchaAnswer" name="captchaAnswer" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" required placeholder="Nhập 5 ký tự trong ảnh" /></div>
             </div>
-            <button class="cp-btn cp-btn--primary cp-btn--block" type="submit">@UiIcon.Render("download")<span>Tải hóa đơn</span></button>
+            @* Operator 2026-12-04: view online or download; both send the lookup code and the captcha. *@
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px">
+                <button class="cp-btn cp-btn--primary cp-btn--block" type="submit" name="mode" value="view" data-cp-lookup-view>@UiIcon.Render("eye")<span>Xem hóa đơn</span></button>
+                <button class="cp-btn cp-btn--ghost cp-btn--block" type="submit" name="mode" value="download" data-cp-lookup-download>@UiIcon.Render("download")<span>Tải hóa đơn</span></button>
+            </div>
             <p class="cp-hint" style="margin-top:10px">Có đường dẫn đơn hàng từ người bán? Mở đường dẫn đó để xem đơn và hóa đơn mà không cần mã xác nhận.</p>
         </form>
         <footer class="cp-pay__foot">@UiIcon.Render("shield-check")<span>Dịch vụ do Hóa đơn tự động cung cấp.</span></footer>

@@ -56,5 +56,11 @@ public sealed class SafePayLookupTests
         var controller = File.ReadAllText(Path.Combine(web, "Controllers", "PayLookupController.cs"));
         Assert.Contains("EnableRateLimiting(\"lookup\")", controller);
         Assert.Contains("captcha.Check(", controller);
+        // Operator 2026-12-04: view online and download, both behind the same form (code + captcha).
+        Assert.Contains("name=\"mode\" value=\"view\"", view);
+        Assert.Contains("name=\"mode\" value=\"download\"", view);
+        Assert.Contains("Inline = true", controller);
+        var check = controller.IndexOf("captcha.Check(", StringComparison.Ordinal);
+        Assert.True(check > 0 && check < controller.IndexOf("InvoicePdfs.FetchAsync", StringComparison.Ordinal));
     }
 }

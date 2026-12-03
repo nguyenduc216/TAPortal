@@ -33,16 +33,20 @@ public sealed class PayLookupController(IOrderPageStore pages, IPaymentStore sto
     }
 
     [HttpPost("")]
-    public async Task<IActionResult> Download(string? lookupCode, string? captchaAnswer)
+    public async Task<IActionResult> Download(string? lookupCode, string? captchaAnswer, string? mode)
     {
+        // Operator 2026-12-04: "Xem hóa đơn" shows the PDF in the browser, "Tải hóa đơn" downloads it; both need the captcha.
+        var view = string.Equals(mode, "view", StringComparison.Ordinal);
         var code = (lookupCode ?? "").Trim();
         var passed = captcha.Check(Request.Cookies[PayCaptcha.Cookie], captchaAnswer);
         Response.Cookies.Delete(PayCaptcha.Cookie, new CookieOptions { Path = "/pay" });
         if (!passed || code.Length is < 4 or > 60 || await pages.InvoiceByLookupAsync(code) is not { } hit)
             return View(nameof(Index), new PayLookupVm(code, WrongInput));
         var result = await InvoicePdfs.FetchAsync(HttpContext.RequestServices, store, hit.CustomerId, hit.InvoiceCode, HttpContext.RequestAborted);
-        return result.Pdf is { } pdf
-            ? File(pdf, "application/pdf", $"Hoa-don-{hit.OrderNo}.pdf")
-            : View(nameof(Index), new PayLookupVm(code, NotReadable));
+        if (result.Pdf is not { } pdf) return View(nameof(Index), new PayLookupVm(code, NotReadable));
+        var name = $"Hoa-don-{hit.OrderNo}.pdf";
+        if (!view) return File(pdf, "application/pdf", name);
+        Response.Headers.ContentDisposition = new System.Net.Mime.ContentDisposition { Inline = true, FileName = name }.ToString();
+        return File(pdf, "application/pdf");
     }
 }

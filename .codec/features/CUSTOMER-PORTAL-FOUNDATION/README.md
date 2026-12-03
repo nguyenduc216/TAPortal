@@ -124,3 +124,4 @@ CHECKPOINT_4A: PASS (existing artifact integrity, isolated localhost startup and
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261202T235154Z-ED1D98` | 2026-12-02 | Sản phẩm: ô bật trang bán hàng trên tiêu đề QR; Zalo OA của T.A lấy sản phẩm đã bật trang bán | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261203T005354Z-CDED0B` | 2026-12-03 | Bán gói qua Zalo OA: thanh toán xong tự tạo tài khoản, kích hoạt gói, gửi mật khẩu và hóa đơn; tin Zalo có nút bấm | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261203T144841Z-ECCC8A` | 2026-12-03 | Dashboard business figures, order payment list, gym demo data (one-off 993) | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `CUSTOMER-PORTAL-FOUNDATION-CHG-20261203T173023Z-AF7E26` | 2026-12-03 | Tra cứu hóa đơn /pay: thêm Xem hóa đơn online bên cạnh Tải, cùng captcha | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
