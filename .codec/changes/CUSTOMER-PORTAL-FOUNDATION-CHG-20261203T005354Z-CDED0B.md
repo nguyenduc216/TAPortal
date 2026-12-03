@@ -19,7 +19,7 @@ Operator 2026-12-03: tự kích hoạt gói, gửi thông tin mật khẩu kèm 
 - Script: database/migrations/097-package-sale-activations.sql (CustomerProducts.ServicePackageId + bảng PackageSaleActivations)
 - Thứ tự chạy: sau 096 (095 giữ chỗ one-off)
 - Preflight / Verify / Rollback: 179 / 179 / 180
-- Execution: NOT_EXECUTED
+- Execution: EXECUTED 2026-12-03T01:04:57Z (pre-check NOT_APPLIED, dry-run PASS/NOT_APPLIED, gates PASS 1036 Safe, real run PASS); câu truy vấn đơn đã thanh toán chạy thử chỉ-đọc trên production OK
 
 ## Test và kết quả
 - dotnet test TACustomerPortal.Tests Release: 1037 passed, 0 failed (mới: SafePackageSaleTests; SafeZaloOaChatTests kiểm nút + gửi lại khi Zalo từ chối nút).
