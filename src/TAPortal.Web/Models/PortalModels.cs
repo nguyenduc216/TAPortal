@@ -69,6 +69,9 @@ public sealed class CustomerEditVm
     [ValidateNever] public string Status { get; set; } = "ACTIVE";
     public bool IsActive { get; set; } = true;
     public Guid? IndustryId { get; set; }   // Ngành nghề (migration 061)
+    /// <summary>The company signed up on Hóa đơn tự động (it has portal accounts): its details are its own; T.A Portal may only
+    /// turn it on/off (operator 2026-12-03). Read from the database, never posted.</summary>
+    [ValidateNever] public bool SelfRegistered { get; set; }
 }
 
 public sealed record PortalUser(Guid Id, string Username, string DisplayName, string? Email, string? Phone, string Status, bool IsActive);

@@ -7,8 +7,10 @@
     ViewData["ParentController"] = "Customers";
     ViewData["HideHeader"] = true;
     var p = Model.Profile;
+    var locked = Model.Customer.SelfRegistered;
 }
 <partial name="_Workspace" model="ws" />
+@if (locked) {<div class="ta-alert ta-alert--info mb-3" role="note" data-ta-self-registered>@UiIcon.Render("lock")<div class="ta-alert__body">@TAPortal.Web.Controllers.CustomersController.SelfRegisteredLocked</div></div>}
 @{
     string? logoVersion = null;
     var logoAvailable = true;
@@ -27,11 +29,11 @@
                 <span class="ta-logo-frame">@if (logoVersion is not null) {<img src="@Url.Action("Logo", new { id = Model.Customer.Id })?v=@logoVersion" alt="Logo @Model.Customer.Name" />} else {@UiIcon.Render("photo")}</span>
                 <div class="ta-logo-picker__body">
                     <div class="form-hint mt-0">Logo hiển thị trong Customer Portal và trên trang thanh toán QR khách hàng gửi cho người mua. Ảnh PNG, JPG hoặc WEBP, tối đa 1 MB, nên dùng ảnh vuông. Khách hàng cũng tự thay được trong Customer Portal.</div>
-                    <input type="file" name="logo" accept="@TAPortal.Integrations.Branding.LogoUpload.Accept" aria-label="Chọn ảnh logo" />
-                    <div class="ta-logo-picker__actions">
+                    <input type="file" name="logo" disabled="@locked" accept="@TAPortal.Integrations.Branding.LogoUpload.Accept" aria-label="Chọn ảnh logo" />
+                    @if (!locked) {<div class="ta-logo-picker__actions">
                         <button type="submit" class="btn btn-primary btn-sm">@UiIcon.Render("upload")<span>Lưu logo</span></button>
                         @if (logoVersion is not null) {<button type="submit" class="btn btn-outline-danger btn-sm" name="remove" value="true" onclick="return confirm('Xóa logo của khách hàng này?')">@UiIcon.Render("trash")<span>Xóa logo</span></button>}
-                    </div>
+                    </div>}
                 </div>
             </form>
         }
@@ -46,7 +48,7 @@ else
 <form class="card" asp-action="Profile" asp-route-id="@Model.Customer.Id" method="post" novalidate data-ta-profile-form>
     <input type="hidden" asp-for="Profile.Stamp" />
     <div class="card-header"><h2 class="card-title">@UiIcon.Render("file-text")Hồ sơ doanh nghiệp</h2>@if (p.UpdatedAt is { } at) {<span class="ms-auto text-secondary small">Cập nhật lần cuối (UTC): @at.ToString("dd/MM/yyyy HH:mm")</span>}</div>
-    <div class="card-body">
+    <fieldset class="card-body" disabled="@locked">
         <div asp-validation-summary="ModelOnly" class="ta-alert ta-alert--danger" role="alert"></div>
         <div class="ta-form-grid ta-form-grid--3">
             <div>
@@ -128,9 +130,9 @@ else
                 <span asp-validation-for="Profile.Note" class="invalid-feedback d-block"></span>
             </div>
         </div>
-    </div>
-    <div class="card-footer ta-form-actions">
+    </fieldset>
+    @if (!locked) {<div class="card-footer ta-form-actions">
         <button type="submit" class="btn btn-primary ms-auto" data-ta-loading data-ta-loading-text="Đang lưu...">@UiIcon.Render("device-floppy")<span>Lưu hồ sơ</span></button>
-    </div>
+    </div>}
 </form>
 }

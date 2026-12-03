@@ -38,7 +38,7 @@ public interface ICustomerAdminStore
 
 public static class CustomerAdminSql
 {
-    public const string Get = "SELECT Id,Code,Name,TaxCode,Email,Phone,Address,Status,IsActive,IndustryId FROM dbo.Customers WITH (UPDLOCK, HOLDLOCK) WHERE Id=@id AND IsDeleted=0;";
+    public const string Get = "SELECT c.Id,c.Code,c.Name,c.TaxCode,c.Email,c.Phone,c.Address,c.Status,c.IsActive,c.IndustryId,CASE WHEN EXISTS(SELECT 1 FROM dbo.CustomerPortalMemberships m WHERE m.CustomerId=c.Id) THEN 1 ELSE 0 END FROM dbo.Customers c WITH (UPDLOCK, HOLDLOCK) WHERE c.Id=@id AND c.IsDeleted=0;";
     public const string CodeTaken = "SELECT TOP 1 Code FROM dbo.Customers WITH (UPDLOCK, HOLDLOCK) WHERE Code=@code AND IsDeleted=0;";
     // Range-locked under SERIALIZABLE so two application requests for the same tax code serialize.
     // Inactive (not deleted) customers count: reactivation must not create an active duplicate.
@@ -107,6 +107,13 @@ public sealed class SqlCustomerAdminStore(IConfiguration configuration, AdminAud
                 before = await Read(cn, tx, vm.Id);
                 if (before is null) return new(CustomerChangeOutcome.NotFound);
                 currentTax = TaxCodePolicy.Normalize(before.TaxCode);
+                // Operator 2026-12-03: a company that signed up on Hóa đơn tự động keeps its own details; only on/off here.
+                if (before.SelfRegistered)
+                {
+                    var active = vm.IsActive;
+                    (vm.Name, vm.TaxCode, vm.Email, vm.Phone, vm.Address, vm.IndustryId, vm.IsActive, vm.SelfRegistered) =
+                        (before.Name, before.TaxCode, before.Email, before.Phone, before.Address, before.IndustryId, active, true);
+                }
             }
 
             var tax = TaxCodePolicy.Normalize(vm.TaxCode);
@@ -153,7 +160,7 @@ public sealed class SqlCustomerAdminStore(IConfiguration configuration, AdminAud
         await using var r = await cmd.ExecuteReaderAsync();
         if (!await r.ReadAsync()) return null;
         string? Text(int i) => r.IsDBNull(i) ? null : r.GetString(i);
-        return new CustomerEditVm { Id = r.GetGuid(0), Code = r.GetString(1), Name = r.GetString(2), TaxCode = Text(3), Email = Text(4), Phone = Text(5), Address = Text(6), Status = r.GetString(7), IsActive = r.GetBoolean(8), IndustryId = r.IsDBNull(9) ? null : r.GetGuid(9) };
+        return new CustomerEditVm { Id = r.GetGuid(0), Code = r.GetString(1), Name = r.GetString(2), TaxCode = Text(3), Email = Text(4), Phone = Text(5), Address = Text(6), Status = r.GetString(7), IsActive = r.GetBoolean(8), IndustryId = r.IsDBNull(9) ? null : r.GetGuid(9), SelfRegistered = r.GetInt32(10) == 1 };
     }
 
     private static object Db(string? value) => string.IsNullOrWhiteSpace(value) ? DBNull.Value : value.Trim();

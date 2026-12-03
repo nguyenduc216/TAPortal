@@ -12,8 +12,8 @@ namespace TAPortal.Shared;
 /// <item>each buyer of that seller is linked to one T.A Portal customer (CustomerBuyers.LinkedCustomerId), found by tax code /
 /// CCCD, else (neither side has one) by phone, else by the same customer code, else created;</item>
 /// <item>a change saved on one side is written to the other (<see cref="BuyerChangedAsync"/>, <see cref="CustomerChangedAsync"/>);
-/// a customer that is itself a Hóa đơn tự động account (a company that signed up) only gets empty fields filled from T.A's
-/// buyer, so T.A's own short names never rename someone's account;</item>
+/// a customer that is itself a Hóa đơn tự động account (a company that signed up) is never written from T.A's buyer: its
+/// details are its own (it flows the other way, into T.A's buyer list);</item>
 /// <item><see cref="ReconcileAsync"/> (webhook worker) links or creates whatever is still missing, without overwriting.</item>
 /// </list>
 /// Active/inactive is not carried over (a stopped buyer must not lock a company out of its own account). Other sellers'
@@ -178,8 +178,14 @@ ORDER BY c.CreatedAt
         {
             var c = await ReadCustomer(cn, tx, target.Value, ct);
             if (c is null) return;
-            // Overwrite only from a saved change and only for T.A Portal's own customers; else fill what is empty.
-            var replace = overwrite && !c.Workspace;
+            // Operator 2026-12-03: a company that signed up on Hóa đơn tự động keeps its own details: linked only, never written.
+            if (c.Workspace)
+            {
+                if (b.Linked != target) await Run(cn, tx, "UPDATE dbo.CustomerBuyers SET LinkedCustomerId=@t WHERE Id=@b AND CustomerId=@s", ct, ("@t", target), ("@b", buyerId), ("@s", seller));
+                return;
+            }
+            // Overwrite only from a saved change; the reconcile only fills what is empty.
+            var replace = overwrite;
             var next = c with
             {
                 Name = replace ? name : c.Name,

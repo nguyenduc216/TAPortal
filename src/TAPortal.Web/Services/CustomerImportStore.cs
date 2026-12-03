@@ -30,6 +30,8 @@ public sealed class SqlCustomerImportStore(IConfiguration configuration, AdminAu
 {
     private const string ByTaxCode = "SELECT Id,Code,Name,TaxCode FROM dbo.Customers WHERE IsDeleted=0 AND TaxCode IS NOT NULL;";
     private const string CustomerLive = "SELECT COUNT(*) FROM dbo.Customers WITH (UPDLOCK, HOLDLOCK) WHERE Id=@customer AND IsDeleted=0;";
+    // Operator 2026-12-03: a company that signed up on Hóa đơn tự động keeps its own details (customer, profile, representatives).
+    private const string SelfRegistered = "SELECT COUNT(*) FROM dbo.CustomerPortalMemberships WHERE CustomerId=@customer;";
     private const string FillCustomer = "UPDATE dbo.Customers SET Email=COALESCE(Email,@email),Address=COALESCE(Address,@address),UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@by WHERE Id=@customer AND IsDeleted=0 AND ((Email IS NULL AND @email IS NOT NULL) OR (Address IS NULL AND @address IS NOT NULL));";
     private const string ProfileExists = "SELECT COUNT(*) FROM dbo.CustomerProfiles WITH (UPDLOCK, HOLDLOCK) WHERE CustomerId=@customer;";
     // Import never overwrites what staff already typed: each column is set only while it is empty.
@@ -74,6 +76,7 @@ WHERE Id=@id AND CustomerId=@customer AND IsDeleted=0 AND ((PasswordCipher IS NU
         try
         {
             var created = item.NewCode is not null;
+            var selfRegistered = false;
             var tax = TaxCodePolicy.Normalize(d.TaxCode);
             if (created)
             {
@@ -92,22 +95,27 @@ WHERE Id=@id AND CustomerId=@customer AND IsDeleted=0 AND ((PasswordCipher IS NU
             else
             {
                 if (Convert.ToInt32(await Scalar(cn, tx, CustomerLive, ("@customer", item.CustomerId))) != 1) return new(CustomerImportStatus.NotFound);
-                await using var cmd = Command(cn, tx, FillCustomer, ("@customer", item.CustomerId), ("@by", actor));
-                Add(cmd, "@email", d.Email); Add(cmd, "@address", d.Address);
-                await cmd.ExecuteNonQueryAsync();
+                selfRegistered = Convert.ToInt32(await Scalar(cn, tx, SelfRegistered, ("@customer", item.CustomerId))) > 0;
+                if (!selfRegistered)
+                {
+                    await using var cmd = Command(cn, tx, FillCustomer, ("@customer", item.CustomerId), ("@by", actor));
+                    Add(cmd, "@email", d.Email); Add(cmd, "@address", d.Address);
+                    await cmd.ExecuteNonQueryAsync();
+                }
             }
 
             d.Profile.CustomerId = item.CustomerId;
-            var hasProfile = Convert.ToInt32(await Scalar(cn, tx, ProfileExists, ("@customer", item.CustomerId))) == 1;
-            await using (var cmd = Command(cn, tx, hasProfile ? FillProfile : CustomerProfileSql.InsertProfile, ("@customer", item.CustomerId), ("@by", actor)))
+            if (!selfRegistered)
             {
+                var hasProfile = Convert.ToInt32(await Scalar(cn, tx, ProfileExists, ("@customer", item.CustomerId))) == 1;
+                await using var cmd = Command(cn, tx, hasProfile ? FillProfile : CustomerProfileSql.InsertProfile, ("@customer", item.CustomerId), ("@by", actor));
                 AddProfile(cmd, d.Profile);
                 await cmd.ExecuteNonQueryAsync();
             }
 
             var names = new HashSet<string>(await Strings(cn, tx, RepresentativeNames, item.CustomerId, r => PersonKey(r.GetString(0))));
             int repsAdded = 0, repsSkipped = 0;
-            foreach (var person in d.Representatives)
+            foreach (var person in selfRegistered ? new List<RepresentativeInput>() : d.Representatives)
             {
                 if (!names.Add(PersonKey(person.FullName))) { repsSkipped++; continue; }
                 person.SortOrder = names.Count - 1;

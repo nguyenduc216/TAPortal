@@ -104,6 +104,17 @@ public sealed class SafeTaCustomerSyncTests
     }
 
     [Fact]
+    public void SelfRegisteredCompaniesAreNeverWrittenFromTaPortalOrTheBuyerList()
+    {
+        var sync = Source("src", "TAPortal.Shared", "TaCustomerSync.cs");
+        Assert.Contains("if (c.Workspace)", sync);
+        var store = Source("src", "TAPortal.Web", "Services", "CustomerAdminStore.cs");
+        Assert.Contains("if (before.SelfRegistered)", store);
+        var import = Source("src", "TAPortal.Web", "Services", "CustomerImportStore.cs");
+        Assert.Contains("if (!selfRegistered)", import);
+    }
+
+    [Fact]
     public void PackageActivationReusesTheUnownedCustomerOfTheBuyer()
     {
         var sales = Source("src", "TAPortal.Webhooks", "PackageSales.cs");

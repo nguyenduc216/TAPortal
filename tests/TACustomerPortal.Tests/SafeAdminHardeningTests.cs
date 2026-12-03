@@ -221,6 +221,51 @@ public sealed class SafeAdminHardeningTests
         Assert.DoesNotContain("SqlException", body);
     }
 
+    // Operator 2026-12-03: a company that signed up on Hóa đơn tự động keeps its own details; T.A Portal may only turn it on/off.
+    [Fact]
+    public async Task SelfRegisteredCustomerCanOnlyBeStoppedFromTaPortal()
+    {
+        var store = new SelfRegisteredCustomers();
+        using var f = Factory(new FakeAuth(), role: "SYS_ADMIN", customers: store);
+        using var c = Client(f);
+        var html = WebUtility.HtmlDecode(await c.GetStringAsync("/customers/edit/" + SelfRegisteredCustomers.Id));
+        Assert.Contains("data-ta-self-registered", html);
+        Assert.Matches("<input[^>]*disabled=\"disabled\"[^>]*name=\"Name\"|<input[^>]*name=\"Name\"[^>]*disabled=\"disabled\"", html);
+        Assert.Contains("Lưu trạng thái", html);
+        var token = WebUtility.HtmlDecode(Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value);
+        // A forged post with other details: only "Đang hoạt động" is taken.
+        var response = await c.PostAsync("/customers/edit/" + SelfRegisteredCustomers.Id, new FormUrlEncodedContent(new Dictionary<string, string>
+            { ["__RequestVerificationToken"] = token, ["Name"] = "Hacked", ["Email"] = "x@y.z", ["TaxCode"] = "0101234567", ["IsActive"] = "false" }));
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.NotNull(store.Saved);
+        Assert.Equal("Công ty tự đăng ký", store.Saved!.Name);
+        Assert.Equal("4202062905", store.Saved.TaxCode);
+        Assert.Null(store.Saved.Email);
+        Assert.False(store.Saved.IsActive);
+
+        foreach (var path in new[] { "/customers/profile/", "/customers/saverepresentative/", "/customers/deleterepresentative/", "/customers/logo/" })
+        {
+            var locked = await c.PostAsync(path + SelfRegisteredCustomers.Id, new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token, ["remove"] = "true", ["representativeId"] = Guid.NewGuid().ToString() }));
+            Assert.Equal(HttpStatusCode.Redirect, locked.StatusCode);
+            Assert.EndsWith("/customers/profile/" + SelfRegisteredCustomers.Id, locked.Headers.Location!.ToString(), StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private sealed class SelfRegisteredCustomers : AdminServices.ICustomerAdminStore
+    {
+        public static readonly Guid Id = Guid.Parse("44444444-4444-4444-4444-444444444444");
+        public AdminModels.CustomerEditVm? Saved { get; private set; }
+        public Task<AdminModels.CustomerEditVm?> GetAsync(Guid customerId) => Task.FromResult(customerId == Id
+            ? new AdminModels.CustomerEditVm { Id = Id, Code = "TODOX", Name = "Công ty tự đăng ký", TaxCode = "4202062905", IsActive = true, SelfRegistered = true }
+            : null);
+        public Task<AdminServices.CustomerChangeResult> CreateAsync(AdminModels.CustomerEditVm vm, Guid? actorId) => throw new InvalidOperationException();
+        public Task<AdminServices.CustomerChangeResult> UpdateAsync(AdminModels.CustomerEditVm vm, Guid? actorId)
+        {
+            Saved = vm;
+            return Task.FromResult(new AdminServices.CustomerChangeResult(AdminServices.CustomerChangeOutcome.Saved));
+        }
+    }
+
     // ---- helpers --------------------------------------------------------------------------------------------
     private static AdminSecurity.AdminLoginThrottle Throttle(FakeTime time, int maxKeys = 100_000) =>
         new(new AdminSecurity.AdminLoginThrottleOptions { AccountPermitLimit = 5, IpPermitLimit = 20, Window = TimeSpan.FromMinutes(5), MaxTrackedKeys = maxKeys }, time);

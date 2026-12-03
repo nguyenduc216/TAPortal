@@ -6,9 +6,11 @@
     ViewData["ParentController"] = "Customers";
     ViewData["HideHeader"] = true;
     var c = Model.Customer;
-    var e = Model.Edit;
+    var locked = c.SelfRegistered;
+    var e = locked ? null : Model.Edit;
 }
 <partial name="_Workspace" model="ws" />
+@if (locked) {<div class="ta-alert ta-alert--info mb-3" role="note" data-ta-self-registered>@UiIcon.Render("lock")<div class="ta-alert__body">@TAPortal.Web.Controllers.CustomersController.SelfRegisteredLocked</div></div>}
 @if (e is not null)
 {
     <form class="card mb-3" asp-action="SaveRepresentative" asp-route-id="@c.Id" method="post" novalidate data-ta-representative-form>
@@ -84,7 +86,7 @@
 }
 <section class="card ta-table-card" aria-label="Người đại diện của @c.Code">
     <div class="ta-table-toolbar">
-        <div class="ms-auto"><a class="btn btn-primary" asp-action="Representatives" asp-route-id="@c.Id" asp-route-add="true" aria-disabled="@(Model.Rows is null ? "true" : null)">@UiIcon.Render("user-plus")<span>Thêm người đại diện</span></a></div>
+        @if (!locked) {<div class="ms-auto"><a class="btn btn-primary" asp-action="Representatives" asp-route-id="@c.Id" asp-route-add="true" aria-disabled="@(Model.Rows is null ? "true" : null)">@UiIcon.Render("user-plus")<span>Thêm người đại diện</span></a></div>}
     </div>
     @if (Model.Rows is null)
     {
@@ -109,13 +111,13 @@
                         <td class="ta-nowrap" data-label="CCCD" title="Chỉ hiển thị 4 số cuối; mở Sửa để xem đầy đủ">@(CustomerProfileCodes.MaskIdentity(r.IdentityNumber) ?? "—")</td>
                         <td class="ta-nowrap" data-label="Ngày sinh">@(r.DateOfBirth?.ToString("dd/MM/yyyy") ?? "—")</td>
                         <td class="ta-col-actions">
-                            <div class="d-flex gap-1 justify-content-end">
+                            @if (!locked) {<div class="d-flex gap-1 justify-content-end">
                                 <a class="btn btn-sm" asp-action="Representatives" asp-route-id="@c.Id" asp-route-edit="@r.Id">@UiIcon.Render("pencil")<span>Sửa</span></a>
                                 <form asp-action="DeleteRepresentative" asp-route-id="@c.Id" method="post" data-ta-confirm="Xóa người đại diện @r.FullName?">
                                     <input type="hidden" name="representativeId" value="@r.Id" /><input type="hidden" name="stamp" value="@r.Stamp" />
                                     <button type="submit" class="btn btn-sm btn-outline-danger ta-btn-icon" aria-label="Xóa @r.FullName" title="Xóa">@UiIcon.Render("trash")</button>
                                 </form>
-                            </div>
+                            </div>}
                         </td>
                     </tr>
                 }

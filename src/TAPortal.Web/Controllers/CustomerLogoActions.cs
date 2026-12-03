@@ -27,6 +27,7 @@ public sealed partial class CustomersController
     {
         var customer = await customers.GetAsync(id);
         if (customer is null) return NotFound();
+        if (Locked(customer) is { } locked) return locked;
         if (ActorOrNull() is not Guid actor) return Forbid();
         try
         {

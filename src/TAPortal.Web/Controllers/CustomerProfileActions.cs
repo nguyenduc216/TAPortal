@@ -42,6 +42,7 @@ public sealed partial class CustomersController
     {
         var customer = await customers.GetAsync(id);
         if (customer is null) return NotFound();
+        if (Locked(customer) is { } locked) return locked;
         if (ActorOrNull() is not Guid actor) return Forbid();
         vm.CustomerId = id;
         if (vm.LegalForm is not null && !CustomerProfileCodes.IsKnown(CustomerProfileCodes.LegalForms, vm.LegalForm)) ModelState.AddModelError("Profile.LegalForm", "Loại hình không hợp lệ.");
@@ -105,6 +106,7 @@ public sealed partial class CustomersController
     {
         var customer = await customers.GetAsync(id);
         if (customer is null) return NotFound();
+        if (Locked(customer) is { } locked) return locked;
         if (ActorOrNull() is not Guid actor) return Forbid();
         if (!CustomerProfileCodes.IsKnown(CustomerProfileCodes.RepresentativeRoles, input.RoleCode)) ModelState.AddModelError("Edit.RoleCode", "Vai trò không hợp lệ.");
         if (input.Gender is not null && !CustomerProfileCodes.IsKnown(CustomerProfileCodes.Genders, input.Gender)) ModelState.AddModelError("Edit.Gender", "Giới tính không hợp lệ.");
@@ -142,7 +144,8 @@ public sealed partial class CustomersController
     [Authorize(Policy = PermissionPolicies.Prefix + "CRM.CUSTOMERS.UPDATE")]
     public async Task<IActionResult> DeleteRepresentative(Guid id, [FromForm] Guid representativeId, [FromForm] string? stamp, [FromServices] ICustomerProfileStore profiles)
     {
-        if (await customers.GetAsync(id) is null) return NotFound();
+        if (await customers.GetAsync(id) is not { } customer) return NotFound();
+        if (Locked(customer) is { } locked) return locked;
         if (ActorOrNull() is not Guid actor) return Forbid();
         try
         {

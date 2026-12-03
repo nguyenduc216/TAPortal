@@ -514,18 +514,35 @@ public sealed partial class CustomersController(PortalDb db, ICustomerAdminStore
         vm.Code = current.Code;
         vm.Status = current.Status;
         ModelState.Remove(nameof(vm.Code));
+        if (current.SelfRegistered)
+        {
+            // Only "Đang hoạt động" is posted (the other fields are shown read-only); the store keeps the company's details.
+            (vm.Name, vm.TaxCode, vm.Email, vm.Phone, vm.Address, vm.IndustryId, vm.SelfRegistered) =
+                (current.Name, current.TaxCode, current.Email, current.Phone, current.Address, current.IndustryId, true);
+            ModelState.Clear();
+        }
         if (ModelState.IsValid)
         {
             var result = await customers.UpdateAsync(vm, UsersController.ActorId(User));
             if (result.Outcome == CustomerChangeOutcome.NotFound) return NotFound();
             if (Apply(result, vm))
             {
-                TempData["Success"] = "Đã cập nhật thông tin khách hàng.";
+                TempData["Success"] = current.SelfRegistered ? (vm.IsActive ? "Đã bật hoạt động cho khách hàng." : "Đã ngừng hoạt động tài khoản khách hàng.") : "Đã cập nhật thông tin khách hàng.";
                 return RedirectToAction(nameof(Edit), new { id });
             }
         }
         Response.StatusCode = StatusCodes.Status400BadRequest;
         return View(vm);
+    }
+
+    public const string SelfRegisteredLocked = "Khách hàng tự đăng ký trên Hóa đơn tự động: thông tin do khách tự quản lý, T.A Portal chỉ được ngừng hoặc bật lại hoạt động.";
+
+    /// <summary>Profile, representatives and logo of a self-registered company cannot be changed here (operator 2026-12-03).</summary>
+    private IActionResult? Locked(CustomerEditVm customer)
+    {
+        if (!customer.SelfRegistered) return null;
+        TempData["Error"] = SelfRegisteredLocked;
+        return RedirectToAction(nameof(Profile), new { id = customer.Id });
     }
 
     private bool Apply(CustomerChangeResult result, CustomerEditVm vm)

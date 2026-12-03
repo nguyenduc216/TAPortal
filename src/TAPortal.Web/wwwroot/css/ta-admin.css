@@ -526,3 +526,5 @@
 .ta-filter-chips .ta-chip { text-decoration: none; padding: 4px 12px; }
 .ta-filter-chips .ta-chip > span { color: var(--ta-text-muted, #64748b); font-weight: 600; }
 .ta-filter-chips .ta-chip.is-active { border-color: var(--ta-blue-strong, #1d4ed8); background: var(--ta-blue-soft, #e8f1fe); color: var(--ta-blue-strong, #1d4ed8); }
+/* Read-only form body of a self-registered customer (operator 2026-12-03). */
+fieldset.card-body { border: 0; margin: 0; min-width: 0; }
