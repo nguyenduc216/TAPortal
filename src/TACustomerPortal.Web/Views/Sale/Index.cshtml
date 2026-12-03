@@ -59,7 +59,7 @@
             </div>
             <div class="cp-field">
                 <label class="cp-label" for="Name">Tên người mua / đơn vị</label>
-                <div class="cp-input-wrap">@UiIcon.Render("building")<input class="cp-input" id="Name" name="Name" value="@i.Name" maxlength="250" autocomplete="name" placeholder="Không bắt buộc" /></div>
+                <div class="cp-input-wrap">@UiIcon.Render("building")<input class="cp-input" id="Name" name="Name" value="@i.Name" maxlength="250" autocomplete="name" placeholder="Không bắt buộc" data-cp-username-source /></div>
             </div>
             <div class="cp-field">
                 <label class="cp-label" for="Address">Địa chỉ</label>
@@ -82,7 +82,7 @@
                 {
                     <div class="cp-field">
                         <label class="cp-label is-required" for="Username">Tên đăng nhập</label>
-                        <div class="cp-input-wrap">@UiIcon.Render("user-circle")<input class="cp-input" id="Username" name="Username" value="@i.Username" maxlength="@TAPortal.Shared.UsernameRules.MaxLength" required autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9._]{3,100}" placeholder="Mặc định là số điện thoại" data-cp-username data-cp-username-check="@Url.Action("UsernameCheck", "Account")" /></div>
+                        <div class="cp-input-wrap">@UiIcon.Render("user-circle")<input class="cp-input" id="Username" name="Username" value="@i.Username" maxlength="@TAPortal.Shared.UsernameRules.MaxLength" required autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9._]{3,100}" placeholder="Theo tên doanh nghiệp, không có thì số điện thoại" data-cp-username data-cp-username-check="@Url.Action("UsernameCheck", "Account")" /></div>
                         <div class="cp-lookup-msg" aria-live="polite" data-cp-username-msg></div>
                         @if (Model.FieldError("Username") is string eu) {<span class="cp-error">@eu</span>}
                     </div>

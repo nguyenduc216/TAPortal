@@ -306,7 +306,9 @@ WHERE c.IsDeleted=0 AND
             // The sign-in name is the Zalo phone (else the tax code): easy to remember; a number is added when it is taken.
             // Operator 2026-12-03: the name chosen on the sale page first (when still free).
             var baseName = x.Username is { } chosen && !await Exists("SELECT 1 FROM dbo.Users WITH (UPDLOCK, HOLDLOCK) WHERE (NormalizedUsername=@v OR NormalizedEmail=@v) AND IsDeleted=0", chosen.ToUpperInvariant())
-                ? chosen : x.Phone ?? x.TaxCode ?? "user";
+                ? chosen
+                : UsernameRules.FromCompany(TAPortal.Integrations.Tingee.OrderInvoiceRules.IsPlaceholder(x.CompanyName) ? null : x.CompanyName) is { Length: > 0 } fromName ? fromName
+                : x.Phone ?? x.TaxCode ?? "user";
             var username = baseName;
             for (var n = 2; await Exists("SELECT 1 FROM dbo.Users WITH (UPDLOCK, HOLDLOCK) WHERE (NormalizedUsername=@v OR NormalizedEmail=@v) AND IsDeleted=0", username.ToUpperInvariant()); n++)
                 username = baseName + "_" + n.ToString(CultureInfo.InvariantCulture);

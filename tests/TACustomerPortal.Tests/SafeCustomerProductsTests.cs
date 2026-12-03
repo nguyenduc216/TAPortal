@@ -377,6 +377,14 @@ public sealed class SafeCustomerProductsTests
         Assert.Equal(HttpStatusCode.Redirect, ok.StatusCode);
         var order = Assert.Single(store.Orders, x => x.Customer == A).Order;
         Assert.Equal("anhtuan.ta", products.SaleUsernames[order.Id]);
+
+        // Left empty: the company name, else the phone (operator 2026-12-03).
+        var named = await Post(anon, path, token, new() { ["Phone"] = "0987654321", ["Name"] = "Công ty TNHH Bánh Ngọt Lan", ["Quantity"] = "1" });
+        Assert.Equal(HttpStatusCode.Redirect, named.StatusCode);
+        Assert.Contains("banhngotlan", products.SaleUsernames.Values);
+        var nameless = await Post(anon, path, token, new() { ["Phone"] = "0901234567", ["Quantity"] = "1" });
+        Assert.Equal(HttpStatusCode.Redirect, nameless.StatusCode);
+        Assert.Contains("0901234567", products.SaleUsernames.Values);
     }
 
     // ---- helpers -----------------------------------------------------------------------------------------

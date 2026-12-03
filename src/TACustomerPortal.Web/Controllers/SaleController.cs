@@ -34,7 +34,8 @@ public sealed class SaleController(IProductStore products, ProductSales sales, I
                 (input.Name, input.TaxCode, input.Address, input.Email) = (known.Name, known.TaxCode, known.Address, known.Email);
             if (SellsPackage(sale)) existing = await signups.OwnerUsernameByPhoneAsync(phone);
         }
-        if (SellsPackage(sale) && existing is null) input.Username = input.Phone;
+        // Operator 2026-12-03: the sign-in name follows the company name, the phone only without one; the page suggests it as
+        // the name or phone is typed (customer.js), and Buy applies the same default when it is left empty.
         return View(new SalePageVm(token, sale, input, null, null, input.Phone is not null ? z : null, input.Phone is not null, SellsPackage(sale), existing));
     }
 
@@ -50,7 +51,7 @@ public sealed class SaleController(IProductStore products, ProductSales sales, I
         string? username = null;
         if (SellsPackage(sale) && existing is null)
         {
-            username = string.IsNullOrWhiteSpace(input.Username) ? ProductSales.Phone(input.Phone) : input.Username.Trim().ToLowerInvariant();
+            username = string.IsNullOrWhiteSpace(input.Username) ? DefaultUsername(input) : input.Username.Trim().ToLowerInvariant();
             input.Username = username;
             string? error = username is null ? "Nhập tên đăng nhập." : !UsernameRules.IsValid(username) ? UsernameRules.Error
                 : await signups.UsernameTakenAsync(username) ? "Tên đăng nhập này đã có người dùng. Vui lòng chọn tên khác." : null;
@@ -75,6 +76,9 @@ public sealed class SaleController(IProductStore products, ProductSales sales, I
 
     /// <summary>The QR of this sale page (seller's "Tải ảnh QR"); always the public address so it works on any printout.</summary>
     private static bool SellsPackage(SaleProduct sale) => sale.Product.ServicePackageId is not null;
+
+    private static string? DefaultUsername(SaleInput input) =>
+        UsernameRules.FromCompany(TAPortal.Integrations.Tingee.OrderInvoiceRules.IsPlaceholder(input.Name) ? null : input.Name) is { Length: > 0 } fromName ? fromName : ProductSales.Phone(input.Phone);
 
     [HttpGet("qr.png"), EnableRateLimiting("pay")]
     public async Task<IActionResult> QrPng(string token, bool download = false)
