@@ -315,6 +315,7 @@ public sealed class SafeCustomerProductsTests
         Assert.Contains("data-cp-sale-done", done);
         Assert.Contains("Đã tạo đơn hàng", done);
         Assert.Contains("/pay/", done);                                                       // Zalo not sent here: the payment page link
+        Assert.Matches("<img src=\"[^\"]*/pay/[^\"]+/qr.png\"[^>]*data-cp-sale-qr", done);       // operator 2026-12-04: the QR right on the sale page
         var buyer = Assert.Single(store.Contacts, x => x.Customer == A).Contact;
         Assert.Equal(("0912345678", "0101234567", "CÔNG TY TNHH THỬ NGHIỆM", BuyerTypes.Business), (buyer.Phone, buyer.TaxCode, buyer.Name, buyer.Type));   // filled from the tax register
         var order = Assert.Single(store.Orders, x => x.Customer == A).Order;
