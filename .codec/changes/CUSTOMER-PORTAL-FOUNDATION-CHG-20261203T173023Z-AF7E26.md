@@ -59,3 +59,7 @@ Operator 2026-12-04: "Chỉnh sửa trang này cho phép xem hóa đơn online b
 - Sửa: PDF nhúng base64 trong trang xem, pdf.js đọc bằng getDocument({ data }); trang xem không còn yêu cầu PDF nào.
   Link "Tải hóa đơn PDF" giữ nguyên (/pay/xem/{key}.pdf?download=true).
 - Đã thử trên site thật: pdf.js của site vẽ một PDF mẫu nạp từ base64 ra canvas có chữ. Build 0 lỗi; Safe* 1118/1118.
+- Deploy invoice f824bfe: DEPLOYED (artifact cf9076283fae485e5dae78457d938d581e8fad6026b030873a47b90512784910).
+- Tiếp (operator: trang /Orders/InvoicePdf/{id} xem được, là GET trả PDF không kèm tên file): sau captcha chuyển hướng
+  (post/redirect/get) sang GET /pay/xem/{key} (trang xem, PDF nhúng); hết 10 phút báo hết hạn trên trang tra cứu.
+  Thêm PayLookup.Viewer:GET vào danh sách route công khai. Build 0 lỗi; Safe* 1118/1118.

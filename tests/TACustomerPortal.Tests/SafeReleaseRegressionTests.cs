@@ -115,7 +115,7 @@ public sealed class SafeReleaseRegressionTests
             // whose lookup code is unique; a wrong code and a wrong captcha get the same answer).
             "PayLookup.Index:GET", "PayLookup.Captcha:GET", "PayLookup.Download:POST",
             // Operator 2026-12-04: the PDF of the online viewer, reached only after the captcha by a random 48-hex key that lives 10 minutes.
-            "PayLookup.ViewerPdfFile:GET",
+            "PayLookup.ViewerPdfFile:GET", "PayLookup.Viewer:GET",
             // Product sale page (operator 2026-12-03; reviewed: opened only by the product's random 32-character token while it is on
             // sale, rate-limited, antiforgery on the buyer form; it makes one order per buyer and product within 30 minutes).
             "Sale.Index:GET", "Sale.Buy:POST", "Sale.QrPng:GET", "Sale.Image:GET",
