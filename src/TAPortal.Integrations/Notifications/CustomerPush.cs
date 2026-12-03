@@ -291,6 +291,15 @@ public sealed class CustomerPushSender(ICustomerPushStore store, IHttpClientFact
         return ok;
     }
 
+    /// <summary>
+    /// Operator 2026-12-04: a buyer placed a new order on the sale page (not paid yet). Tag per order, so a later push for
+    /// the same order does not stack; tapping opens the order.
+    /// </summary>
+    public static CustomerPushMessage ForNewOrder(Guid orderId, string orderNo, string? buyer, string? item, decimal amount) =>
+        new($"Đơn hàng mới {orderNo}",
+            $"{(string.IsNullOrWhiteSpace(buyer) ? "Khách" : buyer.Trim())} đặt {(string.IsNullOrWhiteSpace(item) ? "hàng" : item.Trim())} · {NotificationPlanner.Money(amount)} · Chờ thanh toán",
+            $"/Orders/Details/{orderId}", $"order-new-{orderId}");
+
     /// <summary>The push for a transaction (same events as the other channels): money on an order, or one to handle.</summary>
     public static CustomerPushMessage? For(NotifiableTransaction t)
     {

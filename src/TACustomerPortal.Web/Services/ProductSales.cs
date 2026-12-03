@@ -101,6 +101,18 @@ public sealed partial class ProductSales(IPaymentStore store, IOrderPageStore pa
             var qr = await payments.IssueQrAsync(customerId, merchantId, order, bank, Actor);
             if (qr.Error is not null) logger.LogWarning("SALE_PAGE_QR_FAILED order {OrderNo}: {Error}", order.OrderNo, qr.Error);
             order = qr.Order;
+            // Operator 2026-12-04: the seller's devices get a push for a new order (once, when it is made; a reused order sends none).
+            // Never blocks or fails the buyer's order: short timeout, errors only logged.
+            if (services.GetService<CustomerPushSender>() is { } push)
+            {
+                try
+                {
+                    using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    limit.CancelAfter(TimeSpan.FromSeconds(8));
+                    await push.SendAsync(customerId, CustomerPushSender.ForNewOrder(order.Id, order.OrderNo, contact.Name, $"{product.Name} × {input.Quantity}", order.Amount), ct: limit.Token);
+                }
+                catch (Exception ex) when (!ct.IsCancellationRequested) { logger.LogWarning(ex, "SALE_PAGE_PUSH_FAILED order {OrderNo}", order.OrderNo); }
+            }
         }
 
         var token = await pages.TokenAsync(customerId, order.Id);

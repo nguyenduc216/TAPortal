@@ -155,6 +155,25 @@ public sealed class SafeCustomerPushTests
     }
 
     [Fact]
+    public void ANewSalePageOrderIsPushedOnceAndOpensTheOrder()
+    {
+        var order = Guid.NewGuid();
+        var note = CustomerPushSender.ForNewOrder(order, "DH261204-0003", "Nguyễn Văn A", "Gói Cơ bản × 1", 2_500_000m);
+        Assert.Equal("Đơn hàng mới DH261204-0003", note.Title);
+        Assert.Equal("Nguyễn Văn A đặt Gói Cơ bản × 1 · 2.500.000 ₫ · Chờ thanh toán", note.Body);
+        Assert.Equal($"/Orders/Details/{order}", note.Url);
+        Assert.Equal($"order-new-{order}", note.Tag);
+        Assert.StartsWith("Khách đặt hàng", CustomerPushSender.ForNewOrder(order, "X", null, null, 0).Body);
+        // Only when the sale page makes a new order (a reused one is inside the same branch skipped), never failing the order.
+        var sales = File.ReadAllText(Path.Combine(RepoRoot(), "src", "TACustomerPortal.Web", "Services", "ProductSales.cs"));
+        var made = sales.IndexOf("store.CreateOrderAsync(customerId", StringComparison.Ordinal);
+        var push = sales.IndexOf("CustomerPushSender.ForNewOrder(", StringComparison.Ordinal);
+        Assert.True(made > 0 && push > made);
+        Assert.Contains("SALE_PAGE_PUSH_FAILED", sales);
+        Assert.Contains("limit.CancelAfter(TimeSpan.FromSeconds(8))", sales);
+    }
+
+    [Fact]
     public void TheDispatcherPushesWhenItPlansATransaction()
     {
         var source = File.ReadAllText(Path.Combine(RepoRoot(), "src", "TAPortal.Integrations", "Notifications", "NotificationService.cs"));
