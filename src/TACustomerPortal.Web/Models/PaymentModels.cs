@@ -362,3 +362,6 @@ public sealed class StandeeInput
 
 /// <summary>The public e-invoice lookup page (/pay): the code typed and the error to show (operator 2026-12-02).</summary>
 public sealed record PayLookupVm(string? LookupCode, string? Error);
+
+/// <summary>Operator 2026-12-03: the buyer's invoice viewer (/pay/{token}/invoice): pages drawn in the browser, works inside Zalo.</summary>
+public sealed record PayInvoiceViewVm(string Token, string SellerName, string OrderNo, string? InvoiceNumber, string? LookupCode);

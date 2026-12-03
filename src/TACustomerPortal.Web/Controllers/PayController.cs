@@ -67,6 +67,19 @@ public sealed class PayController(IOrderPageStore pages, ILogoStore logos, IPaym
     /// The issued e-invoice as a PDF for the buyer (operator 2026-12-02: "Xem hóa đơn" on this page and in the Zalo message
     /// sent once the invoice is issued). Only an issued invoice of this order; a draft stays with the seller.
     /// </summary>
+    /// <summary>
+    /// Operator 2026-12-03: "Xem hóa đơn" from Zalo hung: Zalo's in-app browser (Android) cannot show a PDF. This page draws
+    /// the invoice's pages itself (pdf.js, served from this site) so it shows in any browser; "Tải PDF" keeps the file.
+    /// </summary>
+    [HttpGet("invoice")]
+    public async Task<IActionResult> InvoiceView(string token)
+    {
+        if (await Find(token) is not { } page || await store.OrderAsync(page.CustomerId, page.OrderId) is not { } order) return NotFound();
+        if (order.InvoiceStatus != OrderInvoiceStatus.Issued || order.InvoiceCode is null) return Redirect(Url.Action(nameof(Index), new { token }) + "#invoice");
+        var vm = await Vm(token, page, order, null);
+        return View(new PayInvoiceViewVm(token, vm.SellerName, order.OrderNo, order.InvoiceNumber, order.InvoiceLookupCode));
+    }
+
     [HttpGet("invoice.pdf")]
     public async Task<IActionResult> InvoicePdf(string token)
     {

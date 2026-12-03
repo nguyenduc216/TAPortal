@@ -143,7 +143,7 @@
                         @if (o.InvoiceIssuedAt is not null) {<div><dt>Ngày xuất</dt><dd>@PaymentText.VietnamTime(o.InvoiceIssuedAt)</dd></div>}
                         @if (o.InvoiceLookupCode is { Length: > 0 } lookup) {<div><dt>Mã tra cứu</dt><dd>@lookup</dd></div>}
                     </dl>
-                    <a class="cp-btn cp-btn--primary" href="@pay/invoice.pdf" target="_blank" rel="noopener" data-ta-hard>@UiIcon.Render("file-text")<span>Xem hóa đơn</span></a>
+                    <a class="cp-btn cp-btn--primary" href="@pay/invoice" data-ta-hard>@UiIcon.Render("file-text")<span>Xem hóa đơn</span></a>
                 }
             }
         </section>

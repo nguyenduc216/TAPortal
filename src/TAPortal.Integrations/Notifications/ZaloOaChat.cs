@@ -698,7 +698,7 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
     /// <summary>Operator 2026-12-03: the button under a payment QR.</summary>
     public IReadOnlyList<ZaloOaButton> PayButtons(string token) => [new("Mở trang thanh toán", PayUrl(token))];
     /// <summary>Operator 2026-12-03: the invoice buttons; the order's own link shows the invoice without the lookup code.</summary>
-    public IReadOnlyList<ZaloOaButton> InvoiceButtons(string token) => [new("Xem hóa đơn", PayUrl(token) + "#invoice"), new("Tải hóa đơn PDF", PayUrl(token) + "/invoice.pdf")];
+    public IReadOnlyList<ZaloOaButton> InvoiceButtons(string token) => [new("Xem hóa đơn", PayUrl(token) + "/invoice"), new("Tải hóa đơn PDF", PayUrl(token) + "/invoice.pdf")];
     /// <summary>The sign-in page of Hóa đơn tự động (public address).</summary>
     public string LoginUrl => $"{PayBaseUrl}/account/login";
 
