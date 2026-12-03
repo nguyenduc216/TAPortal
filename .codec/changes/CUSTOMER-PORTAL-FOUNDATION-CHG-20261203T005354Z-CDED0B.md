@@ -57,6 +57,10 @@ Operator 2026-12-03: tự kích hoạt gói, gửi thông tin mật khẩu kèm 
 - Tên đăng nhập trên trang mua gói và khi tự tạo tài khoản: theo tên doanh nghiệp (UsernameRules.FromCompany, bỏ loại hình, không dấu, tối đa 30 ký tự), không có tên (hoặc tên tạm "Khách 0…") mới theo SĐT.
 - One-off 996 (verify 996, rollback 997): xóa hẳn tài khoản test CN89567466 (khách hàng, người dùng chủ, quyền truy cập; không có đơn, gói, ngân hàng); dòng nhật ký đăng ký giữ lại với UserId NULL. EXECUTED 2026-12-03T03:24:17Z, không commit.
 
+- Trang mua: tạo đơn xong ở lại trang, hiện popup "Đã tạo đơn hàng …", nút "Quay lại Zalo OA" (zalo.me/<OA hệ thống>); chỉ khi chưa gửi được Zalo mới có nút "Mở trang thanh toán".
+- Ảnh QR gửi Zalo: tải ảnh từ link rồi đưa lên Zalo (POST v2.0/oa/upload/image), gửi bằng attachment_id cho nét; không tải được thì gửi link như cũ.
+- One-off 998 (verify 998, rollback 999): xóa hẳn 5 đơn test của T.A (DH261203-0001, DH261202-0003, DH261202-0002, DH261201-0003, DH261201-0001; không có thanh toán/hóa đơn) cùng dòng hàng, lịch sử, lượt gửi Zalo, tên đăng nhập đã chọn. EXECUTED 2026-12-03T03:50:52Z, không commit.
+
 ## Rủi ro, quyết định và việc còn lại
 - Deploy 2766cf9 (gộp main có SERVICE-PACKAGES giai đoạn 5): invoice, webhooks, portal DEPLOYED 2026-12-03T01:09Z, health 200; main = 2766cf9.
 - One-off dữ liệu 990 (verify 990, rollback 991; dùng số 9xx để không trùng phiên khác): gắn 3 sản phẩm gói của T.A với gói CO-BAN/TIEU-CHUAN/DOANH-NGHIEP; EXECUTED 2026-12-03T01:11:42Z, không commit.

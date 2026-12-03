@@ -1036,6 +1036,18 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
     private async Task<string?> ReplyAsync(ZaloOaChatSettings settings, string userId, string text, string? imageUrl, CancellationToken ct, IReadOnlyList<ZaloOaButton>? buttons = null)
     {
         var secret = await store.SecretAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, ct);
+        if (imageUrl is not null)
+        {
+            // Operator 2026-12-03: uploaded first so Zalo shows it sharp; the link stays the fallback.
+            var (uploaded, attachment) = await transport.UploadZaloImageAsync(settings.Channel, protector.Unprotect(secret?.Secret), imageUrl, ct);
+            await SaveTokensAsync(uploaded, secret, ct);
+            if (attachment is not null)
+            {
+                imageUrl = NotificationTransport.AttachmentPrefix + attachment;
+                if (uploaded.Secrets is not null) secret = await store.SecretAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, ct);
+            }
+            else logger.LogInformation("ZALO_OA_IMAGE_NOT_UPLOADED user={User}: {Error}", userId, uploaded.Error);
+        }
         var result = await transport.SendZaloChatAsync(settings.Channel, protector.Unprotect(secret?.Secret), userId, text, imageUrl, buttons ?? [], ct);
         await SaveTokensAsync(result, secret, ct);
         if (!result.Ok && buttons is { Count: > 0 })

@@ -309,7 +309,12 @@ public sealed class SafeCustomerProductsTests
 
         var buy = await Post(anon, path, token, new() { ["Phone"] = "0912 345 678", ["TaxCode"] = "0101234567", ["Quantity"] = "2" });
         Assert.Equal(HttpStatusCode.Redirect, buy.StatusCode);
-        Assert.StartsWith("/pay/", buy.Headers.Location!.OriginalString);
+        // Operator 2026-12-03: back on the sale page with a popup (no payment page: the QR goes to Zalo, or the popup links it).
+        Assert.StartsWith(path, buy.Headers.Location!.OriginalString);
+        var done = WebUtility.HtmlDecode(await anon.GetStringAsync(buy.Headers.Location!.OriginalString));
+        Assert.Contains("data-cp-sale-done", done);
+        Assert.Contains("Đã tạo đơn hàng", done);
+        Assert.Contains("/pay/", done);                                                       // Zalo not sent here: the payment page link
         var buyer = Assert.Single(store.Contacts, x => x.Customer == A).Contact;
         Assert.Equal(("0912345678", "0101234567", "CÔNG TY TNHH THỬ NGHIỆM", BuyerTypes.Business), (buyer.Phone, buyer.TaxCode, buyer.Name, buyer.Type));   // filled from the tax register
         var order = Assert.Single(store.Orders, x => x.Customer == A).Order;

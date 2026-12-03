@@ -102,6 +102,33 @@
     </article>
     <p class="cp-pay__maker"><a class="cp-maker" href="https://tuvangiaiphapta.vn" target="_blank" rel="noopener" data-ta-hard>Sản phẩm của Tư vấn giải pháp T.A</a></p>
 </main>
+@if (TempData["SaleOrderNo"] is string doneNo)
+{
+    var zaloSent = TempData["SaleZalo"] is true;
+    var payLink = TempData["SalePay"] as string;
+    @* Operator 2026-12-03: the order is made; the buyer goes back to the Zalo OA (the QR is there) instead of a payment page. *@
+    <dialog class="cp-dialog" id="saleDone" data-cp-sale-done aria-labelledby="saleDoneTitle">
+        <div style="text-align:center;display:grid;gap:12px">
+            <span class="cp-blob cp-blob--green" style="margin:0 auto">@UiIcon.Render("circle-check")</span>
+            <h2 id="saleDoneTitle" style="margin:0;font-size:18px">Đã tạo đơn hàng @doneNo</h2>
+            @if (zaloSent)
+            {
+                <p style="margin:0" data-cp-ta-oa>Mã QR thanh toán đã được gửi vào Zalo của bạn. Vui lòng quay lại <strong>Zalo OA Tư vấn giải pháp T.A</strong> để xem đơn hàng và thanh toán.</p>
+                <p class="cp-hint" style="margin:0">Sau khi thanh toán, hóa đơn điện tử@(Model.SellsPackage ? " và thông tin đăng nhập tài khoản" : "") cũng được gửi qua Zalo OA.</p>
+            }
+            else
+            {
+                <p style="margin:0">Chưa gửi được mã QR qua Zalo. Bạn mở trang thanh toán để quét mã QR bằng ứng dụng ngân hàng.</p>
+            }
+            <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center">
+                @if (!zaloSent && payLink is not null) {<a class="cp-btn cp-btn--primary" href="@payLink" data-ta-hard>@UiIcon.Render("qrcode")<span>Mở trang thanh toán</span></a>}
+                @if (zaloSent && ViewData["OaLink"] is string oa) {<a class="cp-btn cp-btn--primary" href="@oa" data-ta-hard>@UiIcon.Render("send")<span>Quay lại Zalo OA</span></a>}
+                <button type="button" class="cp-btn cp-btn--ghost" onclick="this.closest('dialog').close()">Đóng</button>
+            </div>
+        </div>
+    </dialog>
+    <script>document.getElementById("saleDone")?.showModal();</script>
+}
 <script src="~/js/customer.js" asp-append-version="true"></script>
 <script>
     // The total follows the quantity.

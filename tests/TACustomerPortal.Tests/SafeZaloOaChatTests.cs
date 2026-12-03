@@ -81,6 +81,14 @@ public sealed class SafeZaloOaChatTests
             Buttons.Add([]);
             return Task.FromResult(new SendResult(true, null, new() { ["appSecret"] = "s", ["refreshToken"] = "refresh-2", ["accessToken"] = "a2", ["oaSecretKey"] = OaKey }));
         }
+        /// <summary>Operator 2026-12-03: pictures uploaded to Zalo first (null id: not uploaded, the link is sent).</summary>
+        public string? UploadId { get; set; }
+        public List<string> Uploaded { get; } = [];
+        public Task<(SendResult Result, string? AttachmentId)> UploadZaloImageAsync(NotificationChannel channel, IReadOnlyDictionary<string, string> secrets, string imageUrl, CancellationToken ct)
+        {
+            Uploaded.Add(imageUrl);
+            return Task.FromResult<(SendResult, string?)>(UploadId is null ? (new SendResult(false, "no"), null) : (new SendResult(true), UploadId));
+        }
         /// <summary>The buttons of each chat message (same order as <see cref="Chats"/>).</summary>
         public List<IReadOnlyList<ZaloOaButton>> Buttons { get; } = [];
         /// <summary>Zalo refusing messages with buttons: the plain fallback must follow.</summary>
@@ -489,6 +497,14 @@ public sealed class SafeZaloOaChatTests
         Assert.Equal(("881", "https://hoadon.example.vn/pay/tok_9/qr.png?v=v1"), (transport.Chats[^1].User, transport.Chats[^1].Image));
         Assert.Contains("DH261202-0001", transport.Chats[^1].Text);
         Assert.Equal(new ZaloOaButton("Mở trang thanh toán", "https://hoadon.example.vn/pay/tok_9"), Assert.Single(transport.Buttons[^1]));
+        // Operator 2026-12-03: the picture is uploaded to Zalo first and sent by its attachment id (sharp).
+        Assert.Equal("https://hoadon.example.vn/pay/tok_9/qr.png?v=v1", transport.Uploaded[^1]);
+        transport.UploadId = "att_1";
+        Assert.Null(await chat.SendOrderQrAsync(order.CustomerId, order.OrderId, ["0912345678"], "v1"));
+        Assert.Equal("attachment:att_1", transport.Chats[^1].Image);
+        transport.UploadId = null;
+        transport.Chats.RemoveAt(transport.Chats.Count - 1);
+        transport.Buttons.RemoveAt(transport.Buttons.Count - 1);
         // Zalo refusing the buttons: the same message again with the address written out.
         transport.RefuseButtons = true;
         Assert.Null(await chat.SendOrderQrAsync(order.CustomerId, order.OrderId, ["0912345678"], null));

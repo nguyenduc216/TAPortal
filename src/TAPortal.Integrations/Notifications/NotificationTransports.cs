@@ -51,6 +51,14 @@ public interface INotificationTransport
         SendZaloChatAsync(channel, secrets, userId, text, imageUrl, ct);
 
     /// <summary>
+    /// Operator 2026-12-03: Zalo shrinks a picture it fetches from a link (the QR came out blurred); the picture is fetched
+    /// here and uploaded to the OA first (oa/upload/image, PNG/JPG up to 1 MB). The attachment id is then sent as the image
+    /// "attachment:&lt;id&gt;" in <c>imageUrl</c>. Null id: not uploaded (send the link as before).
+    /// </summary>
+    Task<(SendResult Result, string? AttachmentId)> UploadZaloImageAsync(NotificationChannel channel, IReadOnlyDictionary<string, string> secrets, string imageUrl, CancellationToken ct) =>
+        Task.FromResult<(SendResult, string?)>((new SendResult(false, "Chưa hỗ trợ tải ảnh lên Zalo OA."), null));
+
+    /// <summary>
     /// Sends Zalo's "request user info" card (message/cs, template request_user_info): the user taps it to share the phone of
     /// their Zalo account, which Zalo reports with the user_submit_info webhook event. Same rules and result as SendZaloChatAsync.
     /// </summary>
@@ -191,7 +199,69 @@ public sealed class NotificationTransport(IHttpClientFactory http) : INotificati
     public Task<SendResult> SendZaloChatAsync(NotificationChannel c, IReadOnlyDictionary<string, string> secrets, string userId, string text, string? imageUrl, CancellationToken ct) =>
         ChatAsync(c, secrets, userId, imageUrl is null
             ? new { text }
-            : new { text, attachment = new { type = "template", payload = new { template_type = "media", elements = new[] { new { media_type = "image", url = imageUrl } } } } }, ct);
+            : new { text, attachment = new { type = "template", payload = new { template_type = "media", elements = new[] { Image(imageUrl) } } } }, ct);
+
+    public const string AttachmentPrefix = "attachment:";
+
+    /// <summary>A media element: an uploaded picture ("attachment:&lt;id&gt;") or a link Zalo fetches.</summary>
+    private static Dictionary<string, string> Image(string image) => image.StartsWith(AttachmentPrefix, StringComparison.Ordinal)
+        ? new() { ["media_type"] = "image", ["attachment_id"] = image[AttachmentPrefix.Length..] }
+        : new() { ["media_type"] = "image", ["url"] = image };
+
+    public const int MaxUploadBytes = 1024 * 1024;
+
+    public async Task<(SendResult Result, string? AttachmentId)> UploadZaloImageAsync(NotificationChannel c, IReadOnlyDictionary<string, string> secrets, string imageUrl, CancellationToken ct)
+    {
+        try
+        {
+            byte[] bytes;
+            string type;
+            using (var get = await http.CreateClient(HttpClientName).GetAsync(imageUrl, ct))
+            {
+                if (!get.IsSuccessStatusCode) return (new(false, $"Không tải được ảnh ({(int)get.StatusCode})"), null);
+                bytes = await get.Content.ReadAsByteArrayAsync(ct);
+                type = get.Content.Headers.ContentType?.MediaType ?? "image/png";
+            }
+            if (bytes.Length == 0 || bytes.Length > MaxUploadBytes || type is not ("image/png" or "image/jpeg")) return (new(false, "Ảnh không hợp lệ để tải lên Zalo"), null);
+            Dictionary<string, string>? refreshed = null;
+            var access = Get(secrets, "accessToken");
+            if (access is null)
+            {
+                (refreshed, var error) = await RefreshAsync(c, secrets, ct);
+                if (refreshed is null) return (new(false, error), null);
+                access = refreshed["accessToken"];
+            }
+            var (code, message, id) = await UploadAsync(access, bytes, type, ct);
+            if (code is -124 or -216 && refreshed is null)
+            {
+                (refreshed, var error) = await RefreshAsync(c, secrets, ct);
+                if (refreshed is null) return (new(false, error), null);
+                (code, message, id) = await UploadAsync(refreshed["accessToken"], bytes, type, ct);
+            }
+            return code == 0 && id is { Length: > 0 } ? (new(true, null, refreshed), id) : (new(false, Cut($"Zalo {code}: {message}"), refreshed), null);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            return (new(false, Cut("Không tải được ảnh lên Zalo OA: " + ex.Message)), null);
+        }
+    }
+
+    private async Task<(int Code, string? Message, string? Id)> UploadAsync(string accessToken, byte[] bytes, string type, CancellationToken ct)
+    {
+        using var form = new MultipartFormDataContent();
+        var file = new ByteArrayContent(bytes);
+        file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(type);
+        form.Add(file, "file", type == "image/png" ? "qr.png" : "qr.jpg");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "https://openapi.zalo.me/v2.0/oa/upload/image") { Content = form };
+        request.Headers.Add("access_token", accessToken);
+        using var response = await http.CreateClient(HttpClientName).SendAsync(request, ct);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        var root = doc.RootElement;
+        var code = root.TryGetProperty("error", out var e) && e.TryGetInt32(out var n) ? n : (int)response.StatusCode;
+        var message = root.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() : null;
+        var id = root.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Object && d.TryGetProperty("attachment_id", out var a) && a.ValueKind == JsonValueKind.String ? a.GetString() : null;
+        return (code, message, id);
+    }
 
     public Task<SendResult> SendZaloChatAsync(NotificationChannel c, IReadOnlyDictionary<string, string> secrets, string userId, string text, string? imageUrl,
         IReadOnlyList<ZaloOaButton> buttons, CancellationToken ct)
@@ -200,7 +270,7 @@ public sealed class NotificationTransport(IHttpClientFactory http) : INotificati
         var b = buttons.Take(ZaloOaButton.Max).Select(x => new { title = x.Title, type = "oa.open.url", payload = new { url = x.Url } }).ToArray();
         return ChatAsync(c, secrets, userId, imageUrl is null
             ? new { text, attachment = new { type = "template", payload = new { buttons = b } } }
-            : new { text, attachment = new { type = "template", payload = new { template_type = "media", elements = new[] { new { media_type = "image", url = imageUrl } }, buttons = b } } }, ct);
+            : new { text, attachment = new { type = "template", payload = new { template_type = "media", elements = new[] { Image(imageUrl) }, buttons = b } } }, ct);
     }
 
     public Task<SendResult> RequestZaloUserInfoAsync(NotificationChannel c, IReadOnlyDictionary<string, string> secrets, string userId, string title, string subtitle, string imageUrl, CancellationToken ct) =>

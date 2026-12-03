@@ -36,6 +36,7 @@ public sealed class SaleController(IProductStore products, ProductSales sales, I
         }
         // Operator 2026-12-03: the sign-in name follows the company name, the phone only without one; the page suggests it as
         // the name or phone is typed (customer.js), and Buy applies the same default when it is left empty.
+        ViewData["OaLink"] = await OaLinkAsync();
         return View(new SalePageVm(token, sale, input, null, null, input.Phone is not null ? z : null, input.Phone is not null, SellsPackage(sale), existing));
     }
 
@@ -65,16 +66,26 @@ public sealed class SaleController(IProductStore products, ProductSales sales, I
         if (result.PayToken is string pay)
         {
             if (username is not null && result.OrderId is Guid orderId) await products.SaveSaleUsernameAsync(orderId, username);
-            TempData["Success"] = result.ZaloSent
-                ? $"Đã tạo đơn {result.OrderNo}. Mã QR thanh toán đã được gửi vào Zalo của bạn; bạn cũng có thể quét mã ngay bên dưới."
-                : $"Đã tạo đơn {result.OrderNo}. Quét mã QR bên dưới bằng ứng dụng ngân hàng để thanh toán.";
-            return Redirect(Url.Action("Index", "Pay", new { token = pay }) ?? "/");
+            // Operator 2026-12-03: the buyer stays here; a popup says the order is made and sends them back to the Zalo OA,
+            // where the QR (and later the invoice and the sign-in details) arrive. Only when Zalo got nothing, the payment page.
+            TempData["SaleOrderNo"] = result.OrderNo;
+            TempData["SaleZalo"] = result.ZaloSent;
+            if (!result.ZaloSent) TempData["SalePay"] = Url.Action("Index", "Pay", new { token = pay });
+            return Redirect(Url.Action(nameof(Index), new { token, z = invited is null ? null : z }) ?? "/");
         }
         Response.StatusCode = StatusCodes.Status400BadRequest;
         return View("Index", new SalePageVm(token, sale, input, result.Error, result.FieldErrors, invited is null ? null : z, invited is not null, SellsPackage(sale), existing));
     }
 
     /// <summary>The QR of this sale page (seller's "Tải ảnh QR"); always the public address so it works on any printout.</summary>
+    /// <summary>T.A's Zalo OA (the system OA) for "Quay lại Zalo OA"; null when not set.</summary>
+    private async Task<string?> OaLinkAsync()
+    {
+        if (HttpContext.RequestServices.GetService<NotificationSettings>() is not { } settings) return null;
+        try { return await settings.SystemOaIdAsync(HttpContext.RequestAborted) is string id ? ZaloOaController.OaLink(id) : null; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return null; }
+    }
+
     private static bool SellsPackage(SaleProduct sale) => sale.Product.ServicePackageId is not null;
 
     private static string? DefaultUsername(SaleInput input) =>
