@@ -38,6 +38,10 @@ Operator 2026-12-03: tự kích hoạt gói, gửi thông tin mật khẩu kèm 
 - Merge: PENDING_APPROVAL
 - Merge SHA:
 
+## Bổ sung: hóa đơn người tiêu dùng (operator 2026-12-03)
+- Người mua chỉ nhập SĐT trên trang bán hàng (khách hàng tên "Khách 0xxxxxxxxx") được xuất hóa đơn ghi "Người mua không lấy hóa đơn" (cả MISA/Viettel qua Tingee và EasyInvoice), không ghi tên tạm. OrderInvoiceRules.PlaceholderName/RetailName.
+- One-off 992 (verify 992, rollback 993): giá sản phẩm "Gói Cơ bản" của T.A tạm 50.000đ để thử thật; không commit.
+
 ## Rủi ro, quyết định và việc còn lại
 - Deploy 2766cf9 (gộp main có SERVICE-PACKAGES giai đoạn 5): invoice, webhooks, portal DEPLOYED 2026-12-03T01:09Z, health 200; main = 2766cf9.
 - One-off dữ liệu 990 (verify 990, rollback 991; dùng số 9xx để không trùng phiên khác): gắn 3 sản phẩm gói của T.A với gói CO-BAN/TIEU-CHUAN/DOANH-NGHIEP; EXECUTED 2026-12-03T01:11:42Z, không commit.

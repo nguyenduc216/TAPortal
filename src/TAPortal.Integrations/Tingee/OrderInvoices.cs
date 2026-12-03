@@ -216,6 +216,15 @@ public static class OrderInvoiceRules
 {
     /// <summary>Retail buyer without details (Nghị định 123/2020: "Người mua không lấy hóa đơn").</summary>
     public const string AnonymousBuyer = "Người mua không lấy hóa đơn";
+
+    /// <summary>
+    /// Operator 2026-12-03: the name a product sale page gives a buyer who typed only the Zalo phone (the customer list needs a
+    /// name). Such a consumer is invoiced as <see cref="AnonymousBuyer"/>, not by this placeholder.
+    /// </summary>
+    public static string PlaceholderName(string phone) => "Khách " + phone;
+    public static bool IsPlaceholder(string? name) => name is not null && System.Text.RegularExpressions.Regex.IsMatch(name.Trim(), "^Khách 0[0-9]{9}$");
+    /// <summary>The retail buyer's name for the invoice: null when none was given (placeholder included).</summary>
+    public static string? RetailName(string? name) => IsPlaceholder(name) ? null : Blank(name);
     /// <summary>Bank transfer: the order was paid by QR.</summary>
     public const int PaymentMethodTransfer = 2;
 
@@ -263,7 +272,7 @@ public static class OrderInvoiceRules
             InvoiceSeries = settings.InvoiceSeries!.Trim(),
             InvoiceCode = job.InvoiceCode,
             InvoiceDate = invoiceDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            BuyerName = company ? null : Blank(job.BuyerName) ?? AnonymousBuyer,
+            BuyerName = company ? null : RetailName(job.BuyerName) ?? AnonymousBuyer,
             BuyerLegalName = company ? Blank(job.BuyerLegalName) ?? Blank(job.BuyerName) : taxCode is null ? null : Blank(job.BuyerLegalName) ?? Blank(job.BuyerName),
             BuyerTaxCode = taxCode,
             BuyerAddress = Blank(job.BuyerAddress),

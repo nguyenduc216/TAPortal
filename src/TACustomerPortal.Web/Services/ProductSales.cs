@@ -130,7 +130,7 @@ public sealed partial class ProductSales(IPaymentStore store, IOrderPageStore pa
         for (var attempt = 0; attempt < 3; attempt++)
         {
             var code = ContactsController.NextCode(attempt == 0 ? contacts : await store.ContactsAsync(customerId));
-            var contact = new Contact(Guid.Empty, code, Cut(name ?? "Khách " + phone, 250), tax is null ? null : Cut(name, 400), tax, phone, email, Cut(address, 1000),
+            var contact = new Contact(Guid.Empty, code, Cut(name ?? OrderInvoiceRules.PlaceholderName(phone), 250), tax is null ? null : Cut(name, 400), tax, phone, email, Cut(address, 1000),
                 $"Tự tạo từ trang bán hàng ({Cut(productName, 200)})", true, BuyerType: type, Zalo: phone);
             if (await store.SaveContactAsync(customerId, contact, Actor))
                 return (await store.ContactsAsync(customerId)).FirstOrDefault(c => c.Code == code);
