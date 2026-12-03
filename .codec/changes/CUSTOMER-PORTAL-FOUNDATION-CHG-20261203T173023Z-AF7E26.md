@@ -4,7 +4,7 @@
 - Change ID: `CUSTOMER-PORTAL-FOUNDATION-CHG-20261203T173023Z-AF7E26`
 - Created UTC: 2026-12-03T17:30:23Z
 - Tiêu đề: Tra cứu hóa đơn /pay: thêm Xem hóa đơn online bên cạnh Tải, cùng captcha
-- Trạng thái: IN_PROGRESS
+- Trạng thái: DONE
 
 ## Yêu cầu và phạm vi
 Operator 2026-12-04: "Chỉnh sửa trang này cho phép xem hóa đơn online bên cạnh việc tải hóa đơn, cả 2 đều phải nhập capcha mới thao tác được."
@@ -33,3 +33,9 @@ Operator 2026-12-04: "Chỉnh sửa trang này cho phép xem hóa đơn online b
 
 ## Rủi ro, quyết định và việc còn lại
 - Trên một số trình duyệt Android, PDF hiển thị inline có thể vẫn bị tải về (do trình duyệt, không do server).
+
+## Deploy (2026-12-03 17:35 UTC, source commit 53d74b9)
+- invoice / TACustomerPortal.Web: DEPLOYED. Artifact 3f534494d81c49b4c8b0b0da365128bb0367e08c5dfa9fc4e0e3a083d2243d5e,
+  package 22038ED79EE02AEB27A99EAB896FB6517DA4C3C69AF9181417DA36BE80133496.
+- Kiểm tra trang thật https://app.hoadontudong.vn/pay: có 2 nút "Xem hóa đơn" (view) và "Tải hóa đơn" (download);
+  POST mode=view với mã xác nhận sai trả lại trang báo lỗi (HTML), không trả PDF. Chưa thử với một hóa đơn thật (cần mã tra cứu của khách).
