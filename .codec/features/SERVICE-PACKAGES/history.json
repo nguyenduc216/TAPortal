@@ -18,5 +18,15 @@
     "migration_status": "NOT_EXECUTED",
     "publish_status": "NOT_PUBLISHED",
     "merge_status": "PENDING_APPROVAL"
+  },
+  {
+    "change_id": "SERVICE-PACKAGES-CHG-20261203T142109Z-5749EA",
+    "created_at": "2026-12-03T14:21:09.775430+00:00",
+    "title": "Giá gói là giá sản phẩm bán gói (menu Zalo OA, trang bán hàng)",
+    "status": "PLANNED",
+    "commit_sha": null,
+    "migration_status": "NOT_EXECUTED",
+    "publish_status": "NOT_PUBLISHED",
+    "merge_status": "PENDING_APPROVAL"
   }
 ]

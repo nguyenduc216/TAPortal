@@ -250,6 +250,22 @@ public sealed class SafeServiceIntegrationTests
         Assert.Contains("CUSTOMER_SERVICE_ACCOUNT_LINKED", sql);
     }
 
+    [Fact]
+    public void ThePackagePriceIsThePriceOfTheProductSellingIt()
+    {
+        // Operator 2026-12-03 ("Cho đồng bộ"): the Zalo OA menu and the sale page read the product, so saving the package or
+        // linking the product copies the package price (VAT included) onto it.
+        var store = File.ReadAllText(Path.Combine(Root(), "src", "TAPortal.Shared", "ServicePackages.cs"));
+        Assert.Contains("UPDATE p SET Price=s.Price,PriceIncludesTax=1", store);
+        Assert.Contains("WHERE s.Id=@pkg AND (p.Price<>s.Price OR p.PriceIncludesTax=0)", store);
+        var save = store[store.IndexOf("Id)> SavePackageAsync(Guid? id", StringComparison.Ordinal)..store.IndexOf("public async Task<ServicePackageSaveOutcome> SetPackageActiveAsync", StringComparison.Ordinal)];
+        Assert.Contains("SyncSaleProductPriceAsync(cn, tx, target, actor)", save);
+        var link = store[store.IndexOf("public async Task<bool> SetSaleProductAsync(Guid packageId", StringComparison.Ordinal)..store.IndexOf("SyncSaleProductPriceSql", StringComparison.Ordinal)];
+        Assert.Contains("productId is null ? 0 : await SyncSaleProductPriceAsync(cn, tx, packageId, actor)", link);
+        var view = File.ReadAllText(Path.Combine(Root(), "src", "TAPortal.Web", "Views", "ServicePackages", "Edit.cshtml"));
+        Assert.Contains("data-sp-price-sync", view);
+    }
+
     private static string Root()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

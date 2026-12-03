@@ -1,0 +1,161 @@
+@model DashboardStats
+@using System.Globalization
+@* Operator 2026-12-03: business figures on the overview (OWNER / ADMIN): money in, paid orders, customers and returning
+   customers, open money, transfers to reconcile, orders paid in several transfers, e-invoices, recurring billing, products
+   with their own QR, the weekly chart, the best sellers and, for the account owner, each branch. *@
+@{
+    var vi = CultureInfo.GetCultureInfo("vi-VN");
+    static string Short(decimal v, CultureInfo vi) => v >= 1_000_000_000 ? (v / 1_000_000_000m).ToString("0.##", vi) + " tỷ"
+        : v >= 1_000_000 ? (v / 1_000_000m).ToString("0.#", vi) + " tr" : v >= 1000 ? (v / 1000m).ToString("0", vi) + "k" : v.ToString("0", vi);
+    string Delta(int? pct) => pct is not int p ? "" : (p >= 0 ? "▲ " : "▼ ") + Math.Abs(p) + "%";
+    var revChange = DashboardStats.Change(Model.Revenue30, Model.RevenuePrev30);
+    var orderChange = DashboardStats.Change(Model.PaidOrders30, Model.PaidOrdersPrev30);
+    var max = Math.Max(1m, Model.Weeks.Max(w => w.Amount));
+    // A round axis top: 1, 2 or 5 × 10^n above the largest week.
+    var pow = (decimal)Math.Pow(10, Math.Floor(Math.Log10((double)max)));
+    var top = new[] { 1m, 2m, 2.5m, 5m, 10m }.Select(f => f * pow).First(t => t >= max);
+    const int W = 640, H = 220, L = 48, B = 28, T = 10;
+    var plotW = W - L - 8; var plotH = H - B - T;
+    var slot = plotW / (double)Model.Weeks.Count;
+    var barW = Math.Min(28, slot * 0.6);
+}
+<div class="cp-section" data-cp-business><h2>Hiệu quả kinh doanh</h2><p>30 ngày gần nhất, so với 30 ngày trước đó. Doanh thu là tiền khách chuyển khoản đã khớp đơn và các khoản thu ghi nhận tay.</p></div>
+<div class="cp-stats cp-biz">
+    <a class="cp-card cp-stat" asp-controller="Transactions" asp-action="Index" data-cp-kpi="revenue">
+        <div class="cp-stat__top"><span class="cp-stat__label">Doanh thu 30 ngày</span><span class="cp-blob cp-blob--green">@UiIcon.Render("report-money")</span></div>
+        <div class="cp-stat__value">@PaymentText.Money(Model.Revenue30)</div>
+        <div class="cp-stat__hint">@if (revChange is int rc) {<span class="cp-biz__delta @(rc >= 0 ? "is-up" : "is-down")">@Delta(rc)</span>} 90 ngày: @PaymentText.Money(Model.Revenue90)</div>
+    </a>
+    <a class="cp-card cp-stat" asp-controller="Orders" asp-action="Index" data-cp-kpi="orders">
+        <div class="cp-stat__top"><span class="cp-stat__label">Đơn đã thu tiền</span><span class="cp-blob">@UiIcon.Render("file-invoice")</span></div>
+        <div class="cp-stat__value">@Model.PaidOrders30.ToString("N0", vi) đơn</div>
+        <div class="cp-stat__hint">@if (orderChange is int oc) {<span class="cp-biz__delta @(oc >= 0 ? "is-up" : "is-down")">@Delta(oc)</span>} TB @PaymentText.Money(Math.Round(Model.AverageOrder90, 0))/đơn</div>
+    </a>
+    <a class="cp-card cp-stat" asp-controller="Contacts" asp-action="Index" data-cp-kpi="customers">
+        <div class="cp-stat__top"><span class="cp-stat__label">Khách hàng</span><span class="cp-blob cp-blob--gold">@UiIcon.Render("users")</span></div>
+        <div class="cp-stat__value">@Model.Customers.ToString("N0", vi) khách</div>
+        <div class="cp-stat__hint">+@Model.NewCustomers30 khách mới · @Model.BuyingCustomers90 khách mua trong 90 ngày</div>
+    </a>
+    <a class="cp-card cp-stat" asp-controller="Contacts" asp-action="Index" data-cp-kpi="returning">
+        <div class="cp-stat__top"><span class="cp-stat__label">Khách quay lại</span><span class="cp-blob cp-blob--gold">@UiIcon.Render("refresh")</span></div>
+        <div class="cp-stat__value">@Model.ReturningCustomers90 khách · @Model.ReturningRate%</div>
+        <div class="cp-stat__hint">@Model.RepeatOrders90.ToString("N0", vi) đơn quay đầu (mua lại) trong 90 ngày</div>
+    </a>
+    <a class="cp-card cp-stat" asp-controller="Orders" asp-action="Index" data-cp-kpi="open">
+        <div class="cp-stat__top"><span class="cp-stat__label">Chờ thanh toán</span><span class="cp-blob">@UiIcon.Render("clock")</span></div>
+        <div class="cp-stat__value">@PaymentText.Money(Model.OpenAmount)</div>
+        <div class="cp-stat__hint">@Model.OpenOrders đơn còn hiệu lực QR hoặc đã trả một phần</div>
+    </a>
+    <a class="cp-card cp-stat" asp-controller="Transactions" asp-action="Index" data-cp-kpi="reconcile">
+        <div class="cp-stat__top"><span class="cp-stat__label">Cần đối soát</span><span class="cp-blob @(Model.ToReconcile > 0 ? "cp-blob--red" : "cp-blob--green")">@UiIcon.Render(Model.ToReconcile > 0 ? "alert-triangle" : "checks")</span></div>
+        <div class="cp-stat__value">@Model.ToReconcile giao dịch</div>
+        <div class="cp-stat__hint">@(Model.ToReconcile > 0 ? "Chuyển trùng, sai nội dung hoặc sau khi QR hết hạn" : "Mọi giao dịch đã khớp đơn")</div>
+    </a>
+    <a class="cp-card cp-stat" asp-controller="Orders" asp-action="Index" data-cp-kpi="multi">
+        <div class="cp-stat__top"><span class="cp-stat__label">Đơn thu nhiều lần</span><span class="cp-blob cp-blob--ink">@UiIcon.Render("arrows-exchange")</span></div>
+        <div class="cp-stat__value">@Model.MultiPaymentOrders90 đơn</div>
+        <div class="cp-stat__hint">Nhận từ 2 lần chuyển khoản trở lên (90 ngày)</div>
+    </a>
+    <a class="cp-card cp-stat" asp-controller="EInvoice" asp-action="Index" data-cp-kpi="invoices">
+        <div class="cp-stat__top"><span class="cp-stat__label">Hóa đơn điện tử</span><span class="cp-blob">@UiIcon.Render("file-text")</span></div>
+        <div class="cp-stat__value">@Model.InvoicesIssued30 đã xuất</div>
+        <div class="cp-stat__hint">@Model.InvoiceDrafts hóa đơn nháp · @Model.InvoicesFailed lỗi cần xuất lại</div>
+    </a>
+    <a class="cp-card cp-stat" asp-controller="Recurring" asp-action="Index" data-cp-kpi="recurring">
+        <div class="cp-stat__top"><span class="cp-stat__label">Thu định kỳ tháng này</span><span class="cp-blob cp-blob--green">@UiIcon.Render("calendar")</span></div>
+        <div class="cp-stat__value">@Model.RecurringPaid/@Model.RecurringRuns kỳ đã thu</div>
+        <div class="cp-stat__hint">@PaymentText.Money(Model.RecurringCollected) / @PaymentText.Money(Model.RecurringAmount) · @Model.RecurringPlans gói đang chạy</div>
+    </a>
+    <a class="cp-card cp-stat" asp-controller="Products" asp-action="Index" data-cp-kpi="products">
+        <div class="cp-stat__top"><span class="cp-stat__label">Sản phẩm có QR riêng</span><span class="cp-blob cp-blob--blue">@UiIcon.Render("qrcode")</span></div>
+        <div class="cp-stat__value">@Model.ProductsWithQr/@Model.Products sản phẩm</div>
+        <div class="cp-stat__hint">Khách quét QR của sản phẩm để tự đặt và chuyển khoản</div>
+    </a>
+</div>
+
+<div class="cp-grid cp-grid--2" style="margin-bottom:14px">
+    <section class="cp-card" aria-labelledby="bizWeekTitle">
+        <div class="cp-card__head"><span class="cp-blob cp-blob--green">@UiIcon.Render("chart-bar")</span>
+            <div><h2 id="bizWeekTitle">Doanh thu theo tuần</h2><p class="cp-muted" style="margin:2px 0 0">@Model.Weeks.Count tuần gần nhất · tổng @PaymentText.Money(Model.Weeks.Sum(w => w.Amount))</p></div></div>
+        <div class="cp-card__body">
+            <svg class="cp-biz__chart" viewBox="0 0 @W @H" role="img" aria-labelledby="bizWeekTitle" data-cp-week-chart>
+                @for (var i = 0; i <= 4; i++)
+                {
+                    var y = T + plotH - plotH * i / 4.0;
+                    <line x1="@L" x2="@(W - 8)" y1="@y.ToString("0.#", CultureInfo.InvariantCulture)" y2="@y.ToString("0.#", CultureInfo.InvariantCulture)" class="cp-biz__grid" />
+                    @Html.Raw($"<text x=\"{L - 6}\" y=\"{(y + 4).ToString("0.#", CultureInfo.InvariantCulture)}\" text-anchor=\"end\" class=\"cp-biz__axis\">{System.Net.WebUtility.HtmlEncode(Short(top * i / 4, vi))}</text>")
+                }
+                @for (var i = 0; i < Model.Weeks.Count; i++)
+                {
+                    var w = Model.Weeks[i];
+                    var cx = L + slot * i + slot / 2;
+                    var h = (double)(w.Amount / top) * plotH;
+                    var x = cx - barW / 2; var y = T + plotH - h; var r = Math.Min(4, h);
+                    var inv = CultureInfo.InvariantCulture;
+                    <g class="cp-biz__bar" tabindex="0">
+                        <title>Tuần @w.Monday.ToString("dd/MM") – @w.Monday.AddDays(6).ToString("dd/MM"): @PaymentText.Money(w.Amount)</title>
+                        <rect x="@((cx - slot / 2).ToString("0.#", inv))" y="@T" width="@slot.ToString("0.#", inv)" height="@plotH" fill="transparent" />
+                        @if (h > 0)
+                        {
+                            <path d="M@(x.ToString("0.#", inv)),@((T + plotH).ToString("0.#", inv)) V@((y + r).ToString("0.#", inv)) Q@(x.ToString("0.#", inv)),@(y.ToString("0.#", inv)) @((x + r).ToString("0.#", inv)),@(y.ToString("0.#", inv)) H@((x + barW - r).ToString("0.#", inv)) Q@((x + barW).ToString("0.#", inv)),@(y.ToString("0.#", inv)) @((x + barW).ToString("0.#", inv)),@((y + r).ToString("0.#", inv)) V@((T + plotH).ToString("0.#", inv)) Z" />
+                        }
+                        @if (i % 2 == 0 || i == Model.Weeks.Count - 1)
+                        {@Html.Raw($"<text x=\"{cx.ToString("0.#", inv)}\" y=\"{H - 8}\" text-anchor=\"middle\" class=\"cp-biz__axis\">{w.Monday.ToString("dd/MM")}</text>")}
+                    </g>
+                }
+                <line x1="@L" x2="@(W - 8)" y1="@(T + plotH)" y2="@(T + plotH)" class="cp-biz__base" />
+            </svg>
+            <details class="cp-biz__table"><summary class="cp-linkbtn">Xem dạng bảng</summary>
+                <table class="cp-table"><thead><tr><th>Tuần bắt đầu</th><th class="cp-num">Doanh thu</th></tr></thead>
+                    <tbody>@foreach (var w in Model.Weeks) {<tr><td>@w.Monday.ToString("dd/MM/yyyy")</td><td class="cp-num">@PaymentText.Money(w.Amount)</td></tr>}</tbody></table>
+            </details>
+        </div>
+    </section>
+    <section class="cp-card" aria-labelledby="bizTopTitle">
+        <div class="cp-card__head"><span class="cp-blob cp-blob--gold">@UiIcon.Render("package")</span>
+            <div><h2 id="bizTopTitle">Sản phẩm bán chạy</h2><p class="cp-muted" style="margin:2px 0 0">90 ngày · mỗi sản phẩm có mã QR riêng</p></div></div>
+        <ol class="cp-biz__top">
+            @foreach (var p in Model.TopProducts)
+            {
+                <li data-cp-top-product>
+                    <a asp-controller="Products" asp-action="Edit" asp-route-id="@p.Id" class="cp-biz__product">
+                        @if (p.ImageAt is DateTime at) {<img src="@Url.Action("Image", "Products", new { id = p.Id })?v=@TAPortal.Integrations.Branding.LogoImage.Version(at)" alt="" loading="lazy" />} else {<span class="cp-biz__noimg">@UiIcon.Render("photo")</span>}
+                        <span><strong>@p.Name</strong><small>@p.Quantity.ToString("0.##", vi) đã bán · @PaymentText.Money(p.Amount)</small></span>
+                    </a>
+                    @if (p.SalePageOn && p.SaleToken is string token)
+                    {<a class="cp-biz__qr" href="@Url.Content($"~/sp/{token}")" target="_blank" rel="noopener" title="Mở trang bán hàng (mã QR riêng của sản phẩm)" data-ta-hard><img src="@Url.Content($"~/sp/{token}/qr.png")" alt="Mã QR @p.Name" loading="lazy" /></a>}
+                </li>
+            }
+            @if (Model.TopProducts.Count == 0) {<li class="cp-muted" style="padding:12px 0">Chưa có sản phẩm bán ra trong 90 ngày.</li>}
+        </ol>
+    </section>
+</div>
+
+@if (Model.Branches.Count > 1)
+{
+    var total90 = Model.Branches.Sum(b => b.Revenue90);
+    <section class="cp-card" style="margin-bottom:14px" aria-labelledby="bizBranchTitle" data-cp-branches>
+        <div class="cp-card__head"><span class="cp-blob cp-blob--ink">@UiIcon.Render("building")</span>
+            <div><h2 id="bizBranchTitle">Doanh thu theo chi nhánh</h2><p class="cp-muted" style="margin:2px 0 0">@Model.Branches.Count workspace · tổng 90 ngày @PaymentText.Money(total90) · 30 ngày @PaymentText.Money(Model.Branches.Sum(b => b.Revenue30))</p></div></div>
+        <div class="cp-table-wrap">
+            <table class="cp-table cp-table--stack">
+                <thead><tr><th>Chi nhánh</th><th class="cp-num">30 ngày</th><th class="cp-num">90 ngày</th><th>Tỷ trọng</th><th class="cp-num">Đơn đã thu</th><th class="cp-num">Khách hàng</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var b in Model.Branches)
+                {
+                    var share = total90 == 0 ? 0 : (int)Math.Round(b.Revenue90 * 100 / total90);
+                    <tr data-cp-branch>
+                        <td data-label="Chi nhánh" class="cp-stack-title"><strong>@b.Name</strong>@if (b.IsCurrent) {<span class="cp-badge cp-badge--blue" style="margin-left:6px">Đang xem</span>}</td>
+                        <td class="cp-num" data-label="30 ngày">@PaymentText.Money(b.Revenue30)</td>
+                        <td class="cp-num" data-label="90 ngày">@PaymentText.Money(b.Revenue90)</td>
+                        <td data-label="Tỷ trọng"><div class="cp-biz__share"><span style="width:@(share)%"></span></div> @share%</td>
+                        <td class="cp-num" data-label="Đơn đã thu">@b.PaidOrders90.ToString("N0", vi)</td>
+                        <td class="cp-num" data-label="Khách hàng">@b.Customers.ToString("N0", vi)</td>
+                        <td>@if (!b.IsCurrent) {<form method="post" asp-controller="Account" asp-action="SelectCustomer"><input type="hidden" name="customerId" value="@b.Id" /><button class="cp-btn cp-btn--ghost cp-btn--sm" type="submit">@UiIcon.Render("switch-horizontal")<span>Xem</span></button></form>}</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}

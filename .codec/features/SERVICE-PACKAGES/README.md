@@ -14,3 +14,4 @@
 |---|---|---|---|---|---|---|
 | `SERVICE-PACKAGES-CHG-20261202T185628Z-82D267` | 2026-12-02 | Gói dịch vụ Hóa đơn tự động: gói, sổ sử dụng, workspace, vai trò, công nợ | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `SERVICE-PACKAGES-CHG-20261203T000013Z-19B013` | 2026-12-03 | Giai đoạn 2: sổ sử dụng, đếm mọi giao dịch tiền về, vượt gói, cảnh báo 20%/5%/hết | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `SERVICE-PACKAGES-CHG-20261203T142109Z-5749EA` | 2026-12-03 | Giá gói là giá sản phẩm bán gói (menu Zalo OA, trang bán hàng) | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |

@@ -390,9 +390,10 @@ LEFT JOIN dbo.Users xu ON xu.Id=p.CancelledBy
                 save.Parameters.AddWithValue("@over", (object?)tier?.OverageUnitPrice ?? DBNull.Value);
                 if (await save.ExecuteNonQueryAsync() == 0) { await tx.RollbackAsync(); return (ServicePackageSaveOutcome.NotFound, null); }
             }
+            var repriced = await SyncSaleProductPriceAsync(cn, tx, target, actor);
             await AuditSql.WriteOrThrowAsync(cn, tx, RequireAudit, actor, id is null ? "SERVICE_PACKAGE_CREATED" : "SERVICE_PACKAGE_UPDATED", "dbo.ServicePackages", target.ToString(), "{}",
                 AuditSql.Json(("code", input.Code), ("type", input.PackageType), ("invoices", input.InvoiceQuota), ("transactions", input.TransactionQuota),
-                    ("price", input.Price), ("validityDays", input.ValidityDays), ("active", input.IsActive), ("plan", input.IsPlan)), null);
+                    ("price", input.Price), ("validityDays", input.ValidityDays), ("active", input.IsActive), ("plan", input.IsPlan), ("productsRepriced", repriced)), null);
             await tx.CommitAsync();
             return (ServicePackageSaveOutcome.Saved, target);
         }
@@ -626,12 +627,33 @@ IF @product IS NOT NULL UPDATE dbo.CustomerProducts SET ServicePackageId=@pkg,Up
                 cmd.Parameters.AddWithValue("@actor", actor);
                 await cmd.ExecuteNonQueryAsync();
             }
+            var repriced = productId is null ? 0 : await SyncSaleProductPriceAsync(cn, tx, packageId, actor);
             await AuditSql.WriteOrThrowAsync(cn, tx, RequireAudit, actor, "SERVICE_PACKAGE_SALE_PRODUCT_SET", "dbo.ServicePackages", packageId.ToString(), "{}",
-                AuditSql.Json(("productId", productId)), null);
+                AuditSql.Json(("productId", productId), ("productsRepriced", repriced)), null);
             await tx.CommitAsync();
             return true;
         }
         catch (AuditUnavailableException) { await tx.RollbackAsync(); return false; }
+    }
+
+    /// <summary>
+    /// Operator 2026-12-03 ("Cho đồng bộ"): the package price (VAT included) is the one price. The product of T.A's catalogue
+    /// that sells the package (sale page, Zalo OA menu) takes it whenever the package is saved or the product is linked, so
+    /// the Zalo menu and the sale page never show another price. Orders already created keep their own amounts.
+    /// </summary>
+    public const string SyncSaleProductPriceSql = """
+IF COL_LENGTH(N'dbo.CustomerProducts', N'ServicePackageId') IS NOT NULL
+EXEC sp_executesql N'UPDATE p SET Price=s.Price,PriceIncludesTax=1,UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@actor
+FROM dbo.CustomerProducts p JOIN dbo.ServicePackages s ON s.Id=p.ServicePackageId
+WHERE s.Id=@pkg AND (p.Price<>s.Price OR p.PriceIncludesTax=0)', N'@pkg uniqueidentifier, @actor uniqueidentifier', @pkg=@pkg, @actor=@actor
+""";
+
+    private static async Task<int> SyncSaleProductPriceAsync(SqlConnection cn, SqlTransaction tx, Guid packageId, Guid actor)
+    {
+        await using var cmd = new SqlCommand(SyncSaleProductPriceSql, cn, tx);
+        cmd.Parameters.AddWithValue("@pkg", packageId);
+        cmd.Parameters.AddWithValue("@actor", actor);
+        return Math.Max(0, await cmd.ExecuteNonQueryAsync());
     }
 
     public async Task<ServicePurchaseOutcome> CancelAsync(Guid id, Guid? customerId, string? reason, Guid actor)

@@ -38,6 +38,7 @@ builder.Services.AddScoped<ProductSales>();   // product sale pages (/sp/{token}
 builder.Services.AddScoped<IPaymentCollectionStore, SqlPaymentCollectionStore>();
 builder.Services.AddScoped<CollectionPayments>();
 builder.Services.AddScoped<IRecurringStore, SqlRecurringStore>();
+builder.Services.AddScoped<IDashboardStatsStore, SqlDashboardStatsStore>();
 builder.Services.AddScoped<RecurringBilling>();
 TAPortal.Integrations.Branding.LogoServiceCollectionExtensions.AddLogos(builder.Services);
 builder.Services.AddScoped<TAPortal.Integrations.Tingee.IOrderInvoiceStore, TAPortal.Integrations.Tingee.SqlOrderInvoiceStore>();

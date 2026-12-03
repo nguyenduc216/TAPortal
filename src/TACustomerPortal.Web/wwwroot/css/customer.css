@@ -1360,3 +1360,34 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 /* Payment page (operator 2026-12-03): the issued invoice drawn in the page. */
 .cp-pay__inv-pages { display: grid; gap: 10px; margin: 8px 0 12px; }
 .cp-pay__inv-pages canvas { width: 100%; height: auto; background: #fff; border: 1px solid var(--cp-line); border-radius: 8px; }
+
+/* Overview business figures (operator 2026-12-03) */
+.cp-biz .cp-stat__hint { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+.cp-biz__delta { display: inline-flex; padding: 1px 6px; border-radius: 999px; font-weight: 700; font-size: 11.5px; }
+.cp-biz__delta.is-up { background: var(--cp-green-100); color: var(--cp-green-700); }
+.cp-biz__delta.is-down { background: #FEE4E2; color: var(--cp-red); }
+.cp-biz__chart { width: 100%; height: auto; display: block; }
+.cp-biz__chart .cp-biz__grid { stroke: var(--cp-line); stroke-width: 1; stroke-dasharray: 2 3; }
+.cp-biz__chart .cp-biz__base { stroke: #CBD5E1; stroke-width: 1; }
+.cp-biz__chart .cp-biz__axis { fill: var(--cp-ink-3); font-size: 11px; font-family: var(--cp-font); }
+.cp-biz__chart .cp-biz__bar path { fill: var(--cp-gold-700); transition: fill .15s; }
+.cp-biz__chart .cp-biz__bar:hover path, .cp-biz__chart .cp-biz__bar:focus path { fill: var(--cp-gold-900); }
+.cp-biz__chart .cp-biz__bar:focus { outline: none; }
+.cp-biz__table { margin-top: 8px; }
+.cp-biz__table table { margin-top: 8px; }
+.cp-biz__top { list-style: none; margin: 0; padding: 4px 16px 12px; }
+.cp-biz__top li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--cp-line); }
+.cp-biz__top li:first-child { border-top: 0; }
+.cp-biz__product { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; border-radius: var(--cp-radius-sm); padding: 4px; border: 1px solid transparent; }
+.cp-biz__product:hover { background: var(--cp-hover-bg); border-color: var(--cp-hover-line); color: inherit; }
+.cp-biz__product img, .cp-biz__noimg { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; flex: 0 0 auto; background: var(--cp-bg); display: grid; place-items: center; }
+.cp-biz__product span { min-width: 0; display: grid; }
+.cp-biz__product strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-biz__product small { color: var(--cp-ink-3); font-size: 12px; }
+.cp-biz__qr { flex: 0 0 auto; border: 1px solid var(--cp-line); border-radius: 8px; padding: 2px; background: #fff; line-height: 0; }
+.cp-biz__qr:hover { background: var(--cp-hover-bg); border-color: var(--cp-hover-line); }
+.cp-biz__qr img { width: 48px; height: 48px; }
+.cp-biz__share { display: inline-block; width: 80px; height: 6px; border-radius: 3px; background: var(--cp-bg); vertical-align: middle; overflow: hidden; }
+.cp-biz__share span { display: block; height: 100%; background: var(--cp-gold-700); border-radius: 3px; }
+.cp-paylist { width: 100%; }
+.cp-paylist td, .cp-paylist th { font-size: 13px; }

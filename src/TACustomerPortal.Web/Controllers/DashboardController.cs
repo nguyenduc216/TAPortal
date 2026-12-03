@@ -15,8 +15,25 @@ public sealed class DashboardController(ICurrentCustomerContext customer, IPayme
         var current = await customer.Get();
         if (current is null) return RedirectToAction("SelectCustomer", "Account");
         // The first-setup timeline is for the people who can do the steps (OWNER / ADMIN).
-        if (CustomerAreaController.CanManage(current)) ViewData["Setup"] = await SetupAsync(current);
+        if (CustomerAreaController.CanManage(current))
+        {
+            ViewData["Setup"] = await SetupAsync(current);
+            ViewData["Stats"] = await StatsAsync(current);
+        }
         return View(current);
+    }
+
+    /// <summary>Operator 2026-12-03: the business figures for OWNER / ADMIN; the overview still opens when they cannot be read.</summary>
+    private async Task<DashboardStats?> StatsAsync(CustomerMembership m)
+    {
+        if (services.GetService<IDashboardStatsStore>() is not { } stats
+            || !Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var userId)) return null;
+        try { return await stats.ReadAsync(m.CustomerId, userId, m.Role == "OWNER", DateTime.UtcNow, HttpContext.RequestAborted); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Dashboard figures could not be read.");
+            return null;
+        }
     }
 
     /// <summary>Where the company stands in its first setup; a part that cannot be read counts as not done yet.</summary>
