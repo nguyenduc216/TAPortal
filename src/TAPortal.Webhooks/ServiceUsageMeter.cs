@@ -31,40 +31,75 @@ public sealed class ServiceUsageMeter(IServiceUsageStore usage, IServiceProvider
         if (ServiceUsageRules.Threshold(r.Remaining, r.Total) is not int threshold) return;
         if (!await usage.ClaimAlertAsync(r.CustomerId, threshold, basis, ct)) return;
         var company = await usage.CustomerNameAsync(r.CustomerId, ct);
-        var text = ServiceUsageRules.Text(threshold, company, r.Remaining, r.Total, r.OveragePrice);
-        var mail = services.GetService<NotificationSettings>();
-        var zalo = services.GetService<ZaloOaChat>();
-        foreach (var owner in await usage.OwnersAsync(r.CustomerId, ct))
-        {
-            if (mail is not null && !string.IsNullOrWhiteSpace(owner.Email))
-            {
-                var error = await mail.SendSystemEmailAsync(owner.Email, ServiceUsageRules.Subject(threshold), $"Xin chào {owner.Name},\n\n{text}", ct);
-                if (error is not null) logger.LogWarning("SERVICE_USAGE_ALERT_EMAIL customer={Customer} threshold={T}: {Error}", r.CustomerId, threshold, error);
-            }
-            if (zalo is not null && !string.IsNullOrWhiteSpace(owner.Phone))
-            {
-                var error = await zalo.NotifyPhoneAsync(owner.Phone, text, ct);
-                if (error is not null) logger.LogInformation("SERVICE_USAGE_ALERT_ZALO customer={Customer} threshold={T}: {Error}", r.CustomerId, threshold, error);
-            }
-        }
+        await ServiceOwnerNotifier.NotifyAsync(usage, services, logger, r.CustomerId, ServiceUsageRules.Subject(threshold),
+            ServiceUsageRules.Text(threshold, company, r.Remaining, r.Total, r.OveragePrice), ct);
         logger.LogInformation("SERVICE_USAGE_ALERT customer={Customer} threshold={T} left={Left}/{Total}", r.CustomerId, threshold, r.Remaining, r.Total);
     }
 }
 
-/// <summary>Runs <see cref="ServiceUsageMeter"/> every half minute in the webhook site.</summary>
+/// <summary>Sends a notice to every owner of a company: email (Portal/system email channel) and Zalo OA chat when possible.</summary>
+public static class ServiceOwnerNotifier
+{
+    public static async Task NotifyAsync(IServiceUsageStore usage, IServiceProvider services, ILogger logger, Guid customerId, string subject, string text, CancellationToken ct)
+    {
+        var mail = services.GetService<NotificationSettings>();
+        var zalo = services.GetService<ZaloOaChat>();
+        foreach (var owner in await usage.OwnersAsync(customerId, ct))
+        {
+            if (mail is not null && !string.IsNullOrWhiteSpace(owner.Email))
+            {
+                var error = await mail.SendSystemEmailAsync(owner.Email, subject, $"Xin chào {owner.Name},\n\n{text}", ct);
+                if (error is not null) logger.LogWarning("SERVICE_OWNER_NOTICE_EMAIL customer={Customer}: {Error}", customerId, error);
+            }
+            if (zalo is not null && !string.IsNullOrWhiteSpace(owner.Phone))
+            {
+                var error = await zalo.NotifyPhoneAsync(owner.Phone, text, ct);
+                if (error is not null) logger.LogInformation("SERVICE_OWNER_NOTICE_ZALO customer={Customer}: {Error}", customerId, error);
+            }
+        }
+    }
+}
+
+/// <summary>
+/// SERVICE-PACKAGES phase 4: bills the overage of past months (one bill per company and month) and tells the owners.
+/// Checked hourly; a month is billed in the first run after it ends (Vietnam time).
+/// </summary>
+public sealed class ServiceBillingRunner(IServiceBillingStore bills, IServiceUsageStore usage, IServiceProvider services, TimeProvider clock, ILogger<ServiceBillingRunner> logger)
+{
+    public async Task<int> RunOnceAsync(CancellationToken ct = default)
+    {
+        var issued = await bills.IssueDueAsync(clock.GetUtcNow().UtcDateTime, ct);
+        foreach (var bill in issued)
+        {
+            logger.LogInformation("SERVICE_BILL_ISSUED bill={No} customer={Customer} amount={Amount}", bill.BillNo, bill.CustomerId, bill.Amount);
+            try { await ServiceOwnerNotifier.NotifyAsync(usage, services, logger, bill.CustomerId, ServiceBillingRules.NoticeSubject(bill), ServiceBillingRules.NoticeText(bill), ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "SERVICE_BILL_NOTICE_FAILED bill={No}", bill.BillNo); }
+        }
+        return issued.Count;
+    }
+}
+
+/// <summary>Runs <see cref="ServiceUsageMeter"/> every half minute and <see cref="ServiceBillingRunner"/> every hour in the webhook site.</summary>
 public sealed class ServiceUsageWorker(IServiceScopeFactory scopes, ILogger<ServiceUsageWorker> logger) : BackgroundService
 {
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan BillingInterval = TimeSpan.FromHours(1);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         logger.LogInformation("SERVICE_USAGE_WORKER_STARTED interval={Interval}", Interval);
+        var nextBilling = DateTime.UtcNow;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
                 await using var scope = scopes.CreateAsyncScope();
                 await scope.ServiceProvider.GetRequiredService<ServiceUsageMeter>().RunOnceAsync(ct: stoppingToken);
+                if (DateTime.UtcNow >= nextBilling)
+                {
+                    nextBilling = DateTime.UtcNow + BillingInterval;
+                    await scope.ServiceProvider.GetRequiredService<ServiceBillingRunner>().RunOnceAsync(stoppingToken);
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception ex) { logger.LogError(ex, "SERVICE_USAGE_WORKER_ERROR"); }

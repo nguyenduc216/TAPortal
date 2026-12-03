@@ -62,6 +62,18 @@
             try { transactionsLeft = (await packageStore.BalanceAsync(current.CustomerId)).Transactions; } catch (Exception) { transactionsLeft = null; }
         }
     }
+    // SERVICE-PACKAGES phases 3-4: sync stopped / payments waiting to be synced / overage debt, on every page.
+    TAPortal.Integrations.Billing.ServiceSyncState? syncState = null;
+    TAPortal.Shared.ServiceDebt? debt = null;
+    if (current is not null && Context.RequestServices.GetService(typeof(TAPortal.Integrations.Billing.IServiceSyncStore)) is TAPortal.Integrations.Billing.IServiceSyncStore syncStore)
+    {
+        try { syncState = await syncStore.StateAsync(current.CustomerId); } catch (Exception) { syncState = null; }
+    }
+    if (current is not null && Context.RequestServices.GetService(typeof(TAPortal.Shared.IServiceBillingStore)) is TAPortal.Shared.IServiceBillingStore billStore)
+    {
+        try { debt = await billStore.DebtAsync(current.CustomerId); } catch (Exception) { debt = null; }
+    }
+    var canManageService = current is not null && (current.Role is "OWNER" or "ADMIN");
 }
 <!doctype html>
 <html lang="vi">
@@ -155,6 +167,31 @@
                         @if (ViewData["Subtitle"] is string subtitle) {<p class="cp-sub">@subtitle</p>}
                     </div>
                 </div>
+            }
+            @if (syncState is { Blocked: true } stopped)
+            {
+                <div class="cp-flash cp-flash--error" role="alert" data-cp-sync-stopped="@stopped.Reason">@UiIcon.Render("alert-circle")<div><strong>Đồng bộ giao dịch tiền về đang tạm dừng</strong> vì @TAPortal.Integrations.Billing.ServiceSyncReason.Text(stopped.Reason). Khách vẫn chuyển khoản được nhưng đơn hàng chưa tự xác nhận đã thanh toán@(stopped.Held > 0 ? $"; {stopped.Held} giao dịch đang chờ" : "").
+                    <a href="@Url.Action("Index", "ServicePackages")">@(stopped.Reason == "OVERDUE" ? "Xem phiếu thu" : "Mua gói để mở lại")</a></div></div>
+            }
+            else if (syncState is { Held: > 0 } waiting)
+            {
+                <div class="cp-flash cp-flash--warn" role="status" data-cp-sync-held="@waiting.Held">@UiIcon.Render("refresh")<div><strong>@waiting.Held giao dịch tiền về</strong> nhận trong thời gian tạm dừng đang chờ đồng bộ.
+                    @if (canManageService)
+                    {
+                        <form method="post" action="@Url.Action("Resync", "ServicePackages")" class="cp-sync-actions">@Html.AntiForgeryToken()
+                            <button class="cp-btn cp-btn--sm cp-btn--ghost" type="submit" name="autoInvoice" value="false" data-cp-resync="manual">Đồng bộ, xuất hóa đơn tay</button>
+                            <button class="cp-btn cp-btn--sm cp-btn--primary" type="submit" name="autoInvoice" value="true" data-cp-resync="auto">Đồng bộ và xuất hóa đơn</button>
+                        </form>
+                    }
+                    else {<span>Chủ sở hữu hoặc quản trị doanh nghiệp chọn cách đồng bộ ở đây.</span>}
+                </div></div>
+            }
+            @if (debt is { Bills: > 0 } owed)
+            {
+                var daysLeft = owed.DaysLeft(DateTime.UtcNow) ?? 0;
+                <div class="cp-flash @(daysLeft <= 7 ? "cp-flash--error" : "cp-flash--warn")" role="status" data-cp-debt="@owed.Amount">@UiIcon.Render("receipt-tax")<div><strong>Công nợ phí vượt gói: @TAPortal.Shared.ServicePackageRules.Money(owed.Amount)</strong>
+                    (@owed.Bills phiếu thu). Hạn thanh toán @TAPortal.Shared.ServicePackageRules.Local(owed.StopsAtUtc, "dd/MM/yyyy")@(daysLeft > 0 ? $", còn {daysLeft} ngày trước khi tạm dừng đồng bộ" : ", đã quá hạn").
+                    <a href="@Url.Action("Index", "ServicePackages")#phieu-thu">Xem phiếu thu</a></div></div>
             }
             @if (TempData["Success"] is string flashOk) {<div class="cp-flash cp-flash--ok" role="status" data-ta-toast>@UiIcon.Render("circle-check")<div>@flashOk</div></div>}
             @if (TempData["Error"] is string flashError) {<div class="cp-flash cp-flash--error" role="alert" data-ta-toast>@UiIcon.Render("alert-circle")<div>@flashError</div></div>}

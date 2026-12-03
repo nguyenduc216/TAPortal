@@ -116,6 +116,53 @@ public sealed class ServicePackagesController(IServicePackageStore store, TimePr
         return RedirectToAction(nameof(Purchase), new { id });
     }
 
+    // ---- SERVICE-PACKAGES phase 4: overage bills ---------------------------------------------------------------
+
+    [Authorize(Policy = AdminPermissions.Policy.PurchasesView)]
+    public async Task<IActionResult> Bills(string? status, [FromServices] IServiceBillingStore bills)
+    {
+        status = ServiceBillStatus.All.Contains(status ?? "") ? status : null;
+        var now = clock.GetUtcNow().UtcDateTime;
+        try { return View(new ServiceBillsVm(await bills.BillsAsync(null, status, 500), status, now, null)); }
+        catch (SqlException ex) { logger.LogError(ex, "SERVICE_BILLS_UNAVAILABLE"); return View(new ServiceBillsVm([], status, now, StoreUnavailable)); }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Policy = AdminPermissions.Policy.PurchasesManage)]
+    public async Task<IActionResult> ConfirmBill(Guid id, ServiceBillConfirmInput input, [FromServices] IServiceBillingStore bills)
+    {
+        if (UsersController.ActorId(User) is not Guid actor) return Forbid();
+        if (!ServicePaymentMethods.All.Any(m => m.Code == input.Method) || input.PaidAmount <= 0)
+        {
+            TempData["Error"] = "Số tiền hoặc hình thức thanh toán không hợp lệ.";
+            return RedirectToAction(nameof(Bills));
+        }
+        ReportBill(await bills.ConfirmPaidAsync(id, input, actor), "Đã xác nhận thanh toán phiếu thu. Nếu đồng bộ của khách đang tạm dừng vì công nợ, đồng bộ mở lại ngay.");
+        return RedirectToAction(nameof(Bills));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Policy = AdminPermissions.Policy.PurchasesManage)]
+    public async Task<IActionResult> CancelBill(Guid id, string? reason, [FromServices] IServiceBillingStore bills)
+    {
+        if (UsersController.ActorId(User) is not Guid actor) return Forbid();
+        ReportBill(await bills.CancelAsync(id, reason, actor), "Đã hủy phiếu thu.");
+        return RedirectToAction(nameof(Bills));
+    }
+
+    private void ReportBill(ServiceBillOutcome outcome, string success)
+    {
+        switch (outcome)
+        {
+            case ServiceBillOutcome.Done: TempData["Success"] = success; break;
+            case ServiceBillOutcome.NotIssued: TempData["Error"] = "Phiếu thu không còn ở trạng thái chờ thanh toán."; break;
+            case ServiceBillOutcome.AuditUnavailable: TempData["Error"] = AuditUnavailable; break;
+            default: TempData["Error"] = "Không tìm thấy phiếu thu."; break;
+        }
+    }
+
     private const string AuditUnavailable = "Không ghi được nhật ký kiểm toán nên thay đổi chưa được lưu.";
 
     private void Report(ServicePurchaseOutcome outcome, string success)

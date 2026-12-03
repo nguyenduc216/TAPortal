@@ -223,6 +223,37 @@ else
     }
 </section>
 
+<div class="cp-section" id="phieu-thu"><h2>Phiếu thu phí vượt gói</h2><p>Cuối mỗi tháng, phí vượt gói được cộng lại thành một phiếu thu. Mua thêm gói chỉ cộng thêm lượt giao dịch, không trừ vào phiếu thu. Phiếu thu quá @ServiceBillingRules.GraceDays ngày chưa thanh toán thì hệ thống tạm dừng đồng bộ giao dịch tiền về.</p></div>
+<section class="cp-card" data-sp-bills>
+    @if ((Model.Bills?.Count ?? 0) == 0)
+    {
+        <div class="cp-empty" data-sp-bills-empty>@UiIcon.Render("receipt-tax")<p>Chưa có phiếu thu phí vượt gói.</p></div>
+    }
+    else
+    {
+        <div class="cp-table-wrap">
+            <table class="cp-table">
+                <thead><tr><th>Số phiếu</th><th>Tháng</th><th>Giao dịch vượt</th><th>Số tiền</th><th>Hạn thanh toán</th><th>Trạng thái</th><th>Hóa đơn</th></tr></thead>
+                <tbody>
+                @foreach (var bill in Model.Bills!)
+                {
+                    var (bl, bt) = ServiceBillStatus.Display(bill.Status, bill.IsOverdue(Model.NowUtc));
+                    <tr data-sp-bill="@bill.BillNo">
+                        <td><span class="cp-code">@bill.BillNo</span></td>
+                        <td>@bill.Period</td>
+                        <td>@bill.Quantity.ToString("#,##0")</td>
+                        <td><strong>@ServicePackageRules.Money(bill.Amount)</strong></td>
+                        <td>@ServicePackageRules.Local(ServiceBillingRules.StopsAtUtc(bill.DueAtUtc), "dd/MM/yyyy")</td>
+                        <td><span class="cp-badge @Badge(bt)">@bl</span></td>
+                        <td>@(bill.InvoiceNo ?? "—")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
 <div class="cp-section"><h2>Lịch sử mua gói</h2></div>
 <section class="cp-card">
     @if (Model.Purchases.Count == 0)

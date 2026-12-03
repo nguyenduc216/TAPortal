@@ -26,6 +26,9 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["Database:ConnectionString"
     // SERVICE-PACKAGES phase 2: every incoming transaction is counted against the company's package (ServiceUsageMeter).
     builder.Services.AddScoped<IServiceUsageStore, SqlServiceUsageStore>();
     builder.Services.AddScoped<TAPortal.Webhooks.ServiceUsageMeter>();
+    // SERVICE-PACKAGES phase 4: monthly overage bills (ServiceBillingRunner, hourly in the same worker).
+    builder.Services.AddScoped<IServiceBillingStore, SqlServiceBillingStore>();
+    builder.Services.AddScoped<TAPortal.Webhooks.ServiceBillingRunner>();
     builder.Services.AddHostedService<TAPortal.Webhooks.ServiceUsageWorker>();
 }
 builder.Services.AddTingee(builder.Configuration);

@@ -219,7 +219,7 @@ public sealed class SafeServicePackagesTests
     {
         using var f = Factory("STAFF", out _);
         var c = Client(f);
-        foreach (var path in new[] { "/servicepackages", "/servicepackages/purchases", "/servicepackages/create" })
+        foreach (var path in new[] { "/servicepackages", "/servicepackages/purchases", "/servicepackages/create", "/servicepackages/bills" })
             Assert.NotEqual(HttpStatusCode.OK, (await c.GetAsync(path)).StatusCode);
     }
 

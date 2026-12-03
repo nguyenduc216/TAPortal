@@ -86,6 +86,26 @@ public sealed class SafeTingeePaymentProcessorTests
         Assert.Empty(tingee.DeletedQrs);
     }
 
+    // SERVICE-PACKAGES phase 3 (operator 2026-12-03): while the company's sync is stopped its payments are held, not applied;
+    // once released they are applied as usual.
+    [Fact]
+    public async Task PaymentsOfACompanyWhoseSyncIsStoppedAreHeldUntilReleased()
+    {
+        var (ledger, _, processor) = Setup();
+        ledger.Orders.Add(Order("DH261105-0001", 100_000));
+        ledger.Add(1, """{"transactionCode":"FT1","amount":100000,"content":"DH2611050001","accountNumber":"12345678"}""");
+        ledger.Stopped = true;
+        Assert.Equal(0, await processor.RunOnceAsync());
+        Assert.Equal("HELD", ledger.Rows[1].Status);
+        Assert.Empty(ledger.Transactions);
+        Assert.Equal(0, ledger.Orders.Single().PaidAmount);
+
+        ledger.Stopped = false;
+        ledger.Rows[1].Status = TingeeInboxStatus.Received;   // released by the company after buying
+        Assert.Equal(1, await processor.RunOnceAsync());
+        Assert.Equal(TingeeOrderStatus.Paid, ledger.Orders.Single().Status);
+    }
+
     [Fact]
     public async Task DynamicQrPaymentsAreCountedByTheSystemAndReconciledWithThePartnerTotal()
     {
@@ -204,6 +224,15 @@ public sealed class SafeTingeePaymentProcessorTests
         public List<TingeePaymentCandidate> Orders { get; } = [];
         public List<Tx> Transactions { get; } = [];
         public Exception? CandidatesError { get; set; }
+        /// <summary>SERVICE-PACKAGES phase 3: the company's sync is stopped, so payments are held.</summary>
+        public bool Stopped { get; set; }
+
+        public Task<bool> HoldIfStoppedAsync(long inboxId, TingeePaymentNotice notice, CancellationToken ct)
+        {
+            if (!Stopped) return Task.FromResult(false);
+            Rows[inboxId].Status = "HELD";
+            return Task.FromResult(true);
+        }
 
         public void Add(long id, string body) => Rows[id] = new Row(body);
 

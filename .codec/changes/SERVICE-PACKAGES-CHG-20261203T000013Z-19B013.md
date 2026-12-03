@@ -19,6 +19,23 @@ Giai đoạn 2, theo đặc tả mục 4 và 5:
 - Trang Gói dịch vụ của doanh nghiệp: mục "Sổ sử dụng" (tổng theo tháng, 50 giao dịch gần nhất).
 Bộ đếm chạy nền ở site webhook mỗi 30 giây, tách khỏi luồng xử lý tiền về: lỗi bộ đếm không ảnh hưởng đơn hàng.
 
+Giai đoạn 3 (đặc tả mục 5), cùng change này:
+- Tạm dừng đồng bộ khi doanh nghiệp không phải "không giới hạn", không còn lượt trong lần mua đã thanh toán còn hạn và gói hiện tại không có giá vượt gói
+  (Cơ bản hết lượt, hoặc chưa mua gói), hoặc có phiếu thu vượt gói quá 30 ngày chưa thanh toán (`ServiceSyncSql.BlockReason`).
+- Khi tạm dừng, webhook tiền về của tài khoản thuộc doanh nghiệp đó chuyển HELD (giữ lại, không áp vào đơn, không ghi giao dịch, không tính lượt).
+  Khách vẫn quét QR, chuyển khoản bình thường.
+- Mở lại (mua gói / trả phiếu thu): chủ sở hữu hoặc quản trị chọn (a) "Đồng bộ, xuất hóa đơn tay" (NoAutoInvoice=1: đơn đủ tiền không tự xuất hóa đơn)
+  hoặc (b) "Đồng bộ và xuất hóa đơn" (như thường lệ). Các giao dịch được xử lý lại và tính lượt khi đó.
+- Thông báo trên mọi trang Hóa đơn tự động: đang tạm dừng (lý do, số giao dịch chờ), hoặc có giao dịch chờ đồng bộ với 2 nút (a)/(b).
+
+Giai đoạn 4 (đặc tả mục 6), cùng change này:
+- Sau mỗi tháng (giờ Việt Nam), worker webhook (mỗi giờ) lập 1 phiếu thu dbo.ServiceOverageBills cho mỗi doanh nghiệp có giao dịch OVERAGE
+  (số PT-yyyyMM-<mã KH>, số giao dịch, tổng tiền), gắn các dòng sổ sử dụng vào phiếu, gửi email + Zalo OA cho chủ tài khoản.
+- Mua thêm gói chỉ cộng lượt, không trừ nợ. Phiếu ISSUED quá 30 ngày kể từ ngày lập: tạm dừng đồng bộ (giai đoạn 3) tới khi thanh toán.
+- Thông báo công nợ trên mọi trang: số tiền, số phiếu, hạn, số ngày còn lại trước khi tạm dừng. Trang Gói dịch vụ: mục "Phiếu thu phí vượt gói".
+- Admin: menu "Phiếu thu vượt gói" (quyền PACKAGES purchases): lọc trạng thái, xác nhận đã thu (số tiền, hình thức, mã tham chiếu, số hóa đơn T.A), hủy; có nhật ký kiểm toán.
+- Hóa đơn điện tử của T.A cho phiếu thu: kế toán T.A xuất trên hệ thống hóa đơn của T.A rồi nhập số hóa đơn khi xác nhận (chưa tự động).
+
 ## File thay đổi (relative path, thao tác ADD/MODIFY/DELETE)
 - ADD `database/migrations/093-service-usage-ledger.sql`, `database/scripts/173-verify-service-usage-ledger.sql`, `database/scripts/174-rollback-service-usage-ledger.sql`:
   bảng ServiceUsageEntries (UNIQUE PaymentTransactionId), ServiceUsageAlerts (UNIQUE CustomerId+Threshold+BasisPurchaseId), ServiceUsageState (1 dòng).
@@ -26,7 +43,19 @@ Bộ đếm chạy nền ở site webhook mỗi 30 giây, tách khỏi luồng x
 - ADD `src/TAPortal.Webhooks/ServiceUsageMeter.cs`: ServiceUsageMeter, ServiceUsageWorker. MODIFY `src/TAPortal.Webhooks/Program.cs` (đăng ký).
 - MODIFY `src/TAPortal.Integrations/Notifications/ZaloOaChat.cs`: NotifyPhoneAsync (tin OA chat tới số đã liên kết, trong cửa sổ 7 ngày).
 - MODIFY `src/TACustomerPortal.Web/Controllers/ServicePackagesController.cs`, `Models/ServicePackageModels.cs`, `Views/ServicePackages/Index.cshtml`, `Program.cs`: mục Sổ sử dụng.
-- ADD `tests/TACustomerPortal.Tests/SafeServiceUsageTests.cs`: 12 test.
+- ADD `tests/TACustomerPortal.Tests/SafeServiceUsageTests.cs`.
+Giai đoạn 3-4:
+- ADD `database/migrations/094-service-sync-and-overage-bills.sql`, `database/scripts/175-verify-service-sync-and-overage-bills.sql`, `database/scripts/176-rollback-service-sync-and-overage-bills.sql`:
+  CK_TWI_Status thêm HELD; TingeeWebhookInbox.HeldCustomerId/HeldAt/NoAutoInvoice; bảng ServiceOverageBills; ServiceUsageEntries.BillId.
+- ADD `src/TAPortal.Integrations/Tingee/ServiceSync.cs` (IServiceSyncStore, ServiceSyncSql.BlockReason); MODIFY `TingeePayments.cs` (HoldIfStoppedAsync trước khi khớp đơn),
+  `SqlTingeePaymentLedger.cs` (HoldIfStoppedAsync; ApplyAsync/ApplyCollectionAsync không đưa hóa đơn vào hàng chờ khi NoAutoInvoice=1).
+- ADD `src/TAPortal.Shared/ServiceBilling.cs` (IServiceBillingStore, SqlServiceBillingStore, ServiceBillingRules).
+- MODIFY `src/TAPortal.Webhooks/ServiceUsageMeter.cs` (ServiceOwnerNotifier, ServiceBillingRunner), `Program.cs`.
+- MODIFY `src/TACustomerPortal.Web/Views/Shared/_Layout.cshtml` (thông báo tạm dừng / chờ đồng bộ / công nợ), `wwwroot/css/customer.css`,
+  `Controllers/ServicePackagesController.cs` (Resync), `Views/ServicePackages/Index.cshtml` (Phiếu thu phí vượt gói), `Program.cs`.
+- ADD `src/TAPortal.Web/Views/ServicePackages/Bills.cshtml`; MODIFY `Controllers/ServicePackagesController.cs` (Bills, ConfirmBill, CancelBill), `Models/ServicePackageModels.cs`,
+  `Views/Shared/_Layout.cshtml` (menu), `Program.cs`.
+- MODIFY tests: `SafeTingeePaymentProcessorTests.cs` (giữ giao dịch khi tạm dừng), `SafeServicePackagesTests.cs` (quyền trang phiếu thu), `SafeServiceUsageTests.cs`.
 
 ## Migration SQL (KHÔNG tự chạy)
 - Database: TAPortalSys
@@ -36,9 +65,12 @@ Bộ đếm chạy nền ở site webhook mỗi 30 giây, tách khỏi luồng x
 - Execution: 093 EXECUTED 2026-12-03T00:04:38Z bằng `deploy/windows/Invoke-TAMigrations.ps1 -Plan 093:173:174`: pre-check NOT_APPLIED;
   dry-run PASS/NOT_APPLIED, @@TRANCOUNT=0; gates 1024/1024; chạy thật, verify PASS.
   Log: `.codec/reports/SERVICE-PACKAGES-CHG-20261203T000013Z-19B013-migrations-20261203T000056Z.log`.
+- 094 EXECUTED 2026-12-03T00:27:00Z (`-Plan 094:175:176`): pre-check NOT_APPLIED; dry-run PASS/NOT_APPLIED, @@TRANCOUNT=0; lần chạy gates đầu
+  FAIL (view khách có chữ namespace đối tác, ô nhập thiếu icon) nên không chạy thật; sửa xong gates 1029/1029; chạy thật, verify PASS.
+  Kiểm tra chỉ đọc sau đó: biểu thức tạm dừng cho T.A = NULL (mở), cho doanh nghiệp chưa có gói = NO_QUOTA; 0 HELD, 0 phiếu thu.
 
 ## Test và kết quả
-- `dotnet build TAPortal.sln -c Release`: 0 lỗi. Safe tests: 1024/1024 pass (gồm 12 test mới SafeServiceUsageTests).
+- `dotnet build TAPortal.sln -c Release`: 0 lỗi. Safe tests: 1024/1024 pass (giai đoạn 2), 1029/1029 pass (giai đoạn 3-4).
 
 ## Publish
 - Project:

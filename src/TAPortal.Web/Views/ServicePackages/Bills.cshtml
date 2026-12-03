@@ -1,0 +1,69 @@
+@model ServiceBillsVm
+@{
+    ViewData["Title"] = "Phiếu thu vượt gói";
+    ViewData["Subtitle"] = "Phí vượt gói hàng tháng của khách hàng (Tiêu chuẩn, Doanh nghiệp). Phiếu thu quá 30 ngày chưa thanh toán làm tạm dừng đồng bộ giao dịch của khách.";
+    ViewData["PageIcon"] = "file-invoice";
+    string Tone(string tone) => tone switch { "success" => "ta-badge--success", "warning" => "ta-badge--warning", "danger" => "ta-badge--danger", _ => "ta-badge--neutral" };
+}
+@if (Model.StoreError is not null)
+{
+    <div class="ta-alert ta-alert--danger mb-3" role="alert" data-sb-store-error>@UiIcon.Render("database-off")<div class="ta-alert__body">@Model.StoreError</div></div>
+}
+<section class="card ta-table-card" aria-label="Phiếu thu vượt gói">
+    <form class="ta-table-toolbar d-flex flex-wrap gap-2 align-items-center" method="get" asp-action="Bills">
+        <select class="form-select w-auto" name="status" aria-label="Trạng thái">
+            <option value="">Tất cả trạng thái</option>
+            @foreach (var s in ServiceBillStatus.All) {<option value="@s" selected="@(s == Model.Status)">@ServiceBillStatus.Display(s, false).Label</option>}
+        </select>
+        <button class="btn" type="submit">@UiIcon.Render("search")<span>Lọc</span></button>
+    </form>
+    @if (Model.Bills.Count == 0)
+    {
+        <div class="ta-empty" data-sb-empty><span class="ta-empty__icon">@UiIcon.Render("file-invoice")</span><p class="ta-empty__title">Chưa có phiếu thu</p><p class="ta-empty__text">Phiếu thu được lập tự động sau mỗi tháng cho khách hàng có giao dịch vượt gói.</p></div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table ta-table mb-0" data-sb-bills>
+                <thead><tr><th>Số phiếu</th><th>Khách hàng</th><th>Tháng</th><th class="text-end">Giao dịch</th><th class="text-end">Số tiền</th><th>Hạn (tạm dừng từ)</th><th>Trạng thái</th><th>Thanh toán / hóa đơn</th></tr></thead>
+                <tbody>
+                    @foreach (var b in Model.Bills)
+                    {
+                        var (label, tone) = ServiceBillStatus.Display(b.Status, b.IsOverdue(Model.NowUtc));
+                        <tr data-sb-bill="@b.BillNo">
+                            <td data-label="Số phiếu"><span class="ta-code">@b.BillNo</span></td>
+                            <td data-label="Khách hàng"><strong>@b.CustomerCode</strong><div class="text-secondary small">@b.CustomerName</div></td>
+                            <td data-label="Tháng">@b.Period</td>
+                            <td data-label="Giao dịch" class="text-end">@b.Quantity.ToString("#,##0")</td>
+                            <td data-label="Số tiền" class="text-end">@ServicePackageRules.Money(b.Amount)</td>
+                            <td data-label="Hạn">@ServicePackageRules.Local(ServiceBillingRules.StopsAtUtc(b.DueAtUtc), "dd/MM/yyyy")</td>
+                            <td data-label="Trạng thái"><span class="ta-badge @Tone(tone)">@label</span></td>
+                            <td data-label="Thanh toán">
+                                @if (b.Status == ServiceBillStatus.Issued)
+                                {
+                                    <form method="post" asp-action="ConfirmBill" asp-route-id="@b.Id" class="d-flex flex-wrap gap-1 align-items-center">
+                                        <div class="ta-input-icon">@UiIcon.Render("cash")<input class="form-control form-control-sm" name="PaidAmount" type="number" min="1" step="1" value="@b.Amount.ToString("0")" aria-label="Số tiền đã thu" /></div>
+                                        <select class="form-select form-select-sm w-auto" name="Method" aria-label="Hình thức">@foreach (var (code, text) in ServicePaymentMethods.All) {<option value="@code">@text</option>}</select>
+                                        <div class="ta-input-icon">@UiIcon.Render("hash")<input class="form-control form-control-sm" name="Reference" maxlength="100" placeholder="Mã tham chiếu" aria-label="Mã tham chiếu" /></div>
+                                        <div class="ta-input-icon">@UiIcon.Render("file-invoice")<input class="form-control form-control-sm" name="InvoiceNo" maxlength="50" placeholder="Số hóa đơn" aria-label="Số hóa đơn" /></div>
+                                        <button class="btn btn-sm btn-primary" type="submit">@UiIcon.Render("check")<span>Đã thu</span></button>
+                                    </form>
+                                    <form method="post" asp-action="CancelBill" asp-route-id="@b.Id" class="mt-1" onsubmit="return confirm('Hủy phiếu thu @b.BillNo?')">
+                                        <input type="hidden" name="reason" value="Hủy bởi T.A" />
+                                        <button class="btn btn-sm btn-ghost" type="submit">@UiIcon.Render("x")<span>Hủy</span></button>
+                                    </form>
+                                }
+                                else if (b.Status == ServiceBillStatus.Paid)
+                                {
+                                    <span>@ServicePackageRules.Money(b.PaidAmount) · @ServicePaymentMethods.Label(b.PaymentMethod) · @ServicePackageRules.Local(b.PaidAtUtc)</span>
+                                    @if (b.InvoiceNo is not null) {<div class="text-secondary small">Hóa đơn: @b.InvoiceNo</div>}
+                                }
+                                else {<span class="text-secondary small">@b.CancelReason</span>}
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

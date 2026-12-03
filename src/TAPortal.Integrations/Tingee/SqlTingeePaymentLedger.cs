@@ -1,3 +1,4 @@
+using TAPortal.Integrations.Billing;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -82,6 +83,33 @@ WHERE o.CreatedAt<=@received
 
     private static string? Cut(string? text, int max) => text is null ? null : text.Length <= max ? text : text[..max];
 
+    /// <summary>
+    /// SERVICE-PACKAGES phase 3: when the single company owning the receiving account has its sync stopped
+    /// (<see cref="ServiceSyncSql.BlockReason"/>), the webhook becomes HELD for that company and nothing else changes.
+    /// </summary>
+    public async Task<bool> HoldIfStoppedAsync(long inboxId, TingeePaymentNotice notice, CancellationToken ct)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = new SqlCommand($"""
+IF COL_LENGTH(N'dbo.TingeeWebhookInbox',N'HeldCustomerId') IS NULL BEGIN SELECT 0; RETURN; END
+DECLARE @owners int, @sc uniqueidentifier;
+SELECT @owners=COUNT(DISTINCT b.CustomerId) FROM dbo.CustomerBankAccounts b
+WHERE b.Status<>'DELETED' AND ((@va IS NOT NULL AND b.VaAccountNumber=@va) OR (@acc IS NOT NULL AND (b.VaAccountNumber=@acc OR b.AccountNumber=@acc)));
+IF @owners<>1 BEGIN SELECT 0; RETURN; END
+SELECT TOP 1 @sc=b.CustomerId FROM dbo.CustomerBankAccounts b
+WHERE b.Status<>'DELETED' AND ((@va IS NOT NULL AND b.VaAccountNumber=@va) OR (@acc IS NOT NULL AND (b.VaAccountNumber=@acc OR b.AccountNumber=@acc)));
+DECLARE @reason varchar(20);
+EXEC sp_executesql N'SELECT @r={ServiceSyncSql.BlockReason.Replace("'", "''")}', N'@sc uniqueidentifier,@r varchar(20) OUTPUT', @sc=@sc, @r=@reason OUTPUT;
+IF @reason IS NULL BEGIN SELECT 0; RETURN; END
+EXEC sp_executesql N'UPDATE dbo.TingeeWebhookInbox SET Status=''HELD'',HeldCustomerId=@sc,HeldAt=SYSUTCDATETIME(),LastError=@why WHERE Id=@id AND Status=''RECEIVED''; SELECT @@ROWCOUNT;',
+ N'@sc uniqueidentifier,@id bigint,@why nvarchar(200)', @sc=@sc, @id=@id, @why=@reason;
+""", cn);
+        cmd.Parameters.AddWithValue("@id", inboxId);
+        cmd.Parameters.AddWithValue("@acc", (object?)Cut(notice.AccountNumber, 50) ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@va", (object?)Cut(notice.VaAccountNumber, 50) ?? DBNull.Value);
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct)) == 1;
+    }
+
     public async Task<bool> ApplyAsync(TingeePaymentApplication p, CancellationToken ct)
     {
         await using var cn = await Open(ct);
@@ -90,10 +118,11 @@ SET XACT_ABORT ON;
 BEGIN TRAN;
 UPDATE dbo.TingeeWebhookInbox SET Status='PROCESSED',ProcessedAt=SYSUTCDATETIME(),Attempts=Attempts+1,LastError=@note WHERE Id=@id AND Status='RECEIVED';
 IF @@ROWCOUNT=0 BEGIN ROLLBACK; SELECT 0; RETURN; END
+DECLARE @noAuto bit = ISNULL((SELECT NoAutoInvoice FROM dbo.TingeeWebhookInbox WHERE Id=@id),0);
 UPDATE dbo.CustomerOrders SET PaidAmount=@paid,Status=@status,
  PartnerPaidAmount=CASE WHEN @partner IS NULL THEN PartnerPaidAmount ELSE @partner END,
  PartnerCheckedAt=CASE WHEN @partner IS NULL THEN PartnerCheckedAt ELSE SYSUTCDATETIME() END,
- InvoiceStatus=CASE WHEN @status='PAID' AND AutoIssueInvoice=1 AND InvoiceStatus='NONE' THEN 'PENDING' ELSE InvoiceStatus END,
+ InvoiceStatus=CASE WHEN @status='PAID' AND AutoIssueInvoice=1 AND InvoiceStatus='NONE' AND @noAuto=0 THEN 'PENDING' ELSE InvoiceStatus END,
  PaidAt=CASE WHEN @paid>=Amount AND PaidAt IS NULL THEN SYSUTCDATETIME() ELSE PaidAt END,
  LastError=NULL,UpdatedAt=SYSUTCDATETIME()
 WHERE Id=@order AND CustomerId=@c AND PaidAmount=@expected AND Status=@expectedStatus;
@@ -173,6 +202,7 @@ SET XACT_ABORT ON;
 BEGIN TRAN;
 UPDATE dbo.TingeeWebhookInbox SET Status='PROCESSED',ProcessedAt=SYSUTCDATETIME(),Attempts=Attempts+1,LastError=@note WHERE Id=@id AND Status='RECEIVED';
 IF @@ROWCOUNT=0 BEGIN ROLLBACK; SELECT 0; RETURN; END
+DECLARE @noAuto bit = ISNULL((SELECT NoAutoInvoice FROM dbo.TingeeWebhookInbox WHERE Id=@id),0);
 UPDATE dbo.PaymentCollections SET PaidAmount=@paid,Status=@status,
  PartnerPaidAmount=CASE WHEN @partner IS NULL THEN PartnerPaidAmount ELSE @partner END,
  PartnerCheckedAt=CASE WHEN @partner IS NULL THEN PartnerCheckedAt ELSE SYSUTCDATETIME() END,
@@ -185,7 +215,7 @@ IF @@ROWCOUNT=0 BEGIN ROLLBACK; SELECT 0; RETURN; END
         for (var i = 0; i < p.Allocations.Count; i++)
             sql.Append($"""
 UPDATE dbo.CustomerOrders SET PaidAmount=@after{i},Status=@st{i},
- InvoiceStatus=CASE WHEN @st{i}='PAID' AND AutoIssueInvoice=1 AND InvoiceStatus='NONE' THEN 'PENDING' ELSE InvoiceStatus END,
+ InvoiceStatus=CASE WHEN @st{i}='PAID' AND AutoIssueInvoice=1 AND InvoiceStatus='NONE' AND @noAuto=0 THEN 'PENDING' ELSE InvoiceStatus END,
  PaidAt=CASE WHEN @after{i}>=Amount AND PaidAt IS NULL THEN SYSUTCDATETIME() ELSE PaidAt END,
  LastError=NULL,UpdatedAt=SYSUTCDATETIME()
 WHERE Id=@o{i} AND CustomerId=@c AND PaidAmount=@before{i} AND Status=@was{i};

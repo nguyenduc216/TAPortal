@@ -196,6 +196,11 @@ public interface ITingeePaymentLedger
     /// (the webhook stays pending and is retried).
     /// </summary>
     Task<bool> ApplyAsync(TingeePaymentApplication payment, CancellationToken ct);
+    /// <summary>
+    /// SERVICE-PACKAGES phase 3: true when the company owning the receiving account has its sync stopped; the webhook is then
+    /// HELD for it (released by the company after buying) and no order or transaction changes.
+    /// </summary>
+    Task<bool> HoldIfStoppedAsync(long inboxId, TingeePaymentNotice notice, CancellationToken ct) => Task.FromResult(false);
     /// <summary>Payment collections (migration 069) on the receiving account, or whose dynamic QR billId is in the webhook; only those created before it arrived.</summary>
     Task<IReadOnlyList<TingeeCollectionCandidate>> CollectionCandidatesAsync(TingeePaymentNotice notice, DateTime receivedAtUtc, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<TingeeCollectionCandidate>>([]);
@@ -283,6 +288,13 @@ public sealed class TingeePaymentProcessor(ITingeePaymentLedger ledger, ITingeeA
         if (notice.Amount <= 0)
         {
             await ledger.RecordAsync(id, notice, pending.ReceivedAtUtc, TingeeInboxStatus.Unmatched, PaymentTxStatus.Unmatched, "Số tiền giao dịch không hợp lệ", ct);
+            return false;
+        }
+
+        // SERVICE-PACKAGES phase 3: the company's sync is stopped (no transaction left, or overage debt overdue): held, not applied.
+        if (await ledger.HoldIfStoppedAsync(id, notice, ct))
+        {
+            logger.LogInformation("TINGEE_PAYMENT_HELD inbox={Id} tx={Tx} amount={Amount}", id, notice.TransactionCode, notice.Amount);
             return false;
         }
 

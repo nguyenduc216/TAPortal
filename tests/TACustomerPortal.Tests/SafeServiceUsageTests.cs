@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
+using TAPortal.Integrations.Billing;
 using TAPortal.Shared;
 using Xunit;
 using Meter = webhooks::TAPortal.Webhooks.ServiceUsageMeter;
@@ -90,6 +91,131 @@ public sealed class SafeServiceUsageTests
         Assert.Contains("Vượt gói", html);
         Assert.Contains("Không khớp đơn", html);
         Assert.Contains("GD0001", html);
+    }
+
+    // ---- phase 4: overage bills ----------------------------------------------------------------------------
+    [Fact]
+    public void BillsCoverPastVietnamMonthsAndStopTheSyncThirtyDaysAfterIssue()
+    {
+        // 2026-12-31 17:30 UTC is already 1 January in Vietnam: December can be billed.
+        Assert.Equal(new DateTime(2026, 12, 31, 17, 0, 0, DateTimeKind.Utc), ServiceBillingRules.MonthStartUtc(new DateTime(2026, 12, 31, 17, 30, 0, DateTimeKind.Utc)));
+        Assert.Equal(new DateTime(2026, 11, 30, 17, 0, 0, DateTimeKind.Utc), ServiceBillingRules.MonthStartUtc(new DateTime(2026, 12, 31, 16, 59, 0, DateTimeKind.Utc)));
+        Assert.Equal("PT-202612-KH0001", ServiceBillingRules.BillNo(2026, 12, "KH0001"));
+        Assert.Equal(30, ServiceBillingRules.BillNo(2026, 12, new string('X', 40)).Length);
+
+        var issued = new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var bill = Bill(ServiceBillStatus.Issued, issued);
+        Assert.False(bill.IsOverdue(issued.AddDays(29)));
+        Assert.True(bill.IsOverdue(issued.AddDays(30)));
+        Assert.False((bill with { Status = ServiceBillStatus.Paid }).IsOverdue(issued.AddDays(60)));
+        var debt = new ServiceDebt(1200, 1, issued);
+        Assert.Equal(20, debt.DaysLeft(issued.AddDays(10)));
+        Assert.Equal(0, debt.DaysLeft(issued.AddDays(45)));
+        Assert.Null(ServiceDebt.None.DaysLeft(issued));
+
+        var text = ServiceBillingRules.NoticeText(bill);
+        Assert.Contains("1.200đ", text);
+        Assert.Contains("không trừ vào phiếu thu", text);
+        Assert.Contains("Hóa đơn tự động", text);
+    }
+
+    // ---- phase 3 + 4 on the company's pages --------------------------------------------------------------
+    [Fact]
+    public async Task StoppedSyncAndDebtShowOnEveryPage()
+    {
+        var sync = new MemorySync { State = new(true, ServiceSyncReason.NoQuota, 3, DateTime.UtcNow) };
+        var billing = new MemoryBilling();
+        billing.Bills.Add(Bill(ServiceBillStatus.Issued, DateTime.UtcNow.AddDays(-25)));
+        using var f = With(SafeCustomerPaymentsTests.Factory("OWNER", out _, out _), sync, billing);
+        var html = WebUtility.HtmlDecode(await SafeCustomerPaymentsTests.Client(f).GetStringAsync("/orders"));
+        Assert.Contains("data-cp-sync-stopped=\"NO_QUOTA\"", html);
+        Assert.Contains("3 giao dịch đang chờ", html);
+        Assert.Contains("data-cp-debt=\"1200\"", html);
+        Assert.Contains("còn 5 ngày trước khi tạm dừng đồng bộ", html);
+        Assert.DoesNotContain("data-cp-resync", html);   // nothing to release while stopped
+        var page = WebUtility.HtmlDecode(await SafeCustomerPaymentsTests.Client(f).GetStringAsync("/servicepackages"));
+        Assert.Contains("data-sp-bill=\"PT-202612-KH0001\"", page);
+    }
+
+    [Fact]
+    public async Task OwnersReleaseHeldPaymentsWithTheChosenInvoiceMode()
+    {
+        var sync = new MemorySync { State = new(false, null, 4, DateTime.UtcNow) };
+        using var f = With(SafeCustomerPaymentsTests.Factory("OWNER", out _, out _), sync, new MemoryBilling());
+        var c = SafeCustomerPaymentsTests.Client(f);
+        var html = WebUtility.HtmlDecode(await c.GetStringAsync("/orders"));
+        Assert.Contains("data-cp-sync-held=\"4\"", html);
+        Assert.Contains("data-cp-resync=\"manual\"", html);
+        Assert.Contains("data-cp-resync=\"auto\"", html);
+        var token = WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value);
+        var response = await c.PostAsync("/servicepackages/resync", new FormUrlEncodedContent(new Dictionary<string, string> { ["autoInvoice"] = "false", ["__RequestVerificationToken"] = token }));
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal([false], sync.Releases);
+
+        sync.State = new(true, ServiceSyncReason.Overdue, 4, DateTime.UtcNow);
+        await c.PostAsync("/servicepackages/resync", new FormUrlEncodedContent(new Dictionary<string, string> { ["autoInvoice"] = "true", ["__RequestVerificationToken"] = token }));
+        Assert.Equal([false], sync.Releases);   // still stopped: nothing released
+    }
+
+    [Fact]
+    public async Task ViewersSeeHeldPaymentsButCannotRelease()
+    {
+        var sync = new MemorySync { State = new(false, null, 2, DateTime.UtcNow) };
+        using var f = With(SafeCustomerPaymentsTests.Factory("VIEWER", out _, out _), sync, new MemoryBilling());
+        var c = SafeCustomerPaymentsTests.Client(f);
+        var html = WebUtility.HtmlDecode(await c.GetStringAsync("/orders"));
+        Assert.Contains("data-cp-sync-held=\"2\"", html);
+        Assert.DoesNotContain("data-cp-resync", html);
+        var token = WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value);
+        var response = await c.PostAsync("/servicepackages/resync", new FormUrlEncodedContent(new Dictionary<string, string> { ["autoInvoice"] = "true", ["__RequestVerificationToken"] = token }));
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Empty(sync.Releases);
+    }
+
+    private static ServiceOverageBill Bill(string status, DateTime issuedUtc) =>
+        new(Guid.NewGuid(), "PT-202612-KH0001", SafeCustomerPaymentsTests.A, "KH0001", "Công ty A", 2026, 12, 2, 1200, status, issuedUtc, issuedUtc,
+            null, null, null, null, null, null);
+
+    private static Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> With(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> f, MemorySync sync, MemoryBilling billing) =>
+        f.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
+        {
+            s.RemoveAll<IServiceSyncStore>();
+            s.AddSingleton<IServiceSyncStore>(sync);
+            s.RemoveAll<IServiceBillingStore>();
+            s.AddSingleton<IServiceBillingStore>(billing);
+            s.RemoveAll<IServiceUsageStore>();
+            s.AddSingleton<IServiceUsageStore>(new MemoryUsageStore());
+        }));
+
+    public sealed class MemorySync : IServiceSyncStore
+    {
+        public ServiceSyncState State { get; set; } = ServiceSyncState.Open;
+        public List<bool> Releases { get; } = [];
+        public Task<ServiceSyncState> StateAsync(Guid customerId, CancellationToken ct = default) => Task.FromResult(State);
+        public Task<int> ReleaseAsync(Guid customerId, bool autoInvoice, CancellationToken ct = default)
+        {
+            if (State.Blocked) return Task.FromResult(0);
+            Releases.Add(autoInvoice);
+            var n = State.Held;
+            State = ServiceSyncState.Open;
+            return Task.FromResult(n);
+        }
+    }
+
+    public sealed class MemoryBilling : IServiceBillingStore
+    {
+        public List<ServiceOverageBill> Bills { get; } = [];
+        public Task<IReadOnlyList<ServiceOverageBill>> IssueDueAsync(DateTime nowUtc, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<ServiceOverageBill>>([]);
+        public Task<IReadOnlyList<ServiceOverageBill>> BillsAsync(Guid? customerId, string? status, int take = 200, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<ServiceOverageBill>>(Bills.Where(b => (customerId is null || b.CustomerId == customerId) && (status is null || b.Status == status)).Take(take).ToList());
+        public Task<ServiceOverageBill?> BillAsync(Guid id, Guid? customerId = null, CancellationToken ct = default) => Task.FromResult(Bills.FirstOrDefault(b => b.Id == id));
+        public Task<ServiceDebt> DebtAsync(Guid customerId, CancellationToken ct = default)
+        {
+            var open = Bills.Where(b => b.CustomerId == customerId && b.Status == ServiceBillStatus.Issued).ToList();
+            return Task.FromResult(open.Count == 0 ? ServiceDebt.None : new ServiceDebt(open.Sum(b => b.Amount), open.Count, open.Min(b => b.DueAtUtc)));
+        }
+        public Task<ServiceBillOutcome> ConfirmPaidAsync(Guid id, ServiceBillConfirmInput input, Guid actor, CancellationToken ct = default) => Task.FromResult(ServiceBillOutcome.Done);
+        public Task<ServiceBillOutcome> CancelAsync(Guid id, string? reason, Guid actor, CancellationToken ct = default) => Task.FromResult(ServiceBillOutcome.Done);
     }
 
     public sealed class MemoryUsageStore : IServiceUsageStore

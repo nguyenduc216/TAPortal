@@ -176,6 +176,7 @@
                     <ul class="ta-nav__list">
                         @if (canPackages) {<li><a class="ta-nav__link" asp-controller="ServicePackages" asp-action="Index" title="Danh sách gói" aria-current="@(IsCurrent("ServicePackages", "Index") || IsCurrent("ServicePackages", "Create") || IsCurrent("ServicePackages", "Edit") ? "page" : null)"><span class="ta-nav__icon">@UiIcon.Render("package")</span><span class="ta-nav__label">Danh sách gói</span></a></li>}
                         @if (canPurchases) {<li><a class="ta-nav__link" asp-controller="ServicePackages" asp-action="Purchases" title="Giao dịch mua gói" aria-current="@(IsCurrent("ServicePackages", "Purchases") || IsCurrent("ServicePackages", "Purchase") ? "page" : null)"><span class="ta-nav__icon">@UiIcon.Render("receipt-tax")</span><span class="ta-nav__label">Giao dịch mua gói</span></a></li>}
+                        @if (canPurchases) {<li><a class="ta-nav__link" asp-controller="ServicePackages" asp-action="Bills" title="Phiếu thu vượt gói" aria-current="@(IsCurrent("ServicePackages", "Bills") ? "page" : null)"><span class="ta-nav__icon">@UiIcon.Render("file-invoice")</span><span class="ta-nav__label">Phiếu thu vượt gói</span></a></li>}
                     </ul>
                 </div>
             }

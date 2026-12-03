@@ -37,3 +37,6 @@ public sealed class ServicePurchaseConfirmInput
     [StringLength(200, ErrorMessage = "Mã tham chiếu tối đa 200 ký tự.")]
     public string? Reference { get; set; }
 }
+
+// SERVICE-PACKAGES phase 4: the monthly overage bills of every company.
+public sealed record ServiceBillsVm(IReadOnlyList<ServiceOverageBill> Bills, string? Status, DateTime NowUtc, string? StoreError);

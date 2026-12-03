@@ -354,6 +354,10 @@ button.cp-badge--link svg { width: 13px; height: 13px; }
 .cp-flash { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 14px; padding: 10px 14px; border-radius: var(--cp-radius-sm); font-size: 13px; animation: cp-pop .2s var(--cp-ease) both; }
 .cp-flash--ok { background: var(--cp-green-100); color: var(--cp-green-700); border: 1px solid #BBF7D0; }
 .cp-flash--error { background: var(--cp-red-50); color: var(--cp-red); border: 1px solid #F6C9C4; }
+/* SERVICE-PACKAGES phases 3-4: payments waiting to be synced, overage debt. */
+.cp-flash--warn { background: #FFF7E6; color: #8A5300; border: 1px solid #F5D9A8; }
+.cp-flash a { color: inherit; font-weight: 700; text-decoration: underline; }
+.cp-sync-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 /* Toasts: flash messages raised by ta-shell.js to a fixed stack at the top centre of the screen. */
 .ta-toasts { position: fixed; top: 16px; left: 50%; z-index: 1090; display: flex; flex-direction: column; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 32px); transform: translateX(-50%); pointer-events: none; }
 .ta-toasts .ta-toast { position: relative; width: min(560px, calc(100vw - 32px)); margin: 0; padding-right: 44px; font-size: 14px; font-weight: 550; box-shadow: var(--cp-shadow-lg); pointer-events: auto; animation: ta-toast-in .28s cubic-bezier(.2, .8, .2, 1) both; }
