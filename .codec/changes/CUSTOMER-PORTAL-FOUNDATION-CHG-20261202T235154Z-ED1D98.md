@@ -24,7 +24,7 @@ Operator 2026-12-03: ô "Hiện trong lựa chọn của Zalo OA" trên form s�
 - Script: database/migrations/094-product-sale-page-switch.sql (thêm cột CustomerProducts.SalePageOn bit NOT NULL default 0)
 - Thứ tự chạy: sau 092 (093 giữ chỗ)
 - Preflight / Verify / Rollback: 175 / 175 / 176. Cột ShowOnZaloOa (092) không còn được đọc.
-- Execution: NOT_EXECUTED
+- Execution: EXECUTED 2026-12-03T00:00:32Z (pre-check NOT_APPLIED, dry-run PASS/NOT_APPLIED, gates PASS 1012 Safe, real run PASS)
 
 ## Test và kết quả
 - dotnet test TACustomerPortal.Tests Release: 1013 passed, 0 failed.
