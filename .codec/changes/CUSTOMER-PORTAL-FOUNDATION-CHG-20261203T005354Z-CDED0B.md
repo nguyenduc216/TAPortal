@@ -54,6 +54,9 @@ Operator 2026-12-03: tự kích hoạt gói, gửi thông tin mật khẩu kèm 
 
 - Migration 100 EXECUTED 2026-12-03T03:07:19Z (dry-run PASS/NOT_APPLIED, gates PASS); deploy 204ead9 invoice/webhooks/portal DEPLOYED, health 200.
 
+- Tên đăng nhập trên trang mua gói và khi tự tạo tài khoản: theo tên doanh nghiệp (UsernameRules.FromCompany, bỏ loại hình, không dấu, tối đa 30 ký tự), không có tên (hoặc tên tạm "Khách 0…") mới theo SĐT.
+- One-off 996 (verify 996, rollback 997): xóa hẳn tài khoản test CN89567466 (khách hàng, người dùng chủ, quyền truy cập; không có đơn, gói, ngân hàng); dòng nhật ký đăng ký giữ lại với UserId NULL. EXECUTED 2026-12-03T03:24:17Z, không commit.
+
 ## Rủi ro, quyết định và việc còn lại
 - Deploy 2766cf9 (gộp main có SERVICE-PACKAGES giai đoạn 5): invoice, webhooks, portal DEPLOYED 2026-12-03T01:09Z, health 200; main = 2766cf9.
 - One-off dữ liệu 990 (verify 990, rollback 991; dùng số 9xx để không trùng phiên khác): gắn 3 sản phẩm gói của T.A với gói CO-BAN/TIEU-CHUAN/DOANH-NGHIEP; EXECUTED 2026-12-03T01:11:42Z, không commit.

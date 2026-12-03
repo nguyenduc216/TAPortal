@@ -171,6 +171,14 @@ public sealed class SafePackageSaleTests
     }
 
     [Theory]
+    [InlineData("CÔNG TY TNHH TƯ VẤN GIẢI PHÁP T.A", "tuvangiaiphapta")]
+    [InlineData("Hộ kinh doanh Quán Bà Tư", "quanbatu")]
+    [InlineData("Nguyễn Văn A", "nguyenvana")]
+    [InlineData("Công ty", "")]
+    [InlineData(null, "")]
+    public void TheSignInNameFollowsTheCompanyName(string? name, string expected) => Assert.Equal(expected, UsernameRules.FromCompany(name));
+
+    [Theory]
     [InlineData("84912345678", "0912345678")]
     [InlineData("0912 345 678", "0912345678")]
     [InlineData("12345", null)]
