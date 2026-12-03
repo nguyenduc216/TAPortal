@@ -52,6 +52,8 @@ Operator 2026-12-03: tự kích hoạt gói, gửi thông tin mật khẩu kèm 
 - T.A Portal → Gói dịch vụ → Sửa gói: khung "Bán qua Zalo OA của T.A" chọn sản phẩm (danh mục T.A) bán gói đó; IServicePackageStore.SaleProductsAsync/SetSaleProductAsync, có audit SERVICE_PACKAGE_SALE_PRODUCT_SET.
 - Trang mua (/sp) chỉ với sản phẩm bán gói: khung "Tài khoản Hóa đơn tự động": tên đăng nhập mặc định SĐT, sửa được, kiểm tra trùng khi gõ và khi gửi; SĐT đã xác thực có tài khoản thì báo cộng gói vào tài khoản đó. Tên chọn lưu theo đơn (migration 100, dbo.PackageSaleRequests, verify 185, rollback 186); kích hoạt dùng tên này nếu còn trống, không thì SĐT.
 
+- Migration 100 EXECUTED 2026-12-03T03:07:19Z (dry-run PASS/NOT_APPLIED, gates PASS); deploy 204ead9 invoice/webhooks/portal DEPLOYED, health 200.
+
 ## Rủi ro, quyết định và việc còn lại
 - Deploy 2766cf9 (gộp main có SERVICE-PACKAGES giai đoạn 5): invoice, webhooks, portal DEPLOYED 2026-12-03T01:09Z, health 200; main = 2766cf9.
 - One-off dữ liệu 990 (verify 990, rollback 991; dùng số 9xx để không trùng phiên khác): gắn 3 sản phẩm gói của T.A với gói CO-BAN/TIEU-CHUAN/DOANH-NGHIEP; EXECUTED 2026-12-03T01:11:42Z, không commit.
