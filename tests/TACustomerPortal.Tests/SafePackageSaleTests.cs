@@ -138,7 +138,7 @@ public sealed class SafePackageSaleTests
         Assert.Empty(store.Signups);
         Assert.Equal(2, packages.Purchases.Count(p => p.CustomerId == existing.CustomerId && p.Status == ServicePurchaseStatus.Paid));
         var text = Assert.Single(messenger.Sent).Text;
-        Assert.Contains("Đăng nhập bằng tài khoản hiện có: congtyb", text);
+        Assert.Contains("Gói đã được cộng vào tài khoản hiện có của bạn: congtyb", text);
         Assert.DoesNotContain("Mật khẩu tạm", text);
     }
 
@@ -169,6 +169,23 @@ public sealed class SafePackageSaleTests
         Assert.Empty(packages.Purchases);
         Assert.False(Assert.Single(store.Events).Ok);
     }
+
+    [Theory]
+    [InlineData("Xin chào", true)]
+    [InlineData("xin chao shop", true)]
+    [InlineData("Cần HỖ TRỢ gấp", true)]
+    [InlineData("tư vấn giúp mình gói thuế", true)]
+    [InlineData("tu van", true)]
+    [InlineData("chào bạn", false)]
+    [InlineData("HD-0912345678", false)]
+    public void HelpWordsOpenTheConsultationAgain(string text, bool help)
+    {
+        Assert.Equal(help, ZaloOaChatText.IsHelpRequest(text));
+        Assert.Equal(help ? 0 : null, ZaloOaChatText.MenuChoice(text));
+    }
+
+    [Fact]
+    public void WithoutACompanyNameTheSignInNameIsGAndThePhone() => Assert.Equal("g0912345678", UsernameRules.FromPhone("0912345678"));
 
     [Theory]
     [InlineData("CÔNG TY TNHH TƯ VẤN GIẢI PHÁP T.A", "tuvangiaiphapta")]

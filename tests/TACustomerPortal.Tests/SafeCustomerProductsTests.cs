@@ -348,6 +348,8 @@ public sealed class SafeCustomerProductsTests
         public Task<SignupResult> RegisterAsync(SignupRequest request) => throw new InvalidOperationException("not here");
         public Task<bool> UsernameTakenAsync(string username) => Task.FromResult(Taken.Contains(username));
         public Task<string?> OwnerUsernameByPhoneAsync(string phone) => Task.FromResult(Owners.GetValueOrDefault(phone));
+        public HashSet<string> TaxAccounts { get; } = [];
+        public Task<bool> TaxCodeHasAccountAsync(string taxCode) => Task.FromResult(TaxAccounts.Contains(taxCode));
     }
 
     [Fact]
@@ -389,7 +391,14 @@ public sealed class SafeCustomerProductsTests
         Assert.Contains("banhngotlan", products.SaleUsernames.Values);
         var nameless = await Post(anon, path, token, new() { ["Phone"] = "0901234567", ["Quantity"] = "1" });
         Assert.Equal(HttpStatusCode.Redirect, nameless.StatusCode);
-        Assert.Contains("0901234567", products.SaleUsernames.Values);
+        Assert.Contains("g0901234567", products.SaleUsernames.Values);                       // "g" + phone (operator 2026-12-03)
+
+        // A tax code that already has an account: the popup says the package goes there.
+        signups.TaxAccounts.Add("0101234567");
+        var known = await Post(anon, path, token, new() { ["Phone"] = "0933333333", ["TaxCode"] = "0101234567", ["Quantity"] = "1" });
+        var popup = WebUtility.HtmlDecode(await anon.GetStringAsync(known.Headers.Location!.OriginalString));
+        Assert.Contains("data-cp-sale-existing", popup);
+        Assert.Contains("gói được cộng vào tài khoản đó", popup);
     }
 
     // ---- helpers -----------------------------------------------------------------------------------------

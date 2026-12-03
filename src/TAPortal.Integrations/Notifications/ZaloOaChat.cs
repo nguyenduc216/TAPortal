@@ -123,8 +123,23 @@ public static partial class ZaloOaChatText
     public static int? MenuChoice(string? text)
     {
         var t = (text ?? "").Trim().TrimEnd('.').ToUpperInvariant();
-        if (t is "MENU" or "BAT DAU" or "BẮT ĐẦU") return 0;
+        if (t is "MENU" or "BAT DAU" or "BẮT ĐẦU" || IsHelpRequest(text)) return 0;
         return t.Length is 1 or 2 && int.TryParse(t, out var n) && n is >= 1 and <= 9 ? n : null;
+    }
+
+    private static readonly string[] HelpWords = ["ho tro", "tu van", "xin chao"];
+
+    /// <summary>
+    /// Operator 2026-12-03: a message with "hỗ trợ", "tư vấn" or "xin chào" (with or without diacritics) opens the consultation
+    /// again: the step-2 menu for a verified phone, the welcome (step 1) otherwise, at once (no 7-day pause).
+    /// </summary>
+    public static bool IsHelpRequest(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var decomposed = text.Replace('đ', 'd').Replace('Đ', 'D').Normalize(System.Text.NormalizationForm.FormD);
+        var plain = new string(decomposed.Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).Select(c => char.IsLetterOrDigit(c) ? char.ToLowerInvariant(c) : ' ').ToArray());
+        plain = " " + string.Join(' ', plain.Split(' ', StringSplitOptions.RemoveEmptyEntries)) + " ";
+        return HelpWords.Any(w => plain.Contains(" " + w + " ", StringComparison.Ordinal));
     }
     public const string TooManyCodes = "Bạn đã yêu cầu quá nhiều mã xác minh. Vui lòng thử lại sau 1 giờ.";
     public const string CodeNotSent = "Không gửi được mã xác minh tới số này. Vui lòng kiểm tra lại số điện thoại đăng ký Zalo của bạn.";
@@ -770,7 +785,7 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
             if (ZaloOaChatText.OtpIn(e.Text) is string otp)
                 return await VerifyCheckAsync(settings, user, otp, now, ct);
             // Following (again) always brings the invitation; other messages only once per 7 days.
-            if (code is null && e.EventName != "follow" && await chats.AskedSinceAsync(user, now - ZaloOaChatText.ChatWindow, ct)) return ("Đã ghi nhận tương tác", false);
+            if (code is null && e.EventName != "follow" && !ZaloOaChatText.IsHelpRequest(e.Text) && await chats.AskedSinceAsync(user, now - ZaloOaChatText.ChatWindow, ct)) return ("Đã ghi nhận tương tác", false);
             return (await ReplyAsync(settings, user, ZaloOaChatText.AskText, null, ct, [new("Lấy mã liên kết (đã có tài khoản)", PayBaseUrl)]) ?? ZaloOaChatText.AskedResult, false);
         }
         // Operator 2026-12-03: a linked user picks a line of the step-2 menu by its number, or asks for the menu again.

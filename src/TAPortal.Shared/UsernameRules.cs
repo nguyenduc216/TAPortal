@@ -77,6 +77,9 @@ public static partial class UsernameRules
         return s.Length >= MinLength ? s : "";
     }
 
+    /// <summary>Operator 2026-12-03: without a company name, "g" + the phone (short, valid, easy to remember): g0912345678.</summary>
+    public static string FromPhone(string phone) => "g" + phone;
+
     /// <summary>A valid username built from the part of an email before '@' (padded when too short).</summary>
     public static string FromEmail(string? email)
     {

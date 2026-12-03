@@ -17,6 +17,8 @@ public interface ISignupStore
     Task<bool> UsernameTakenAsync(string username) => Task.FromResult(false);
     /// <summary>Operator 2026-12-03: the sign-in name of the account owned by this phone (a verified Zalo phone only), if any.</summary>
     Task<string?> OwnerUsernameByPhoneAsync(string phone) => Task.FromResult<string?>(null);
+    /// <summary>Operator 2026-12-03: whether a company with this tax code already has an owner account (the package goes there).</summary>
+    Task<bool> TaxCodeHasAccountAsync(string taxCode) => Task.FromResult(false);
 }
 
 /// <summary>
@@ -109,6 +111,18 @@ WHERE u.IsDeleted=0 AND u.IsActive=1 AND u.Phone IN (@p,@p84) ORDER BY m.Created
         cmd.Parameters.AddWithValue("@p", phone);
         cmd.Parameters.AddWithValue("@p84", phone.Length == 10 ? "84" + phone[1..] : phone);
         return await cmd.ExecuteScalarAsync() as string;
+    }
+
+    public async Task<bool> TaxCodeHasAccountAsync(string taxCode)
+    {
+        await using var cn = new SqlConnection(configuration["Database:ConnectionString"] ?? throw new InvalidOperationException("Configure Database__ConnectionString"));
+        await cn.OpenAsync();
+        await using var cmd = new SqlCommand("""
+SELECT 1 FROM dbo.Customers c JOIN dbo.CustomerPortalMemberships m ON m.CustomerId=c.Id AND m.IsActive=1 AND m.PortalRole='OWNER'
+JOIN dbo.Users u ON u.Id=m.UserId AND u.IsDeleted=0 AND u.IsActive=1 WHERE c.TaxCode=@t AND c.IsDeleted=0
+""", cn);
+        cmd.Parameters.AddWithValue("@t", taxCode);
+        return await cmd.ExecuteScalarAsync() is not null;
     }
 
     public async Task<bool> UsernameTakenAsync(string username)

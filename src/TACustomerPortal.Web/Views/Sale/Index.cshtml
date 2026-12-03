@@ -120,14 +120,24 @@
             {
                 <p style="margin:0">Chưa gửi được mã QR qua Zalo. Bạn mở trang thanh toán để quét mã QR bằng ứng dụng ngân hàng.</p>
             }
+            @if (TempData["SaleAccount"] is string accountNote) {<p style="margin:0;padding:10px 12px;border-radius:10px;background:var(--cp-green-100);color:var(--cp-green-700)" data-cp-sale-existing>@accountNote</p>}
             <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center">
                 @if (!zaloSent && payLink is not null) {<a class="cp-btn cp-btn--primary" href="@payLink" data-ta-hard>@UiIcon.Render("qrcode")<span>Mở trang thanh toán</span></a>}
-                @if (zaloSent && ViewData["OaLink"] is string oa) {<a class="cp-btn cp-btn--primary" href="@oa" data-ta-hard>@UiIcon.Render("send")<span>Quay lại Zalo OA</span></a>}
+                @* Operator 2026-12-03: back to the OA chat = close Zalo's in-app browser (a zalo.me link only opens the OA page). *@
+                @if (zaloSent) {<button type="button" class="cp-btn cp-btn--primary" data-cp-zalo-close>@UiIcon.Render("send")<span>Quay lại khung chat Zalo</span></button>}
                 <button type="button" class="cp-btn cp-btn--ghost" onclick="this.closest('dialog').close()">Đóng</button>
             </div>
+            @if (zaloSent) {<p class="cp-hint" style="margin:0" hidden data-cp-zalo-close-hint>Bấm nút <strong>✕</strong> hoặc mũi tên quay lại ở góc trên màn hình để trở về khung chat với Zalo OA.</p>}
         </div>
     </dialog>
-    <script>document.getElementById("saleDone")?.showModal();</script>
+    <script>
+        document.getElementById("saleDone")?.showModal();
+        // Zalo's in-app browser closes on window.close() and the chat is underneath; where it does not, say how.
+        document.querySelector("[data-cp-zalo-close]")?.addEventListener("click", () => {
+            try { window.close(); } catch { }
+            setTimeout(() => document.querySelector("[data-cp-zalo-close-hint]")?.removeAttribute("hidden"), 400);
+        });
+    </script>
 }
 <script src="~/js/customer.js" asp-append-version="true"></script>
 <script>

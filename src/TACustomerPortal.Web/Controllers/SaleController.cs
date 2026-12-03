@@ -31,7 +31,8 @@ public sealed class SaleController(IProductStore products, ProductSales sales, I
         {
             input.Phone = phone;
             if (await sales.KnownBuyerAsync(sale.CustomerId, phone) is { } known)
-                (input.Name, input.TaxCode, input.Address, input.Email) = (known.Name, known.TaxCode, known.Address, known.Email);
+                (input.Name, input.TaxCode, input.Address, input.Email) =
+                    (TAPortal.Integrations.Tingee.OrderInvoiceRules.IsPlaceholder(known.Name) ? null : known.Name, known.TaxCode, known.Address, known.Email);
             if (SellsPackage(sale)) existing = await signups.OwnerUsernameByPhoneAsync(phone);
         }
         // Operator 2026-12-03: the sign-in name follows the company name, the phone only without one; the page suggests it as
@@ -69,6 +70,15 @@ public sealed class SaleController(IProductStore products, ProductSales sales, I
             // Operator 2026-12-03: the buyer stays here; a popup says the order is made and sends them back to the Zalo OA,
             // where the QR (and later the invoice and the sign-in details) arrive. Only when Zalo got nothing, the payment page.
             TempData["SaleOrderNo"] = result.OrderNo;
+            // Operator 2026-12-03: the buyer is told when the package goes to an account that already exists.
+            if (SellsPackage(sale))
+            {
+                var tax = TaxCodeRules.Normalize(input.TaxCode);
+                if (tax is not null && await signups.TaxCodeHasAccountAsync(tax))
+                    TempData["SaleAccount"] = "Mã số thuế này đã có tài khoản Hóa đơn tự động: sau khi thanh toán, gói được cộng vào tài khoản đó.";
+                else if (tax is null && existing is not null)
+                    TempData["SaleAccount"] = $"Số điện thoại này đã có tài khoản {existing}: sau khi thanh toán, gói được cộng vào tài khoản này.";
+            }
             TempData["SaleZalo"] = result.ZaloSent;
             if (!result.ZaloSent) TempData["SalePay"] = Url.Action("Index", "Pay", new { token = pay });
             return Redirect(Url.Action(nameof(Index), new { token, z = invited is null ? null : z }) ?? "/");
@@ -89,7 +99,7 @@ public sealed class SaleController(IProductStore products, ProductSales sales, I
     private static bool SellsPackage(SaleProduct sale) => sale.Product.ServicePackageId is not null;
 
     private static string? DefaultUsername(SaleInput input) =>
-        UsernameRules.FromCompany(TAPortal.Integrations.Tingee.OrderInvoiceRules.IsPlaceholder(input.Name) ? null : input.Name) is { Length: > 0 } fromName ? fromName : ProductSales.Phone(input.Phone);
+        UsernameRules.FromCompany(TAPortal.Integrations.Tingee.OrderInvoiceRules.IsPlaceholder(input.Name) ? null : input.Name) is { Length: > 0 } fromName ? fromName : ProductSales.Phone(input.Phone) is string phone ? UsernameRules.FromPhone(phone) : null;
 
     [HttpGet("qr.png"), EnableRateLimiting("pay")]
     public async Task<IActionResult> QrPng(string token, bool download = false)

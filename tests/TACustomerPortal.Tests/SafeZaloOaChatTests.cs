@@ -356,7 +356,8 @@ public sealed class SafeZaloOaChatTests
         Assert.Equal(0, await chat.ProcessAsync());
 
         // Any other message (T.A's own consultation chats) is not answered, but it reopens the chat: the waiting order's QR goes now.
-        var other = body.Replace("Cho mình mã QR đơn DH2612010002", "Tư vấn thuế giúp tôi").Replace("m1", "m2");
+        // (Not "hỗ trợ / tư vấn / xin chào": those bring the menu again, operator 2026-12-03.)
+        var other = body.Replace("Cho mình mã QR đơn DH2612010002", "Cho mình hỏi về thuế").Replace("m1", "m2");
         Assert.True(await chat.ReceiveAsync(other, "mac=" + ZaloOaSignature.Mac(AppId, other, "1764560000000", OaKey)));
         var count = transport.Chats.Count;
         Assert.Equal(1, await chat.ProcessAsync());

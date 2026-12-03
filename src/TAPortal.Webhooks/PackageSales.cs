@@ -63,7 +63,7 @@ public static class PackageSaleText
         var text = $"Cảm ơn bạn đã thanh toán đơn hàng {o.OrderNo}!\nĐã kích hoạt {what} cho tài khoản Hóa đơn tự động của {a.CompanyName}.\n\n";
         text += password is not null
             ? $"THÔNG TIN ĐĂNG NHẬP\nTên đăng nhập: {a.Username}\nMật khẩu tạm: {password}\nLần đăng nhập đầu tiên hệ thống sẽ yêu cầu đổi mật khẩu.\n"
-            : $"Đăng nhập bằng tài khoản hiện có: {a.Username}\n";
+            : $"Gói đã được cộng vào tài khoản hiện có của bạn: {a.Username}\n";
         if (hasInvoiceLink) text += "\nHóa đơn điện tử của đơn hàng: bấm \"Xem hóa đơn\" (nếu hóa đơn đang được xuất, vài phút nữa sẽ có).";
         return text;
     }
@@ -308,7 +308,7 @@ WHERE c.IsDeleted=0 AND
             var baseName = x.Username is { } chosen && !await Exists("SELECT 1 FROM dbo.Users WITH (UPDLOCK, HOLDLOCK) WHERE (NormalizedUsername=@v OR NormalizedEmail=@v) AND IsDeleted=0", chosen.ToUpperInvariant())
                 ? chosen
                 : UsernameRules.FromCompany(TAPortal.Integrations.Tingee.OrderInvoiceRules.IsPlaceholder(x.CompanyName) ? null : x.CompanyName) is { Length: > 0 } fromName ? fromName
-                : x.Phone ?? x.TaxCode ?? "user";
+                : x.Phone is string p ? UsernameRules.FromPhone(p) : x.TaxCode ?? "user";
             var username = baseName;
             for (var n = 2; await Exists("SELECT 1 FROM dbo.Users WITH (UPDLOCK, HOLDLOCK) WHERE (NormalizedUsername=@v OR NormalizedEmail=@v) AND IsDeleted=0", username.ToUpperInvariant()); n++)
                 username = baseName + "_" + n.ToString(CultureInfo.InvariantCulture);

@@ -1377,6 +1377,8 @@ document.addEventListener("submit", event => {
     const legalForms = ["cong ty trach nhiem huu han mot thanh vien", "cong ty trach nhiem huu han", "cong ty co phan", "cong ty tnhh mtv",
         "cong ty tnhh", "cong ty cp", "cong ty", "ho kinh doanh", "doanh nghiep tu nhan", "chi nhanh", "tnhh", "mtv", "cp"];
     const suggestUsername = name => {
+        // A sale page's stand-in name "Khách 0912345678" is no company name (operator 2026-12-03).
+        if (/^\s*kh[aá]ch\s+0\d{9}\s*$/i.test(name || "")) return "";
         let s = (name || "").replace(/[đĐ]/g, "d").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
             .replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
         for (let again = true; again;) {
@@ -1386,8 +1388,8 @@ document.addEventListener("submit", event => {
         s = s.replace(/ /g, "").slice(0, 30);
         return s.length >= 3 ? s : "";
     };
-    // Operator 2026-12-03: no company name (an individual, or not typed yet): the Zalo phone is the suggestion.
-    const phoneOf = form => { const d = (form?.querySelector("[data-cp-username-phone]")?.value || "").replace(/\D/g, ""); return /^0\d{9}$/.test(d) ? d : ""; };
+    // Operator 2026-12-03: no company name (an individual, or not typed yet): "g" + the Zalo phone, e.g. g0912345678.
+    const phoneOf = form => { const d = (form?.querySelector("[data-cp-username-phone]")?.value || "").replace(/\D/g, ""); return /^0\d{9}$/.test(d) ? "g" + d : ""; };
     // The name is checked as it is suggested or typed: a taken suggestion becomes the first free "name_2".. at once.
     let checkTimer = 0, checkSeq = 0;
     const check = user => {
