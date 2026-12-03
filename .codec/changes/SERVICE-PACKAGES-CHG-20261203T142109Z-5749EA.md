@@ -4,7 +4,7 @@
 - Change ID: `SERVICE-PACKAGES-CHG-20261203T142109Z-5749EA`
 - Created UTC: 2026-12-03T14:21:09.775430+00:00
 - Tiêu đề: Giá gói là giá sản phẩm bán gói (menu Zalo OA, trang bán hàng)
-- Trạng thái: IN_PROGRESS
+- Trạng thái: DONE
 
 ## Yêu cầu và phạm vi
 Operator 2026-12-03 hỏi danh sách gói trong menu Zalo OA có chạy theo giá cài trên hệ thống không; menu đọc tên/giá/đơn vị
@@ -38,3 +38,11 @@ của sản phẩm (dbo.CustomerProducts, danh mục Hóa đơn tự động c�
 
 ## Rủi ro, quyết định và việc còn lại
 - Sửa giá trực tiếp ở danh mục sản phẩm vẫn được, nhưng lần lưu gói sau sẽ đưa về giá gói.
+
+## Publish / Deploy (2026-12-03 ~14:37 UTC, source commit 39d625d)
+| Target | Project | Artifact SHA256 | Package SHA256 | Kết quả |
+|---|---|---|---|---|
+| portal | TAPortal.Web | 7a22abe7f13b8f3b4e3118b836bfd365c4e5b5d5e7727cfca453471d9009f604 | 1AB417A4EFCAE3546B2BDCDD585C384AFE99DB360AC5C95731248F4BA33BE090 | DEPLOYED |
+| invoice | TACustomerPortal.Web | 48afb66b0976df7c34af1cccb4882d74524b69e07b27720d34a212de845f93ed | 5EA35C56A004220700E0E4182545AE07C012F2D680A5E5CEC1AD223A575C29CC | DEPLOYED |
+| webhooks | TAPortal.Webhooks | 9bc34a59af43575e944a44fbdb74582c37a4dd9c4877e858a6e90c7a5b36da81 | 6D99F3A3C7650C0C58F7FEF4A00006CE1F86312F358272963B01A9C935FE6817 | DEPLOYED (health 200) |
+Trạng thái change: DONE.
