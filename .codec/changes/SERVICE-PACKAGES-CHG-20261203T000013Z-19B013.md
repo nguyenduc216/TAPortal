@@ -103,6 +103,9 @@ Giai đoạn 3-4:
   Log: `.codec/reports/SERVICE-PACKAGES-CHG-20261203T000013Z-19B013-migrations-20261203T000056Z.log`.
 - 094 (nay đổi số thành 096 / script 177, 178 vì change khác dùng số 094, 175, 176 cùng ngày; nội dung không đổi) EXECUTED 2026-12-03T00:27:00Z (`-Plan 094:175:176`): pre-check NOT_APPLIED; dry-run PASS/NOT_APPLIED, @@TRANCOUNT=0; lần chạy gates đầu
   FAIL (view khách có chữ namespace đối tác, ô nhập thiếu icon) nên không chạy thật; sửa xong gates 1029/1029; chạy thật, verify PASS.
+- 097 EXECUTED 2026-12-03T00:58:25Z (`-Plan 097:179:180`): dry-run PASS/NOT_APPLIED; gates 1039/1039; verify PASS.
+- 099 EXECUTED 2026-12-03T01:32:42Z (`-Plan 099:183:184`; lần đầu đặt số 098 bị gates chặn trước khi chạy thật, đổi số vì change khác dùng 098): dry-run PASS/NOT_APPLIED; gates 1051/1051; verify PASS.
+  Kiểm tra chỉ đọc: T.A (không giới hạn) có API = 1; doanh nghiệp chưa có gói có webhook = 0.
   Kiểm tra chỉ đọc sau đó: biểu thức tạm dừng cho T.A = NULL (mở), cho doanh nghiệp chưa có gói = NO_QUOTA; 0 HELD, 0 phiếu thu.
 
 ## Test và kết quả
