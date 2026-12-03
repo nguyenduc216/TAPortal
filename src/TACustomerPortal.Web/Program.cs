@@ -47,6 +47,7 @@ TAPortal.Integrations.Notifications.NotificationServiceCollectionExtensions.AddN
 builder.Services.AddScoped<IServicePackageStore, SqlServicePackageStore>();
 builder.Services.AddScoped<IServiceUsageStore, SqlServiceUsageStore>();
 builder.Services.AddScoped<IServiceBillingStore, SqlServiceBillingStore>();
+builder.Services.AddScoped<TACustomerPortal.Web.Services.ITeamStore, TACustomerPortal.Web.Services.SqlTeamStore>();
 builder.Services.AddScoped<TAPortal.Integrations.Billing.IServiceSyncStore, TAPortal.Integrations.Billing.SqlServiceSyncStore>();
 builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.SectionName));
 builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();

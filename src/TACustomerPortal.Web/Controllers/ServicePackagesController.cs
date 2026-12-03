@@ -28,7 +28,7 @@ public sealed class ServicePackagesController(ICurrentCustomerContext customer, 
             try { entries = await usage.EntriesAsync(m.CustomerId, 50); months = await usage.MonthsAsync(m.CustomerId, 6); }
             catch (Exception ex) when (ex is not OperationCanceledException) { entries = []; months = []; }
         }
-        return View(new ServicePackagesPageVm(m, CanManage(m), await store.BalanceAsync(m.CustomerId), await store.PackagesAsync(activeOnly: true),
+        return View(new ServicePackagesPageVm(m, m.Role == "OWNER", await store.BalanceAsync(m.CustomerId), await store.PackagesAsync(activeOnly: true),
             await store.PurchasesAsync(m.CustomerId, null, 100), clock.GetUtcNow().UtcDateTime, entries, months, bills));
     }
 
@@ -36,7 +36,7 @@ public sealed class ServicePackagesController(ICurrentCustomerContext customer, 
     public async Task<IActionResult> Buy(Guid packageId)
     {
         if (await Current() is not { } m) return SelectCustomer();
-        if (!CanManage(m)) return Forbid();
+        if (m.Role != "OWNER") return Forbid();   // phase 5: only the account owner buys
         var (outcome, purchase) = await store.RequestAsync(m.CustomerId, packageId, ServicePurchaseVia.Customer, Actor);
         if (outcome == ServicePurchaseOutcome.Done && purchase is not null)
             Flash($"Đã tạo yêu cầu mua {purchase.PackageName} (mã {purchase.PurchaseNo}, {ServicePackageRules.Money(purchase.Amount)}). Số lượng sẽ được cộng ngay khi Hóa đơn tự động xác nhận đã nhận thanh toán.");
@@ -68,7 +68,7 @@ public sealed class ServicePackagesController(ICurrentCustomerContext customer, 
     public async Task<IActionResult> Cancel(Guid id)
     {
         if (await Current() is not { } m) return SelectCustomer();
-        if (!CanManage(m)) return Forbid();
+        if (m.Role != "OWNER") return Forbid();
         var outcome = await store.CancelAsync(id, m.CustomerId, "Khách hàng hủy yêu cầu", Actor);
         if (outcome == ServicePurchaseOutcome.NotFound) return NotFound();
         Flash(outcome switch

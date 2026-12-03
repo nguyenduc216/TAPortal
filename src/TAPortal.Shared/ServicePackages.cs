@@ -270,6 +270,8 @@ public interface IServicePackageStore
     /// The counting and stopping of SERVICE-PACKAGES phases 2-4 check this.
     /// </summary>
     Task<bool> IsUnlimitedAsync(Guid customerId) => Task.FromResult(false);
+    /// <summary>The service account (workspace holding the shared packages) of a workspace; itself by default.</summary>
+    Task<Guid> AccountOfAsync(Guid customerId) => Task.FromResult(customerId);
     Task SetUnlimitedAsync(Guid customerId, bool unlimited, Guid actor) => Task.CompletedTask;
 }
 
@@ -393,8 +395,25 @@ LEFT JOIN dbo.Users xu ON xu.Id=p.CancelledBy
         catch (AuditUnavailableException) { await tx.RollbackAsync(); return ServicePackageSaveOutcome.AuditUnavailable; }
     }
 
+    /// <summary>
+    /// SERVICE-PACKAGES phase 5 (operator 2026-12-03): the service account of a workspace, i.e. the workspace that holds the
+    /// packages every workspace of the account shares (<c>dbo.Customers.ServiceAccountId</c>, migration 097; itself when NULL).
+    /// </summary>
+    public async Task<Guid> AccountOfAsync(Guid customerId)
+    {
+        await using var cn = Connection();
+        await cn.OpenAsync();
+        await using var cmd = new SqlCommand("""
+IF COL_LENGTH(N'dbo.Customers',N'ServiceAccountId') IS NULL SELECT @c;
+ELSE EXEC sp_executesql N'SELECT COALESCE((SELECT ServiceAccountId FROM dbo.Customers WHERE Id=@c),@c)', N'@c uniqueidentifier', @c=@c;
+""", cn);
+        cmd.Parameters.AddWithValue("@c", customerId);
+        return await cmd.ExecuteScalarAsync() is Guid g ? g : customerId;
+    }
+
     public async Task<IReadOnlyList<ServicePurchase>> PurchasesAsync(Guid? customerId, string? status, int take = 500)
     {
+        if (customerId is Guid scoped) customerId = await AccountOfAsync(scoped);
         await using var cn = Connection();
         await cn.OpenAsync();
         await using var cmd = new SqlCommand($"SELECT TOP (@take) * FROM ({PurchaseSelect} WHERE (@c IS NULL OR p.CustomerId=@c) AND (@s IS NULL OR p.Status=@s)) x ORDER BY x.CreatedAt DESC", cn);
@@ -409,6 +428,7 @@ LEFT JOIN dbo.Users xu ON xu.Id=p.CancelledBy
 
     public async Task<ServicePurchase?> PurchaseAsync(Guid id, Guid? customerId = null)
     {
+        if (customerId is Guid scoped) customerId = await AccountOfAsync(scoped);
         await using var cn = Connection();
         await cn.OpenAsync();
         await using var cmd = new SqlCommand($"{PurchaseSelect} WHERE p.Id=@id AND (@c IS NULL OR p.CustomerId=@c)", cn);
@@ -420,6 +440,7 @@ LEFT JOIN dbo.Users xu ON xu.Id=p.CancelledBy
 
     public async Task<bool> IsUnlimitedAsync(Guid customerId)
     {
+        customerId = await AccountOfAsync(customerId);
         await using var cn = Connection();
         await cn.OpenAsync();
         // Before migration 090 the column is missing: nobody is unlimited.
@@ -450,6 +471,7 @@ ELSE EXEC sp_executesql N'SELECT CAST(ISNULL((SELECT UnlimitedTransactions FROM 
 
     public async Task<ServiceBalance> BalanceAsync(Guid customerId)
     {
+        customerId = await AccountOfAsync(customerId);
         await using var cn = Connection();
         await cn.OpenAsync();
         await using var cmd = new SqlCommand("""
@@ -466,6 +488,7 @@ FROM dbo.ServicePackagePurchases WHERE CustomerId=@c AND Status='PAID' AND (Expi
 
     public async Task<(ServicePurchaseOutcome Outcome, ServicePurchase? Purchase)> RequestAsync(Guid customerId, Guid packageId, string via, Guid actor)
     {
+        customerId = await AccountOfAsync(customerId);
         Guid id = Guid.NewGuid();
         await using (var cn = Connection())
         {
@@ -539,6 +562,7 @@ WHERE Id=@id AND Status='PENDING'
 
     public async Task<ServicePurchaseOutcome> CancelAsync(Guid id, Guid? customerId, string? reason, Guid actor)
     {
+        if (customerId is Guid scoped) customerId = await AccountOfAsync(scoped);
         await using var cn = Connection();
         await cn.OpenAsync();
         await using var tx = (SqlTransaction)await cn.BeginTransactionAsync();

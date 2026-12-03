@@ -140,6 +140,7 @@
                     <div class="cp-user__menu">
                         <a asp-controller="Profile" asp-action="Personal">@UiIcon.Render("id")<span>Thông tin cá nhân</span></a>
                         <a asp-controller="ServicePackages" asp-action="Index">@UiIcon.Render("arrows-exchange")<span>@(unlimited ? "Không giới hạn lượt giao dịch" : transactionsLeft is int n ? TAPortal.Shared.ServicePackageRules.Number(n) + " lượt giao dịch còn lại" : "Gói dịch vụ")</span></a>
+                        <a asp-controller="Team" asp-action="Index" data-cp-team-link>@UiIcon.Render("users")<span>Người dùng & workspace</span></a>
                         <a asp-controller="Account" asp-action="ChangePassword">@UiIcon.Render("key")<span>Đổi mật khẩu</span></a>
                         <a asp-controller="Zalo" asp-action="Index">@UiIcon.Render("qrcode")<span>Ứng dụng trên Zalo</span></a>
                         <a asp-controller="Account" asp-action="SelectCustomer">@UiIcon.Render("switch-horizontal")<span>Đổi doanh nghiệp</span></a>

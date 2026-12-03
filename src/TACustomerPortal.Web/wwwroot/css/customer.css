@@ -1336,3 +1336,9 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 /* Product form (operator 2026-12-03): the tick that turns on the product's QR and sale page sits in the card header. */
 .cp-sale-switch { display: flex; align-items: center; gap: 10px; margin: 0; cursor: pointer; }
 .cp-sale-switch h2 { margin: 0; }
+
+/* SERVICE-PACKAGES phase 5: "Người dùng & workspace". */
+.cp-form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.cp-team-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cp-team-row .cp-input-wrap { width: 170px; }
+.cp-team-row select { width: auto; }

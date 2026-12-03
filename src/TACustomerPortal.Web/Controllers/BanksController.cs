@@ -24,11 +24,26 @@ public sealed partial class BanksController(ICurrentCustomerContext customer, IP
         return View(new BanksVm(m, merchant is not null, tingee.IsConfigured, CanManage(m), await store.BankAccountsAsync(m.CustomerId)));
     }
 
+    /// <summary>
+    /// SERVICE-PACKAGES phase 5: the plan of the service account limits the bank accounts per workspace (no plan: 1). Failed
+    /// and deleted links do not count.
+    /// </summary>
+    private async Task<string?> BankLimitError(CustomerMembership m)
+    {
+        if (HttpContext.RequestServices.GetService<TAPortal.Shared.IServicePackageStore>() is not { } packages) return null;
+        var (_, limits) = await TeamLimitsReader.ReadAsync(packages, m.CustomerId, clock.GetUtcNow().UtcDateTime);
+        var used = (await store.BankAccountsAsync(m.CustomerId)).Count(b => b.Status is not (BankStatus.Deleted or BankStatus.Failed));
+        return used >= limits.BanksPerWorkspace
+            ? $"Gói hiện tại cho tối đa {TeamLimits.Text(limits.BanksPerWorkspace)} tài khoản ngân hàng mỗi workspace. Nâng gói ở mục Gói dịch vụ để kết nối thêm."
+            : null;
+    }
+
     [HttpGet]
     public async Task<IActionResult> Add(string? bin, string? type)
     {
         if (await Current() is not { } m) return SelectCustomer();
         if (!CanManage(m)) return Forbid();
+        if (await BankLimitError(m) is { } limit) { Flash(limit, error: true); return RedirectToAction(nameof(Index)); }
         var bank = TingeeBankCatalog.Find(bin);
         type = bank is not null && type is not null && bank.AccountTypes.Contains(type) ? type : null;
         return View(new BankAddVm(m, await store.MerchantIdAsync(m.CustomerId) is not null, tingee.IsConfigured, bank, type, new BankLinkInput { Bin = bank?.Bin, AccountType = type }));
@@ -39,6 +54,7 @@ public sealed partial class BanksController(ICurrentCustomerContext customer, IP
     {
         if (await Current() is not { } m) return SelectCustomer();
         if (!CanManage(m)) return Forbid();
+        if (await BankLimitError(m) is { } limit) { Flash(limit, error: true); return RedirectToAction(nameof(Index)); }
         var merchant = await store.MerchantIdAsync(m.CustomerId);
         var bank = TingeeBankCatalog.Find(input.Bin);
         var type = bank is not null && input.AccountType is not null && bank.AccountTypes.Contains(input.AccountType) ? input.AccountType : null;

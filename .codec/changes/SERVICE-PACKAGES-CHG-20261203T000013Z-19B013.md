@@ -36,7 +36,27 @@ Giai đoạn 4 (đặc tả mục 6), cùng change này:
 - Admin: menu "Phiếu thu vượt gói" (quyền PACKAGES purchases): lọc trạng thái, xác nhận đã thu (số tiền, hình thức, mã tham chiếu, số hóa đơn T.A), hủy; có nhật ký kiểm toán.
 - Hóa đơn điện tử của T.A cho phiếu thu: kế toán T.A xuất trên hệ thống hóa đơn của T.A rồi nhập số hóa đơn khi xác nhận (chưa tự động).
 
+Giai đoạn 5 (đặc tả mục 2-3; operator 2026-12-03 "Đúng, dùng chung": gói thuộc chủ tài khoản, mọi workspace dùng chung lượt):
+- Tài khoản dịch vụ: Customers.ServiceAccountId trỏ về workspace đầu tiên (NULL = chính nó). Gói mua, lượt, giá vượt gói, không giới hạn,
+  tạm dừng đồng bộ, phiếu thu và công nợ đều tính theo tài khoản; sổ sử dụng hiện mọi workspace (cột Workspace).
+- Trang "Người dùng & workspace" (menu tài khoản): danh sách người dùng của workspace (phòng ban, chức vụ, vai trò, khóa/mở, đặt lại mật khẩu);
+  thêm người dùng (mật khẩu tạm gửi qua Zalo mẫu ZNS mật khẩu, không gửi được thì hiện một lần); chủ tài khoản xem và tạo workspace
+  (chủ tài khoản được thêm OWNER ở workspace mới).
+- Vai trò STAFF "Nhân viên": tạo/sửa đơn, phát mã QR, xem mọi đơn; không hoàn thành/hủy đơn, xuất hóa đơn, quản lý người dùng.
+  Chỉ chủ tài khoản mua/hủy yêu cầu mua gói.
+- Giới hạn theo gói: workspace, người dùng (người khác nhau trong cả tài khoản, tính cả chủ), tài khoản ngân hàng mỗi workspace
+  (không tính liên kết lỗi/đã xóa). Chưa có gói: 1/1/1. Không giới hạn: không chặn.
+- Chưa làm: Admin gắn workspace có sẵn vào một tài khoản (hiện workspace mới chỉ tạo từ trang khách); gửi mật khẩu tạm qua email.
+
 ## File thay đổi (relative path, thao tác ADD/MODIFY/DELETE)
+Giai đoạn 5:
+- ADD `database/migrations/097-service-accounts-and-staff.sql`, `database/scripts/179-verify-service-accounts-and-staff.sql`, `database/scripts/180-rollback-service-accounts-and-staff.sql`.
+- MODIFY `src/TAPortal.Shared/ServicePackages.cs` (AccountOfAsync; mọi truy vấn theo khách quy về tài khoản), `ServiceUsage.cs`, `ServiceBilling.cs`,
+  `src/TAPortal.Integrations/Billing/ServiceSync.cs` (theo tài khoản).
+- ADD `src/TACustomerPortal.Web/Services/TeamStore.cs`, `Controllers/TeamController.cs`, `Views/Team/Index.cshtml`; MODIFY `CustomerAreaController.cs` (CanSell),
+  `OrdersController.cs`, `Views/Orders/Index.cshtml`, `Details.cshtml`, `BanksController.cs` (giới hạn), `ServicePackagesController.cs`, `Views/ServicePackages/Index.cshtml`,
+  `Views/Shared/_Layout.cshtml`, `Models/ServicePackageModels.cs`, `wwwroot/css/customer.css`, `Program.cs`.
+- ADD `tests/TACustomerPortal.Tests/SafeServiceTeamTests.cs` (10 test).
 - ADD `database/migrations/093-service-usage-ledger.sql`, `database/scripts/173-verify-service-usage-ledger.sql`, `database/scripts/174-rollback-service-usage-ledger.sql`:
   bảng ServiceUsageEntries (UNIQUE PaymentTransactionId), ServiceUsageAlerts (UNIQUE CustomerId+Threshold+BasisPurchaseId), ServiceUsageState (1 dòng).
 - ADD `src/TAPortal.Shared/ServiceUsage.cs`: ServiceUsageKind, ServiceUsageRules (ngưỡng, nội dung cảnh báo), IServiceUsageStore, SqlServiceUsageStore.

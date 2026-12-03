@@ -28,7 +28,7 @@ public static class ServiceUsageKind
 
 /// <summary>One counted transaction as the company sees it.</summary>
 public sealed record ServiceUsageEntry(long Id, DateTime CreatedAtUtc, long PaymentTransactionId, string Kind, decimal UnitPrice, int? RemainingAfter,
-    decimal Amount, string? AccountNumber, string? OrderNo, string? PurchaseNo, DateTime? TransactionAtUtc);
+    decimal Amount, string? AccountNumber, string? OrderNo, string? PurchaseNo, DateTime? TransactionAtUtc, string? Workspace = null);
 
 /// <summary>Counts of one month (Vietnam time).</summary>
 public sealed record ServiceUsageMonth(int Year, int Month, int Quota, int Overage, int NoQuota, int Unlimited, decimal OverageAmount)
@@ -145,15 +145,17 @@ IF EXISTS(SELECT 1 FROM dbo.ServiceUsageEntries WITH (UPDLOCK,HOLDLOCK) WHERE Pa
 DECLARE @kind varchar(20), @lot uniqueidentifier, @price decimal(18,0)=0, @planPrice decimal(18,0), @planName nvarchar(200), @unl bit=0, @amount decimal(18,0);
 SELECT @amount=Amount FROM dbo.PaymentTransactions WHERE Id=@tx AND CustomerId=@c AND Direction='CREDIT';
 IF @amount IS NULL BEGIN ROLLBACK; RETURN; END
+-- Phase 5: the packages belong to the service account (the account's first workspace) and every workspace shares them.
+DECLARE @acc uniqueidentifier = COALESCE((SELECT ServiceAccountId FROM dbo.Customers WHERE Id=@c),@c);
 IF COL_LENGTH(N'dbo.Customers',N'UnlimitedTransactions') IS NOT NULL
- EXEC sp_executesql N'SELECT @u=ISNULL(UnlimitedTransactions,0) FROM dbo.Customers WHERE Id=@c', N'@c uniqueidentifier,@u bit OUTPUT', @c=@c, @u=@unl OUTPUT;
+ EXEC sp_executesql N'SELECT @u=ISNULL(UnlimitedTransactions,0) FROM dbo.Customers WHERE Id=@c', N'@c uniqueidentifier,@u bit OUTPUT', @c=@acc, @u=@unl OUTPUT;
 SELECT TOP 1 @planPrice=OverageUnitPrice,@planName=PackageName FROM dbo.ServicePackagePurchases
- WHERE CustomerId=@c AND Status='PAID' AND IsPlan=1 AND (ExpiresAt IS NULL OR ExpiresAt>@now) ORDER BY PaidAt DESC;
+ WHERE CustomerId=@acc AND Status='PAID' AND IsPlan=1 AND (ExpiresAt IS NULL OR ExpiresAt>@now) ORDER BY PaidAt DESC;
 IF @unl=1 SET @kind='UNLIMITED';
 ELSE
 BEGIN
  SELECT TOP 1 @lot=Id FROM dbo.ServicePackagePurchases WITH (UPDLOCK,ROWLOCK)
-  WHERE CustomerId=@c AND Status='PAID' AND TransactionsRemaining>0 AND (ExpiresAt IS NULL OR ExpiresAt>@now)
+  WHERE CustomerId=@acc AND Status='PAID' AND TransactionsRemaining>0 AND (ExpiresAt IS NULL OR ExpiresAt>@now)
   ORDER BY CASE WHEN ExpiresAt IS NULL THEN 1 ELSE 0 END, ExpiresAt, PaidAt;
  IF @lot IS NOT NULL BEGIN UPDATE dbo.ServicePackagePurchases SET TransactionsRemaining=TransactionsRemaining-1 WHERE Id=@lot; SET @kind='QUOTA'; END
  ELSE IF @planPrice IS NOT NULL BEGIN SET @kind='OVERAGE'; SET @price=@planPrice; END
@@ -161,18 +163,19 @@ BEGIN
 END
 DECLARE @left int, @total int;
 SELECT @left=ISNULL(SUM(TransactionsRemaining),0), @total=ISNULL(SUM(TransactionQuota),0) FROM dbo.ServicePackagePurchases
- WHERE CustomerId=@c AND Status='PAID' AND (ExpiresAt IS NULL OR ExpiresAt>@now);
+ WHERE CustomerId=@acc AND Status='PAID' AND (ExpiresAt IS NULL OR ExpiresAt>@now);
 INSERT dbo.ServiceUsageEntries(CustomerId,PaymentTransactionId,PurchaseId,Kind,UnitPrice,RemainingAfter,Amount)
 VALUES(@c,@tx,@lot,@kind,@price,CASE WHEN @kind='UNLIMITED' THEN NULL ELSE @left END,@amount);
 COMMIT;
-SELECT @kind,@left,@total,(SELECT TOP 1 Id FROM dbo.ServicePackagePurchases WHERE CustomerId=@c AND Status='PAID' ORDER BY PaidAt DESC),@planPrice,@planName;
+SELECT @kind,@left,@total,(SELECT TOP 1 Id FROM dbo.ServicePackagePurchases WHERE CustomerId=@acc AND Status='PAID' ORDER BY PaidAt DESC),@planPrice,@planName,@acc;
 """, cn);
         cmd.Parameters.AddWithValue("@tx", transactionId);
         cmd.Parameters.AddWithValue("@c", customerId);
         cmd.Parameters.AddWithValue("@now", clock.GetUtcNow().UtcDateTime);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         if (!await r.ReadAsync(ct)) return null;
-        return new(customerId, r.GetString(0), r.GetInt32(1), r.GetInt32(2), r.IsDBNull(3) ? null : r.GetGuid(3),
+        // Alerts go to the owners of the service account.
+        return new(r.GetGuid(6), r.GetString(0), r.GetInt32(1), r.GetInt32(2), r.IsDBNull(3) ? null : r.GetGuid(3),
             r.IsDBNull(4) ? null : r.GetDecimal(4), r.IsDBNull(5) ? null : r.GetString(5));
     }
 
@@ -218,20 +221,21 @@ WHERE m.CustomerId=@c AND m.PortalRole='OWNER' AND m.IsActive=1 AND u.IsActive=1
         if (!await ReadyAsync(cn, ct)) return [];
         await using var cmd = new SqlCommand("""
 SELECT TOP (@take) e.Id,e.CreatedAt,e.PaymentTransactionId,e.Kind,e.UnitPrice,e.RemainingAfter,e.Amount,
- COALESCE(t.VaAccountNumber,t.AccountNumber),o.OrderNo,p.PurchaseNo,t.TransactionAt
+ COALESCE(t.VaAccountNumber,t.AccountNumber),o.OrderNo,p.PurchaseNo,t.TransactionAt,w.Name
 FROM dbo.ServiceUsageEntries e
+JOIN dbo.Customers w ON w.Id=e.CustomerId
 JOIN dbo.PaymentTransactions t ON t.Id=e.PaymentTransactionId
 LEFT JOIN dbo.CustomerOrders o ON o.Id=t.OrderId
 LEFT JOIN dbo.ServicePackagePurchases p ON p.Id=e.PurchaseId
-WHERE e.CustomerId=@c ORDER BY e.Id DESC
+WHERE e.CustomerId IN (SELECT Id FROM dbo.Customers WHERE Id=@acc OR ServiceAccountId=@acc) ORDER BY e.Id DESC
 """, cn);
         cmd.Parameters.AddWithValue("@take", take);
-        cmd.Parameters.AddWithValue("@c", customerId);
+        cmd.Parameters.AddWithValue("@acc", await AccountAsync(cn, customerId, ct));
         var list = new List<ServiceUsageEntry>();
         await using var r = await cmd.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct))
             list.Add(new(r.GetInt64(0), Utc(r.GetDateTime(1)), r.GetInt64(2), r.GetString(3), r.GetDecimal(4), r.IsDBNull(5) ? null : r.GetInt32(5), r.GetDecimal(6),
-                r.IsDBNull(7) ? null : r.GetString(7), r.IsDBNull(8) ? null : r.GetString(8), r.IsDBNull(9) ? null : r.GetString(9), r.IsDBNull(10) ? null : Utc(r.GetDateTime(10))));
+                r.IsDBNull(7) ? null : r.GetString(7), r.IsDBNull(8) ? null : r.GetString(8), r.IsDBNull(9) ? null : r.GetString(9), r.IsDBNull(10) ? null : Utc(r.GetDateTime(10)), r.GetString(11)));
         return list;
     }
 
@@ -244,11 +248,11 @@ SELECT TOP (@months) YEAR(x.L),MONTH(x.L),
  SUM(CASE WHEN x.Kind='QUOTA' THEN 1 ELSE 0 END),SUM(CASE WHEN x.Kind='OVERAGE' THEN 1 ELSE 0 END),
  SUM(CASE WHEN x.Kind='NO_QUOTA' THEN 1 ELSE 0 END),SUM(CASE WHEN x.Kind='UNLIMITED' THEN 1 ELSE 0 END),
  SUM(CASE WHEN x.Kind='OVERAGE' THEN x.UnitPrice ELSE 0 END)
-FROM (SELECT DATEADD(hour,7,CreatedAt) AS L,Kind,UnitPrice FROM dbo.ServiceUsageEntries WHERE CustomerId=@c) x
+FROM (SELECT DATEADD(hour,7,CreatedAt) AS L,Kind,UnitPrice FROM dbo.ServiceUsageEntries WHERE CustomerId IN (SELECT Id FROM dbo.Customers WHERE Id=@acc OR ServiceAccountId=@acc)) x
 GROUP BY YEAR(x.L),MONTH(x.L) ORDER BY YEAR(x.L) DESC,MONTH(x.L) DESC
 """, cn);
         cmd.Parameters.AddWithValue("@months", months);
-        cmd.Parameters.AddWithValue("@c", customerId);
+        cmd.Parameters.AddWithValue("@acc", await AccountAsync(cn, customerId, ct));
         var list = new List<ServiceUsageMonth>();
         await using var r = await cmd.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct)) list.Add(new(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), r.GetInt32(3), r.GetInt32(4), r.GetInt32(5), r.GetDecimal(6)));
@@ -256,4 +260,12 @@ GROUP BY YEAR(x.L),MONTH(x.L) ORDER BY YEAR(x.L) DESC,MONTH(x.L) DESC
     }
 
     private static DateTime Utc(DateTime d) => DateTime.SpecifyKind(d, DateTimeKind.Utc);
+
+    /// <summary>The service account of a workspace (migration 097): the workspace holding the shared packages.</summary>
+    internal static async Task<Guid> AccountAsync(SqlConnection cn, Guid customerId, CancellationToken ct)
+    {
+        await using var cmd = new SqlCommand("SELECT COALESCE((SELECT ServiceAccountId FROM dbo.Customers WHERE Id=@c),@c)", cn);
+        cmd.Parameters.AddWithValue("@c", customerId);
+        return await cmd.ExecuteScalarAsync(ct) is Guid g ? g : customerId;
+    }
 }
