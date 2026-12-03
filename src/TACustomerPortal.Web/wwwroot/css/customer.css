@@ -1359,7 +1359,15 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-apidoc__toc { padding: 10px 12px; border-radius: var(--cp-radius-sm); background: #F6F8FB; font-size: 13px; }
 /* Payment page (operator 2026-12-03): the issued invoice drawn in the page. */
 .cp-pay__inv-pages { display: grid; gap: 10px; margin: 8px 0 12px; }
-.cp-pay__inv-pages canvas { width: 100%; height: auto; background: #fff; border: 1px solid var(--cp-line); border-radius: 8px; }
+.cp-pay__inv-pages canvas { width: 100%; height: auto; background: #fff; border: 1px solid var(--cp-line); border-radius: 8px; cursor: zoom-in; }
+.cp-pay__inv-full { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: rgba(15, 23, 42, .92); }
+.cp-pay__inv-full[hidden] { display: none; }
+.cp-pay__inv-full-bar { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 10px 12px; background: #fff; border-bottom: 1px solid var(--cp-line); }
+.cp-pay__inv-full-bar [data-cp-inv-zoom] { min-width: 40px; font-size: 20px; font-weight: 700; }
+.cp-pay__inv-full-bar [data-cp-inv-zoom-value] { min-width: 48px; text-align: center; font-weight: 700; }
+.cp-pay__inv-full-bar [data-cp-inv-full-close] { margin-left: auto; }
+.cp-pay__inv-full-body { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding: 12px; touch-action: pan-x pan-y pinch-zoom; }
+.cp-pay__inv-full-body img { display: block; width: var(--cp-inv-zoom, 100%); max-width: none; height: auto; margin: 0 auto 12px; background: #fff; border-radius: 6px; }
 
 /* Overview business figures (operator 2026-12-03) */
 .cp-biz .cp-stat__hint { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }

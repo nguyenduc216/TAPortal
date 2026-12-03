@@ -141,12 +141,23 @@
                     <dl class="cp-pay__facts" data-cp-pay-invoice>
                         @if (o.InvoiceNumber is { Length: > 0 } no) {<div><dt>Số hóa đơn</dt><dd>@no</dd></div>}
                         @if (o.InvoiceIssuedAt is not null) {<div><dt>Ngày xuất</dt><dd>@PaymentText.VietnamTime(o.InvoiceIssuedAt)</dd></div>}
-                        @if (o.InvoiceLookupCode is { Length: > 0 } lookup) {<div><dt>Mã tra cứu</dt><dd>@lookup</dd></div>}
+                        @if (o.InvoiceLookupCode is { Length: > 0 } lookup) {<div><dt>Mã tra cứu</dt><dd class="cp-pay__copy"><span class="cp-code">@lookup</span><button type="button" data-cp-copy-text="@lookup" title="Sao chép mã tra cứu" aria-label="Sao chép mã tra cứu" data-cp-inv-lookup-copy>@UiIcon.Render("copy")</button></dd></div>}
                     </dl>
                     @* Operator 2026-12-03: the invoice shown right here, drawn page by page (pdf.js from this site; Zalo's in-app
                        browser cannot open a PDF). Downloading the PDF asks for the picture captcha, like the lookup at /pay. *@
                     <div class="cp-hint" aria-live="polite" data-cp-inv-status>Đang tải hóa đơn…</div>
-                    <div class="cp-pay__inv-pages" data-cp-inv-pages data-src="@pay/invoice.pdf"></div>
+                    <div class="cp-pay__inv-pages" data-cp-inv-pages data-src="@pay/invoice.pdf" title="Bấm để xem toàn màn hình"></div>
+                    <button type="button" class="cp-btn cp-btn--ghost cp-btn--block" data-cp-inv-full-open hidden>@UiIcon.Render("eye")<span>Xem toàn màn hình</span></button>
+                    @* Operator 2026-12-04: the invoice opens full screen (tap it), with zoom in / out, to read it on a phone. *@
+                    <div class="cp-pay__inv-full" role="dialog" aria-modal="true" aria-label="Xem hóa đơn toàn màn hình" hidden data-cp-inv-full>
+                        <div class="cp-pay__inv-full-bar">
+                            <button type="button" class="cp-btn cp-btn--ghost cp-btn--sm" data-cp-inv-zoom="-1" aria-label="Thu nhỏ">−</button>
+                            <span data-cp-inv-zoom-value>100%</span>
+                            <button type="button" class="cp-btn cp-btn--ghost cp-btn--sm" data-cp-inv-zoom="1" aria-label="Phóng to">+</button>
+                            <button type="button" class="cp-btn cp-btn--primary cp-btn--sm" data-cp-inv-full-close>@UiIcon.Render("x")<span>Đóng</span></button>
+                        </div>
+                        <div class="cp-pay__inv-full-body" data-cp-inv-full-body></div>
+                    </div>
                     <button type="button" class="cp-btn cp-btn--primary cp-btn--block" data-cp-inv-download-open>@UiIcon.Render("download")<span>Tải hóa đơn PDF</span></button>
                     <form method="post" action="@pay/invoice/download" class="cp-pay__invoice" hidden data-cp-invoice-lookup data-cp-inv-download>
                         @Html.AntiForgeryToken()
@@ -167,7 +178,8 @@
                             try {
                                 pdfjsLib.GlobalWorkerOptions.workerSrc = "/lib/pdfjs/pdf.worker.min.js";
                                 const pdf = await pdfjsLib.getDocument(pages.dataset.src).promise;
-                                const width = Math.min(pages.clientWidth || 340, 900) * Math.min(window.devicePixelRatio || 1, 2.5);
+                                // Drawn sharp enough to stay readable when zoomed in full screen.
+                                const width = Math.max(Math.min(pages.clientWidth || 340, 900) * Math.min(window.devicePixelRatio || 1, 2.5), 1800);
                                 for (let n = 1; n <= pdf.numPages; n++) {
                                     const page = await pdf.getPage(n);
                                     const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width });
@@ -177,6 +189,19 @@
                                     await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
                                 }
                                 status.remove();
+                                const full = document.querySelector("[data-cp-inv-full]"), body = full.querySelector("[data-cp-inv-full-body]");
+                                const openBtn = document.querySelector("[data-cp-inv-full-open]"), zoomText = full.querySelector("[data-cp-inv-zoom-value]");
+                                const levels = [100, 150, 200, 300]; let level = 0;
+                                const applyZoom = () => { body.style.setProperty("--cp-inv-zoom", levels[level] + "%"); zoomText.textContent = levels[level] + "%"; };
+                                const open = () => {
+                                    body.replaceChildren(...[...pages.querySelectorAll("canvas")].map(c => { const img = new Image(); img.src = c.toDataURL("image/png"); img.alt = "Hóa đơn"; return img; }));
+                                    level = 0; applyZoom(); full.hidden = false; document.body.style.overflow = "hidden";
+                                };
+                                const close = () => { full.hidden = true; document.body.style.overflow = ""; };
+                                pages.addEventListener("click", open); openBtn.hidden = false; openBtn.addEventListener("click", open);
+                                full.querySelector("[data-cp-inv-full-close]").addEventListener("click", close);
+                                full.querySelectorAll("[data-cp-inv-zoom]").forEach(b => b.addEventListener("click", () => { level = Math.max(0, Math.min(levels.length - 1, level + Number(b.dataset.cpInvZoom))); applyZoom(); }));
+                                document.addEventListener("keydown", e => { if (e.key === "Escape" && !full.hidden) close(); });
                             } catch (e) { status.textContent = "Chưa hiển thị được hóa đơn lúc này. Vui lòng tải lại trang sau ít phút."; }
                         })();
                         document.querySelector("[data-cp-inv-download-open]")?.addEventListener("click", e => {

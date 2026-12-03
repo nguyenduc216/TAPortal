@@ -414,12 +414,15 @@ public sealed class SafeCustomerProductsTests
         var payToken = await pages.TokenAsync(A, order.Id);
         Assert.Equal($"/pay/{payToken}#invoice", (await anon.GetAsync($"/pay/{payToken}/invoice")).Headers.Location!.OriginalString);
         var at = store.Orders.FindIndex(x => x.Order.Id == order.Id);
-        store.Orders[at] = (A, store.Orders[at].Order with { InvoiceStatus = OrderInvoiceStatus.Issued, InvoiceCode = "HD-1", InvoiceNumber = "00000002" });
+        store.Orders[at] = (A, store.Orders[at].Order with { InvoiceStatus = OrderInvoiceStatus.Issued, InvoiceCode = "HD-1", InvoiceNumber = "00000002", InvoiceLookupCode = "AA5M64YGE" });
         var payPage = WebUtility.HtmlDecode(await anon.GetStringAsync($"/pay/{payToken}"));
         Assert.Contains("/lib/pdfjs/pdf.min.js", payPage);
         Assert.Contains($"data-src=\"/pay/{payToken}/invoice.pdf\"", payPage);
         Assert.Contains($"action=\"/pay/{payToken}/invoice/download\"", payPage);
         Assert.Contains("data-cp-captcha-img", payPage);
+        Assert.Contains("data-cp-inv-full", payPage);                                         // tap the invoice: full screen with zoom
+        Assert.Contains("data-cp-inv-zoom=\"1\"", payPage);
+        Assert.Contains("data-cp-inv-lookup-copy", payPage);                                  // the lookup code has a copy button
         var noCaptcha = await Post(anon, $"/pay/{payToken}/invoice/download", await Token(anon, $"/pay/{payToken}"), new() { ["captchaAnswer"] = "ABCDE" });
         Assert.Equal(HttpStatusCode.Redirect, noCaptcha.StatusCode);                         // wrong captcha: no file
         Assert.Equal($"/pay/{payToken}#invoice", noCaptcha.Headers.Location!.OriginalString);
