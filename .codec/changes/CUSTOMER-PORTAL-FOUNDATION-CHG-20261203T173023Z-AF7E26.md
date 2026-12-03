@@ -63,3 +63,6 @@ Operator 2026-12-04: "Chỉnh sửa trang này cho phép xem hóa đơn online b
 - Tiếp (operator: trang /Orders/InvoicePdf/{id} xem được, là GET trả PDF không kèm tên file): sau captcha chuyển hướng
   (post/redirect/get) sang GET /pay/xem/{key} (trang xem, PDF nhúng); hết 10 phút báo hết hạn trên trang tra cứu.
   Thêm PayLookup.Viewer:GET vào danh sách route công khai. Build 0 lỗi; Safe* 1118/1118.
+- Deploy invoice 2d836ea: DEPLOYED (artifact d796368ed4491bc67acaf6bc2d907e961b12a325a3b12b82a5f89550c3f03ff1,
+  package B1840C0CBBAE042369A493E2A188A98D48B80B9F232BF58D559F235854F71823). Trang thật: /pay/xem/<khóa không có> hiện
+  trang tra cứu với thông báo hết hạn. Xem hóa đơn thật qua captcha: chờ operator thử.
