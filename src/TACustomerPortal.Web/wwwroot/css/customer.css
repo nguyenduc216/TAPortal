@@ -1333,3 +1333,6 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-sale__desc { white-space: pre-wrap; color: var(--cp-ink-2); font-size: 14px; line-height: 1.55; padding: 12px 14px; border-radius: 12px; background: var(--cp-surface-2); }
 .cp-sale__total { display: flex; justify-content: space-between; align-items: baseline; margin: 4px 0 12px; padding-top: 10px; border-top: 1px dashed var(--cp-line); }
 .cp-sale__total strong { font-size: 20px; }
+/* Product form (operator 2026-12-03): the tick that turns on the product's QR and sale page sits in the card header. */
+.cp-sale-switch { display: flex; align-items: center; gap: 10px; margin: 0; cursor: pointer; }
+.cp-sale-switch h2 { margin: 0; }

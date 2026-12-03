@@ -14,7 +14,7 @@ namespace TACustomerPortal.Web.Services;
 /// product starts from Cài đặt thanh toán, products saved before the choice existed include VAT.
 /// </summary>
 public sealed record Product(Guid Id, string Name, string? UnitName, decimal Price, string TaxRateCode, bool IsActive, DateTime? ImageAt, int CustomPrices = 0,
-    bool PriceIncludesTax = true, string? Description = null, string? SaleToken = null, bool ShowOnZaloOa = false)
+    bool PriceIncludesTax = true, string? Description = null, string? SaleToken = null, bool SalePageOn = false)
 {
     /// <summary>The price including VAT, as the order form and the prices kept per customer use it.</summary>
     public decimal PriceWithTax => PriceIncludesTax ? Price : Math.Round(Price * (100 + OrderMath.Percent(TaxRateCode)) / 100m, 0, MidpointRounding.AwayFromZero);
@@ -30,7 +30,7 @@ public interface IProductStore
 {
     /// <summary>The product's sale page token (/sp/{token}), created on first use; null when the product is not this company's.</summary>
     Task<string?> SaleTokenAsync(Guid customerId, Guid productId) => Task.FromResult<string?>(null);
-    /// <summary>An active product of an active company by its sale page token; null otherwise.</summary>
+    /// <summary>An active product with its sale page on, of an active company, by its sale page token; null otherwise.</summary>
     Task<SaleProduct?> SaleProductAsync(string token) => Task.FromResult<SaleProduct?>(null);
 
     Task<IReadOnlyList<Product>> ProductsAsync(Guid customerId);
@@ -69,7 +69,7 @@ public sealed class SqlProductStore(IConfiguration configuration) : IProductStor
 
     private const string Select = """
 SELECT p.Id,p.Name,p.UnitName,p.Price,p.TaxRateCode,p.IsActive,p.ImageUpdatedAt,
- (SELECT COUNT(*) FROM dbo.CustomerBuyerPrices bp WHERE bp.ProductId=p.Id),p.PriceIncludesTax,p.Description,p.SaleToken,p.ShowOnZaloOa
+ (SELECT COUNT(*) FROM dbo.CustomerBuyerPrices bp WHERE bp.ProductId=p.Id),p.PriceIncludesTax,p.Description,p.SaleToken,p.SalePageOn
 FROM dbo.CustomerProducts p WHERE p.CustomerId=@c
 """;
 
@@ -95,7 +95,7 @@ SELECT SaleToken FROM dbo.CustomerProducts WHERE CustomerId=@c AND Id=@id;
         await using var cn = await Open();
         await using var cmd = new SqlCommand("""
 SELECT c.Id,c.Name,c.TaxCode FROM dbo.CustomerProducts p JOIN dbo.Customers c ON c.Id=p.CustomerId
-WHERE p.SaleToken=@t AND p.IsActive=1 AND c.IsDeleted=0 AND c.IsActive=1
+WHERE p.SaleToken=@t AND p.IsActive=1 AND p.SalePageOn=1 AND c.IsDeleted=0 AND c.IsActive=1
 """, cn);
         cmd.Parameters.Add("@t", SqlDbType.VarChar, 40).Value = token;
         Guid customerId; string name; string? tax;
@@ -136,11 +136,11 @@ WHERE p.SaleToken=@t AND p.IsActive=1 AND c.IsDeleted=0 AND c.IsActive=1
         var imageSet = image is not null ? ",ImageType=@it,Image=@img,ImageUpdatedAt=SYSUTCDATETIME()" : removeImage ? ",ImageType=NULL,Image=NULL,ImageUpdatedAt=NULL" : "";
         await using var cmd = Command(cn, p.Id == Guid.Empty
             ? $"""
-INSERT dbo.CustomerProducts(CustomerId,Name,UnitName,Price,PriceIncludesTax,TaxRateCode,IsActive,ImageType,Image,ImageUpdatedAt,UpdatedBy,Description,ShowOnZaloOa)
-OUTPUT inserted.Id VALUES(@c,@name,@unit,@price,@incl,@tax,@active,@it,@img,{(image is null ? "NULL" : "SYSUTCDATETIME()")},@a,@desc,@oa)
+INSERT dbo.CustomerProducts(CustomerId,Name,UnitName,Price,PriceIncludesTax,TaxRateCode,IsActive,ImageType,Image,ImageUpdatedAt,UpdatedBy,Description,SalePageOn)
+OUTPUT inserted.Id VALUES(@c,@name,@unit,@price,@incl,@tax,@active,@it,@img,{(image is null ? "NULL" : "SYSUTCDATETIME()")},@a,@desc,@sale)
 """
             : $"""
-UPDATE dbo.CustomerProducts SET Name=@name,UnitName=@unit,Price=@price,PriceIncludesTax=@incl,TaxRateCode=@tax,IsActive=@active,Description=@desc,ShowOnZaloOa=@oa,UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@a{imageSet}
+UPDATE dbo.CustomerProducts SET Name=@name,UnitName=@unit,Price=@price,PriceIncludesTax=@incl,TaxRateCode=@tax,IsActive=@active,Description=@desc,SalePageOn=@sale,UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@a{imageSet}
 OUTPUT inserted.Id WHERE CustomerId=@c AND Id=@id
 """, customerId);
         cmd.Parameters.Add("@id", SqlDbType.UniqueIdentifier).Value = p.Id;
@@ -155,7 +155,7 @@ OUTPUT inserted.Id WHERE CustomerId=@c AND Id=@id
         cmd.Parameters.Add("@img", SqlDbType.VarBinary, -1).Value = (object?)image?.Data ?? DBNull.Value;
         cmd.Parameters.Add("@a", SqlDbType.UniqueIdentifier).Value = actor;
         cmd.Parameters.Add("@desc", SqlDbType.NVarChar, 2000).Value = (object?)p.Description ?? DBNull.Value;
-        cmd.Parameters.Add("@oa", SqlDbType.Bit).Value = p.ShowOnZaloOa;
+        cmd.Parameters.Add("@sale", SqlDbType.Bit).Value = p.SalePageOn;
         return await cmd.ExecuteScalarAsync() is Guid id ? id : Guid.Empty;
     }
 
