@@ -26,6 +26,8 @@ Operator 2026-12-03: chuẩn bị demo ngày 04/12 — dữ liệu demo 1 khách
 - Lần chạy thật 2 (15:08Z): pre-check NOT_APPLIED → dry-run PASS/NOT_APPLIED, @@TRANCOUNT=0 → backup full 556 phút (<24h) → gates PASS (1118 Safe) → REAL RUN VERIFY_STATUS=PASS ⇒ **EXECUTED**. File 993/994 đã xóa khỏi working tree, không commit.
 - Kiểm tra chỉ đọc sau khi chạy (Invoke-TAReadQuery, truy vấn của SqlDashboardStatsStore): doanh thu 90 ngày 2 workspace ≈ 713 triệu (3 tháng ≈ 726 triệu), truy vấn chạy đúng trên SQL Server 2014.
 
+- One-off 971 (verify 971, rollback 972; không commit): operator yêu cầu thay ảnh vẽ của 20 sản phẩm demo bằng ảnh chụp thật từ mạng (Openverse: StockSnap CC0, Wikimedia/Flickr CC BY; danh sách nguồn ở documents/demo-gym/NGUON-ANH.txt ngoài repo). Cập nhật dòng có sẵn — chỉ là sản phẩm demo của 993, theo yêu cầu trực tiếp của operator. Pre-check NOT_APPLIED → dry-run PASS/NOT_APPLIED → gates PASS (1118) → REAL RUN PASS ⇒ **EXECUTED** 2026-12-03T16:12Z. Trang /sp/{token} hiển thị ảnh mới.
+
 ## Test và kết quả
 - dotnet build Release: 0 lỗi. Safe tests: 1118 passed (thêm SafeDashboardStatsTests).
 
