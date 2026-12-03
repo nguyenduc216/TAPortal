@@ -1,4 +1,4 @@
--- CUSTOMER-PORTAL-FOUNDATION - ROLLBACK of migrations/097-package-sale-activations.sql.
+-- CUSTOMER-PORTAL-FOUNDATION - ROLLBACK of migrations/098-package-sale-activations.sql.
 -- Drops the activation log and the product's package link. Deploy the previous applications first: the current ones use them.
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
@@ -11,4 +11,4 @@ IF OBJECT_ID(N'dbo.PackageSaleActivations', N'U') IS NOT NULL DROP TABLE dbo.Pac
 IF OBJECT_ID(N'FK_CustomerProducts_ServicePackage', N'F') IS NOT NULL ALTER TABLE dbo.CustomerProducts DROP CONSTRAINT FK_CustomerProducts_ServicePackage;
 IF COL_LENGTH(N'dbo.CustomerProducts', N'ServicePackageId') IS NOT NULL ALTER TABLE dbo.CustomerProducts DROP COLUMN ServicePackageId;
 COMMIT;
-PRINT N'180-rollback-package-sale-activations.sql: OK';
+PRINT N'182-rollback-package-sale-activations.sql: OK';

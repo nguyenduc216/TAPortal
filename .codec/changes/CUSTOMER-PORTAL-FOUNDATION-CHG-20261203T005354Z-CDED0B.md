@@ -16,9 +16,9 @@ Operator 2026-12-03: tự kích hoạt gói, gửi thông tin mật khẩu kèm 
 
 ## Migration SQL (KHÔNG tự chạy)
 - Database: TAPortalSys
-- Script: database/migrations/097-package-sale-activations.sql (CustomerProducts.ServicePackageId + bảng PackageSaleActivations)
-- Thứ tự chạy: sau 096 (095 giữ chỗ one-off)
-- Preflight / Verify / Rollback: 179 / 179 / 180
+- Script: database/migrations/098-package-sale-activations.sql (chạy với tên 097; đổi số vì phiên SERVICE-PACKAGES cũng dùng 097/179/180) (CustomerProducts.ServicePackageId + bảng PackageSaleActivations)
+- Thứ tự chạy: sau 097 (095 giữ chỗ one-off)
+- Preflight / Verify / Rollback: 181 / 181 / 182
 - Execution: EXECUTED 2026-12-03T01:04:57Z (pre-check NOT_APPLIED, dry-run PASS/NOT_APPLIED, gates PASS 1036 Safe, real run PASS); câu truy vấn đơn đã thanh toán chạy thử chỉ-đọc trên production OK
 
 ## Test và kết quả

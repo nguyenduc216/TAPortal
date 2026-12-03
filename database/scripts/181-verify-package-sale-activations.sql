@@ -1,5 +1,5 @@
 -- CUSTOMER-PORTAL-FOUNDATION - READ ONLY; SQL Server 2014; output only Messages.
--- Run after migrations/097-package-sale-activations.sql. Expected last line: VERIFY_STATUS=PASS (NOT_APPLIED before the migration).
+-- Run after migrations/098-package-sale-activations.sql. Expected last line: VERIFY_STATUS=PASS (NOT_APPLIED before the migration).
 SET NOCOUNT ON;
 IF DB_NAME() <> N'TAPortalSys'
     THROW 51000, 'FAIL: Expected database TAPortalSys', 1;

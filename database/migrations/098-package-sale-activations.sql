@@ -4,9 +4,9 @@
 --                                          is activated on it.
 --   dbo.PackageSaleActivations             one row per paid order handled (claimed before acting, so never twice): the
 --                                          account used or created, the purchase numbers, the result.
--- Run under AGENTS.md "## AGENT MIGRATION EXECUTION" on WIN-HSHL54Q184K\MSSQLSERVER2014 / TAPortalSys, after 096 (095 reserved).
+-- Run under AGENTS.md "## AGENT MIGRATION EXECUTION" on WIN-HSHL54Q184K\MSSQLSERVER2014 / TAPortalSys, after 097 (095 reserved; executed 2026-12-03 under the name 097, renumbered because 097 is SERVICE-PACKAGES).
 -- Adds one nullable column and one table; no existing row changes. Idempotent.
--- Verify: database/scripts/179-verify-package-sale-activations.sql. Rollback: database/scripts/180-rollback-package-sale-activations.sql.
+-- Verify: database/scripts/181-verify-package-sale-activations.sql. Rollback: database/scripts/182-rollback-package-sale-activations.sql.
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_PADDING ON;
@@ -45,4 +45,4 @@ BEGIN
     PRINT N'dbo.PackageSaleActivations created';
 END ELSE PRINT N'dbo.PackageSaleActivations exists';
 COMMIT;
-PRINT N'097-package-sale-activations.sql: OK';
+PRINT N'098-package-sale-activations.sql: OK';
