@@ -2,17 +2,17 @@ namespace TAPortal.Shared;
 
 /// <summary>
 /// Built-in terms of service of Hóa đơn tự động (drafted 2026-11-12 from Vietnamese law in force in November 2026; to be
-/// reviewed by a lawyer). Shown until staff save their own text in the Admin portal. Bracketed fields such as [TÊN CÔNG TY]
-/// are for the operator to fill in. Format: "## " starts an article, "- " a list item, a blank line a new paragraph.
+/// reviewed by a lawyer). Shown until staff save their own text in the Admin portal. Provider details of T.A filled in on
+/// 2026-12-03, same text as https://hoadontudong.vn/dieu-khoan-su-dung/. Format: "## " starts an article, "- " a list item, a blank line a new paragraph.
 /// </summary>
 public static class PortalTermsDefault
 {
-    public static readonly DateTime Date = new(2026, 11, 12, 0, 0, 0, DateTimeKind.Utc);
+    public static readonly DateTime Date = new(2026, 12, 3, 0, 0, 0, DateTimeKind.Utc);
 
     public const string Text = """
 ## Điều 1. Phạm vi áp dụng và chấp nhận điều khoản
 
-Điều khoản này điều chỉnh việc sử dụng nền tảng Hóa đơn tự động tại các địa chỉ hoadon.tuvangiaiphapta.vn và hoadontudong.vn, bao gồm mọi tính năng, ứng dụng và kênh hỗ trợ đi kèm.
+Điều khoản này điều chỉnh việc sử dụng nền tảng Hóa đơn tự động tại các địa chỉ hoadontudong.vn và app.hoadontudong.vn, bao gồm mọi tính năng, ứng dụng và kênh hỗ trợ đi kèm.
 
 Khi đăng ký tài khoản, đánh dấu đồng ý trên giao diện hoặc tiếp tục sử dụng dịch vụ, khách hàng xác nhận đã đọc, hiểu và chấp nhận toàn bộ điều khoản này. Việc chấp nhận bằng phương tiện điện tử có giá trị pháp lý theo Luật Giao dịch điện tử số 20/2023/QH15 (đã được sửa đổi, bổ sung).
 
@@ -68,7 +68,7 @@ Phí đã thanh toán không được hoàn lại, trừ các trường hợp sa
 - Gói dịch vụ không được kích hoạt hoặc không sử dụng được do lỗi của Hóa đơn tự động và không khắc phục được trong thời hạn hợp lý.
 - Hóa đơn tự động chấm dứt dịch vụ mà không do lỗi của khách hàng.
 
-Khách hàng gửi yêu cầu hoàn tiền qua [EMAIL HỖ TRỢ] kèm chứng từ chuyển khoản. Số tiền hoàn được tính tương ứng với phần thời hạn chưa sử dụng (nếu có) và chuyển về tài khoản đã thanh toán trong vòng [SỐ NGÀY HOÀN TIỀN] ngày làm việc kể từ khi hai bên xác nhận.
+Khách hàng gửi yêu cầu hoàn tiền qua info@tuvangiaiphapta.vn kèm chứng từ chuyển khoản. Số tiền hoàn được tính tương ứng với phần thời hạn chưa sử dụng (nếu có) và chuyển về tài khoản đã thanh toán trong vòng 07 ngày làm việc kể từ khi hai bên xác nhận.
 
 ## Điều 7. Dịch vụ thu tiền qua chuyển khoản và mã QR
 
@@ -105,7 +105,7 @@ Người mua và khách hàng có thể tra cứu hóa đơn qua đường dẫn
 Khách hàng có quyền:
 
 - Sử dụng tính năng theo gói dịch vụ đã mua.
-- Được hỗ trợ kỹ thuật qua [EMAIL HỖ TRỢ] và [HOTLINE] trong giờ làm việc.
+- Được hỗ trợ kỹ thuật qua info@tuvangiaiphapta.vn và 0917 771 682 trong giờ làm việc.
 - Xem, xuất và tải về dữ liệu khách hàng, sản phẩm, giao dịch và hóa đơn của mình.
 - Khiếu nại về chất lượng dịch vụ và yêu cầu hoàn tiền theo Điều 6.
 
@@ -160,7 +160,7 @@ Hóa đơn tự động chỉ chia sẻ dữ liệu cần thiết cho:
 - Nhà cung cấp dịch vụ hóa đơn điện tử và cơ quan thuế, để lập, gửi và cấp mã hóa đơn.
 - Cơ quan nhà nước có thẩm quyền, khi pháp luật yêu cầu.
 
-Hóa đơn tự động không mua bán dữ liệu cá nhân. Chủ thể dữ liệu có quyền được biết, đồng ý hoặc rút lại sự đồng ý, xem, chỉnh sửa, yêu cầu xóa, hạn chế xử lý và khiếu nại theo pháp luật, bằng cách gửi yêu cầu đến [EMAIL HỖ TRỢ]. Việc rút lại sự đồng ý không ảnh hưởng đến dữ liệu mà pháp luật buộc phải lưu giữ, như hóa đơn và chứng từ kế toán.
+Hóa đơn tự động không mua bán dữ liệu cá nhân. Chủ thể dữ liệu có quyền được biết, đồng ý hoặc rút lại sự đồng ý, xem, chỉnh sửa, yêu cầu xóa, hạn chế xử lý và khiếu nại theo pháp luật, bằng cách gửi yêu cầu đến info@tuvangiaiphapta.vn. Việc rút lại sự đồng ý không ảnh hưởng đến dữ liệu mà pháp luật buộc phải lưu giữ, như hóa đơn và chứng từ kế toán.
 
 Khi tài khoản chấm dứt, dữ liệu được lưu giữ trong thời hạn pháp luật yêu cầu, sau đó được xóa hoặc ẩn danh.
 
@@ -173,7 +173,7 @@ Hóa đơn tự động có thể tạm ngừng hoặc chấm dứt tài khoản
 - Khách hàng vi phạm Điều 11 hoặc vi phạm nghiêm trọng nghĩa vụ khác và không khắc phục sau khi được thông báo.
 - Có yêu cầu của cơ quan nhà nước có thẩm quyền.
 - Có dấu hiệu tài khoản bị chiếm đoạt hoặc bị dùng cho giao dịch gian lận, nhằm bảo vệ khách hàng và người mua.
-- Gói dịch vụ hết hạn quá [SỐ NGÀY LƯU TÀI KHOẢN] ngày mà khách hàng không gia hạn.
+- Gói dịch vụ hết hạn quá 90 ngày mà khách hàng không gia hạn.
 
 Trước khi chấm dứt, trừ trường hợp khẩn cấp hoặc theo yêu cầu của cơ quan có thẩm quyền, Hóa đơn tự động thông báo qua email và tạo điều kiện để khách hàng tải về dữ liệu, hóa đơn của mình. Việc chấm dứt không làm mất hiệu lực của các hóa đơn đã lập.
 
@@ -191,22 +191,22 @@ Trong mọi trường hợp, tổng mức bồi thường của Hóa đơn tự 
 
 ## Điều 15. Thay đổi điều khoản và giải quyết tranh chấp
 
-Hóa đơn tự động có thể sửa đổi điều khoản này. Bản sửa đổi được đăng trên nền tảng và thông báo qua email ít nhất [SỐ NGÀY THÔNG BÁO] ngày trước khi áp dụng, trừ thay đổi do yêu cầu bắt buộc của pháp luật. Nếu không đồng ý, khách hàng có thể ngừng sử dụng và được xử lý phí theo Điều 6. Việc tiếp tục sử dụng sau ngày áp dụng được xem là chấp nhận bản sửa đổi.
+Hóa đơn tự động có thể sửa đổi điều khoản này. Bản sửa đổi được đăng trên nền tảng và thông báo qua email ít nhất 07 ngày trước khi áp dụng, trừ thay đổi do yêu cầu bắt buộc của pháp luật. Nếu không đồng ý, khách hàng có thể ngừng sử dụng và được xử lý phí theo Điều 6. Việc tiếp tục sử dụng sau ngày áp dụng được xem là chấp nhận bản sửa đổi.
 
 Điều khoản này được điều chỉnh bởi pháp luật Việt Nam, gồm Bộ luật Dân sự số 91/2015/QH13, Luật Thương mại số 36/2005/QH11 (đã được sửa đổi, bổ sung) và, khi khách hàng là người tiêu dùng, Luật Bảo vệ quyền lợi người tiêu dùng số 19/2023/QH15.
 
-Tranh chấp được giải quyết trước hết bằng thương lượng, hòa giải. Khách hàng gửi khiếu nại đến [EMAIL HỖ TRỢ]; Hóa đơn tự động phản hồi trong vòng [SỐ NGÀY PHẢN HỒI KHIẾU NẠI] ngày làm việc. Nếu không thương lượng được trong 30 ngày kể từ ngày một bên gửi yêu cầu, một trong hai bên có quyền khởi kiện tại Tòa án nhân dân có thẩm quyền theo pháp luật Việt Nam.
+Tranh chấp được giải quyết trước hết bằng thương lượng, hòa giải. Khách hàng gửi khiếu nại đến info@tuvangiaiphapta.vn; Hóa đơn tự động phản hồi trong vòng 03 ngày làm việc. Nếu không thương lượng được trong 30 ngày kể từ ngày một bên gửi yêu cầu, một trong hai bên có quyền khởi kiện tại Tòa án nhân dân có thẩm quyền theo pháp luật Việt Nam.
 
 ## Điều 16. Thông tin nhà cung cấp và hiệu lực
 
-Dịch vụ Hóa đơn tự động do [TÊN CÔNG TY] cung cấp.
+Dịch vụ Hóa đơn tự động do Công ty TNHH Tư vấn Giải pháp T.A cung cấp.
 
-- Mã số thuế: [MST]
-- Địa chỉ: [ĐỊA CHỈ]
-- Email hỗ trợ: [EMAIL HỖ TRỢ]
-- Hotline: [HOTLINE]
-- Website: hoadon.tuvangiaiphapta.vn và hoadontudong.vn
+- Mã số thuế: 4202032682
+- Địa chỉ: Lô NV-14_11, Khu đô thị mới Phước Long, Phường Nam Nha Trang, Tỉnh Khánh Hòa
+- Email hỗ trợ: info@tuvangiaiphapta.vn
+- Hotline: 0917 771 682
+- Website: hoadontudong.vn và app.hoadontudong.vn
 
-Điều khoản này có hiệu lực từ ngày [NGÀY HIỆU LỰC]. Nếu một nội dung bị vô hiệu theo pháp luật, các nội dung còn lại vẫn giữ nguyên hiệu lực.
+Điều khoản này có hiệu lực từ ngày 03/12/2026. Nếu một nội dung bị vô hiệu theo pháp luật, các nội dung còn lại vẫn giữ nguyên hiệu lực.
 """;
 }

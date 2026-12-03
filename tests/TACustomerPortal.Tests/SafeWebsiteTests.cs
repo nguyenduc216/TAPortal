@@ -324,7 +324,8 @@ public sealed class SafeWebsiteTests
             Assert.Contains("phải giữ {{ThongTinDangNhap}}", refused);
             var terms = WebUtility.HtmlDecode(await client.GetStringAsync("/InvoiceAppContent/Terms"));
             Assert.Contains("Điều 16.", terms);
-            Assert.Contains("[TÊN CÔNG TY]", terms);                                       // the warning lists what is left to fill in
+            Assert.Contains("Mã số thuế: 4202032682", terms);                              // operator 2026-12-03: T.A's details filled in
+            Assert.DoesNotContain("[TÊN CÔNG TY]", terms);
         }
         await using (var f = AdminFactory(store, AdminSecurity.AdminPermissions.InvoiceAppContentView))
         {
