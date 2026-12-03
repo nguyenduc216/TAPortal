@@ -11,7 +11,7 @@ Operator 2026-12-03: ô "Hiện trong lựa chọn của Zalo OA" trên form s�
 - Ô tích đặt ngay trên tiêu đề "QR và trang bán hàng": chỉ khi tích, sản phẩm mới có link trang bán hàng và QR nội bộ; không tích thì không có (trang /sp/{token} trả 404).
 - Lựa chọn bước 2 của Zalo OA của T.A = sản phẩm của tài khoản T.A trên Hóa đơn tự động (mã số thuế dùng chung OA) có tích trang bán hàng.
 - Bỏ tích giữ nguyên token: tích lại mở lại đúng link cũ.
-- One-off dữ liệu 093 (verify 173, rollback 174): tạo 3 sản phẩm gói của T.A, đã EXECUTED 2026-12-02T23:41Z, không commit. Số 093/173/174 giữ chỗ.
+- One-off dữ liệu "093-ta-package-products" (verify 173, rollback 174, chạy từ working tree rồi xóa): tạo 3 sản phẩm gói của T.A, EXECUTED 2026-12-02T23:41Z, không commit. Cùng lúc phiên SERVICE-PACKAGES đã commit migration 093/173/174 (sổ sử dụng) trên main; không trùng file vì one-off không vào git.
 
 ## File thay đổi (relative path, thao tác ADD/MODIFY/DELETE)
 - ADD database/migrations/094-product-sale-page-switch.sql, database/scripts/175-verify-product-sale-page-switch.sql, database/scripts/176-rollback-product-sale-page-switch.sql
