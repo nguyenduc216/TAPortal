@@ -144,7 +144,7 @@
     </div>
 }
 
-<div class="cp-section" style="@(plans.Count > 0 && others.Count == 0 ? "display:none" : null)"><h2>@(plans.Count > 0 ? "Mua thêm số lượng" : "Chọn gói")</h2><p>@(Model.CanManage ? "Sau khi bạn đặt mua, Hóa đơn tự động xác nhận thanh toán và số lượng được cộng ngay vào doanh nghiệp." : "Chỉ chủ sở hữu hoặc quản trị doanh nghiệp được mua gói.")</p></div>
+<div class="cp-section" style="@(plans.Count > 0 && others.Count == 0 ? "display:none" : null)"><h2>@(plans.Count > 0 ? "Mua thêm số lượng" : "Chọn gói")</h2><p>@(Model.CanManage ? "Sau khi bạn đặt mua, Hóa đơn tự động xác nhận thanh toán và số lượng được cộng ngay vào doanh nghiệp." : "Chỉ chủ tài khoản được mua gói. Gói dùng chung cho mọi workspace của tài khoản.")</p></div>
 @if (Model.Packages.Count == 0)
 {
     <section class="cp-card"><div class="cp-empty" data-sp-no-packages>@UiIcon.Render("package")<p>Hiện chưa có gói dịch vụ đang mở bán. Vui lòng liên hệ bộ phận hỗ trợ Hóa đơn tự động.</p></div></section>
@@ -203,12 +203,13 @@ else
     {
         <div class="cp-table-wrap">
             <table class="cp-table" data-sp-usage-entries>
-                <thead><tr><th>Thời gian</th><th>Tài khoản nhận</th><th>Số tiền</th><th>Đơn hàng</th><th>Tính vào</th><th>Phí</th><th>Còn lại</th></tr></thead>
+                <thead><tr><th>Thời gian</th><th>Workspace</th><th>Tài khoản nhận</th><th>Số tiền</th><th>Đơn hàng</th><th>Tính vào</th><th>Phí</th><th>Còn lại</th></tr></thead>
                 <tbody>
                 @foreach (var e in Model.Usage!)
                 {
                     <tr data-sp-usage-entry="@e.PaymentTransactionId">
                         <td>@ServicePackageRules.Local(e.TransactionAtUtc ?? e.CreatedAtUtc)</td>
+                        <td>@(e.Workspace ?? "—")</td>
                         <td><span class="cp-code">@(e.AccountNumber ?? "—")</span></td>
                         <td>@ServicePackageRules.Money(e.Amount)</td>
                         <td>@(e.OrderNo ?? "Không khớp đơn")</td>

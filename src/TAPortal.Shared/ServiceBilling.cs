@@ -130,10 +130,10 @@ FROM dbo.ServiceOverageBills b JOIN dbo.Customers c ON c.Id=b.CustomerId
         if (!await ReadyAsync(cn, ct)) return [];
         var groups = new List<(Guid Customer, string Code, int Year, int Month)>();
         await using (var cmd = new SqlCommand("""
-SELECT e.CustomerId,c.Code,YEAR(DATEADD(hour,7,e.CreatedAt)),MONTH(DATEADD(hour,7,e.CreatedAt))
-FROM dbo.ServiceUsageEntries e JOIN dbo.Customers c ON c.Id=e.CustomerId
+SELECT a.Id,a.Code,YEAR(DATEADD(hour,7,e.CreatedAt)),MONTH(DATEADD(hour,7,e.CreatedAt))
+FROM dbo.ServiceUsageEntries e JOIN dbo.Customers w ON w.Id=e.CustomerId JOIN dbo.Customers a ON a.Id=COALESCE(w.ServiceAccountId,w.Id)
 WHERE e.Kind='OVERAGE' AND e.BillId IS NULL AND e.CreatedAt<@start
-GROUP BY e.CustomerId,c.Code,YEAR(DATEADD(hour,7,e.CreatedAt)),MONTH(DATEADD(hour,7,e.CreatedAt))
+GROUP BY a.Id,a.Code,YEAR(DATEADD(hour,7,e.CreatedAt)),MONTH(DATEADD(hour,7,e.CreatedAt))
 """, cn))
         {
             cmd.Parameters.AddWithValue("@start", ServiceBillingRules.MonthStartUtc(nowUtc));
@@ -156,7 +156,7 @@ BEGIN
  INSERT dbo.ServiceOverageBills(Id,BillNo,CustomerId,PeriodYear,PeriodMonth,Quantity,Amount,DueAt) VALUES(@id,@no,@c,@y,@m,0,0,SYSUTCDATETIME());
 END
 UPDATE dbo.ServiceUsageEntries SET BillId=@id
-WHERE CustomerId=@c AND Kind='OVERAGE' AND BillId IS NULL AND YEAR(DATEADD(hour,7,CreatedAt))=@y AND MONTH(DATEADD(hour,7,CreatedAt))=@m AND CreatedAt<@start;
+WHERE CustomerId IN (SELECT Id FROM dbo.Customers WHERE Id=@c OR ServiceAccountId=@c) AND Kind='OVERAGE' AND BillId IS NULL AND YEAR(DATEADD(hour,7,CreatedAt))=@y AND MONTH(DATEADD(hour,7,CreatedAt))=@m AND CreatedAt<@start;
 UPDATE b SET Quantity=x.n,Amount=x.a FROM dbo.ServiceOverageBills b
  CROSS APPLY (SELECT COUNT(*) n,ISNULL(SUM(UnitPrice),0) a FROM dbo.ServiceUsageEntries WHERE BillId=@id) x WHERE b.Id=@id;
 COMMIT;
@@ -178,7 +178,7 @@ SELECT @id;
         if (!await ReadyAsync(cn, ct)) return [];
         await using var cmd = new SqlCommand($"SELECT TOP (@take) * FROM ({Select} WHERE (@c IS NULL OR b.CustomerId=@c) AND (@s IS NULL OR b.Status=@s)) x ORDER BY x.PeriodYear DESC,x.PeriodMonth DESC,x.Code", cn);
         cmd.Parameters.AddWithValue("@take", take);
-        cmd.Parameters.AddWithValue("@c", (object?)customerId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@c", customerId is Guid w ? await SqlServiceUsageStore.AccountAsync(cn, w, ct) : DBNull.Value);
         cmd.Parameters.AddWithValue("@s", (object?)status ?? DBNull.Value);
         var list = new List<ServiceOverageBill>();
         await using var r = await cmd.ExecuteReaderAsync(ct);
@@ -202,7 +202,7 @@ SELECT @id;
         await using var cn = await Open(ct);
         if (!await ReadyAsync(cn, ct)) return ServiceDebt.None;
         await using var cmd = new SqlCommand("SELECT ISNULL(SUM(Amount),0),COUNT(*),MIN(DueAt) FROM dbo.ServiceOverageBills WHERE CustomerId=@c AND Status='ISSUED'", cn);
-        cmd.Parameters.AddWithValue("@c", customerId);
+        cmd.Parameters.AddWithValue("@c", await SqlServiceUsageStore.AccountAsync(cn, customerId, ct));
         await using var r = await cmd.ExecuteReaderAsync(ct);
         await r.ReadAsync(ct);
         return new(r.GetDecimal(0), r.GetInt32(1), r.IsDBNull(2) ? null : DateTime.SpecifyKind(r.GetDateTime(2), DateTimeKind.Utc));

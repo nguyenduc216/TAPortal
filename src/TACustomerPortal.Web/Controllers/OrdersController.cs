@@ -30,7 +30,7 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
     public async Task<IActionResult> Create(Guid? contactId, [FromServices] IOrderInvoiceStore invoices)
     {
         if (await Current() is not { } m) return SelectCustomer();
-        if (!CanManage(m)) return Forbid();
+        if (!CanSell(m)) return Forbid();
         var settings = await store.SettingsAsync(m.CustomerId);
         var banks = (await store.BankAccountsAsync(m.CustomerId)).Where(b => b.IsActive && b.ReceiveAccount is not null).ToList();
         var input = new OrderInput { PricesIncludeTax = settings.PricesIncludeTaxDefault, ContactId = contactId, BankAccountId = banks.FirstOrDefault(b => b.IsDefault)?.Id ?? banks.FirstOrDefault()?.Id, QrExpireMinutes = settings.DefaultQrExpireMinutes, AutoIssueInvoice = settings.AutoIssueInvoiceDefault };
@@ -43,7 +43,7 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
     public async Task<IActionResult> Create(OrderInput input)
     {
         if (await Current() is not { } m) return SelectCustomer();
-        if (!CanManage(m)) return Forbid();
+        if (!CanSell(m)) return Forbid();
         if (await ReadOrderAsync(m, input) is not { } order)
         {
             Response.StatusCode = StatusCodes.Status400BadRequest;
@@ -61,7 +61,7 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
     public async Task<IActionResult> Edit(Guid id, [FromServices] IPaymentCollectionStore collections, [FromServices] IOrderInvoiceStore invoices)
     {
         if (await Current() is not { } m) return SelectCustomer();
-        if (!CanManage(m)) return Forbid();
+        if (!CanSell(m)) return Forbid();
         var order = await store.OrderAsync(m.CustomerId, id);
         if (order is null) return NotFound();
         if (await NotEditable(m, order, collections) is string reason)
@@ -89,7 +89,7 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
     public async Task<IActionResult> Edit(Guid id, OrderInput input, [FromServices] IPaymentCollectionStore collections)
     {
         if (await Current() is not { } m) return SelectCustomer();
-        if (!CanManage(m)) return Forbid();
+        if (!CanSell(m)) return Forbid();
         var current = await store.OrderAsync(m.CustomerId, id);
         if (current is null) return NotFound();
         if (await NotEditable(m, current, collections) is string reason)
@@ -260,7 +260,7 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
     public async Task<IActionResult> IssueQr(Guid id, Guid? bankAccountId, int? qrExpireDays, int? qrExpireHours, int? qrExpireMins)
     {
         if (await Current() is not { } m) return SelectCustomer();
-        if (!CanManage(m)) return Forbid();
+        if (!CanSell(m)) return Forbid();
         var order = await store.OrderAsync(m.CustomerId, id);
         if (order is null) return NotFound();
         var now = clock.GetUtcNow().UtcDateTime;

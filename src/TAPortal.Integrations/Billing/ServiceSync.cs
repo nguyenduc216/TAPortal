@@ -37,17 +37,17 @@ public interface IServiceSyncStore
 public static class ServiceSyncSql
 {
     /// <summary>
-    /// T-SQL expression: 'NO_QUOTA' / 'OVERDUE' when the sync of customer @sc is stopped, else NULL. Needs migrations 089, 090
+    /// T-SQL expression: 'NO_QUOTA' / 'OVERDUE' when the sync of workspace @sc is stopped, else NULL; decided on its service account (migration 097). Needs migrations 089, 090
     /// and 096 (dbo.ServiceOverageBills of phase 4 is used only when it exists).
     /// </summary>
     public const string BlockReason = """
 (SELECT CASE
   WHEN ISNULL(c.UnlimitedTransactions,0)=1 THEN NULL
-  WHEN OBJECT_ID(N'dbo.ServiceOverageBills',N'U') IS NOT NULL AND EXISTS(SELECT 1 FROM dbo.ServiceOverageBills ob WHERE ob.CustomerId=@sc AND ob.Status='ISSUED' AND ob.DueAt<DATEADD(day,-30,SYSUTCDATETIME())) THEN 'OVERDUE'
-  WHEN EXISTS(SELECT 1 FROM dbo.ServicePackagePurchases p WHERE p.CustomerId=@sc AND p.Status='PAID' AND p.TransactionsRemaining>0 AND (p.ExpiresAt IS NULL OR p.ExpiresAt>SYSUTCDATETIME())) THEN NULL
-  WHEN EXISTS(SELECT 1 FROM dbo.ServicePackagePurchases p WHERE p.CustomerId=@sc AND p.Status='PAID' AND p.IsPlan=1 AND p.OverageUnitPrice IS NOT NULL AND (p.ExpiresAt IS NULL OR p.ExpiresAt>SYSUTCDATETIME())) THEN NULL
+  WHEN OBJECT_ID(N'dbo.ServiceOverageBills',N'U') IS NOT NULL AND EXISTS(SELECT 1 FROM dbo.ServiceOverageBills ob WHERE ob.CustomerId=c.Id AND ob.Status='ISSUED' AND ob.DueAt<DATEADD(day,-30,SYSUTCDATETIME())) THEN 'OVERDUE'
+  WHEN EXISTS(SELECT 1 FROM dbo.ServicePackagePurchases p WHERE p.CustomerId=c.Id AND p.Status='PAID' AND p.TransactionsRemaining>0 AND (p.ExpiresAt IS NULL OR p.ExpiresAt>SYSUTCDATETIME())) THEN NULL
+  WHEN EXISTS(SELECT 1 FROM dbo.ServicePackagePurchases p WHERE p.CustomerId=c.Id AND p.Status='PAID' AND p.IsPlan=1 AND p.OverageUnitPrice IS NOT NULL AND (p.ExpiresAt IS NULL OR p.ExpiresAt>SYSUTCDATETIME())) THEN NULL
   ELSE 'NO_QUOTA' END
- FROM dbo.Customers c WHERE c.Id=@sc)
+ FROM dbo.Customers c WHERE c.Id=COALESCE((SELECT a.ServiceAccountId FROM dbo.Customers a WHERE a.Id=@sc),@sc))
 """;
 }
 

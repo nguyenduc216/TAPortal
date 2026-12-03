@@ -8,3 +8,7 @@ public sealed record ServicePackagesPageVm(CustomerMembership Customer, bool Can
     IReadOnlyList<ServicePackage> Packages, IReadOnlyList<ServicePurchase> Purchases, DateTime NowUtc,
     IReadOnlyList<ServiceUsageEntry>? Usage = null, IReadOnlyList<ServiceUsageMonth>? UsageMonths = null,
     IReadOnlyList<ServiceOverageBill>? Bills = null);
+
+// SERVICE-PACKAGES phase 5: "Người dùng" page.
+public sealed record TeamVm(CustomerMembership Customer, bool CanManage, bool IsOwner, TeamLimits Limits, IReadOnlyList<TeamMember> Members, int AccountUsers,
+    IReadOnlyList<TeamWorkspace> Workspaces, string? NewPassword, string? NewPasswordUser);

@@ -21,6 +21,9 @@ public abstract class CustomerAreaController(ICurrentCustomerContext customer) :
 
     public static bool CanManage(CustomerMembership membership) => membership.Role is "OWNER" or "ADMIN";
 
+    /// <summary>SERVICE-PACKAGES phase 5: "Nhân viên" (STAFF) also creates orders and sends QR codes; completing, cancelling and invoices stay with OWNER/ADMIN.</summary>
+    public static bool CanSell(CustomerMembership membership) => membership.Role is "OWNER" or "ADMIN" or "STAFF";
+
     protected IActionResult SelectCustomer() => RedirectToAction("SelectCustomer", "Account");
 
     // Messages may carry text from a payment partner: partner names are scrubbed before the customer sees them (PartnerText).

@@ -20,7 +20,7 @@
 <section class="cp-card">
     <div class="cp-toolbar">
         <div class="cp-search">@UiIcon.Render("search")<input class="cp-input" type="search" aria-label="Tìm đơn hàng" placeholder="Tìm theo mã đơn, khách hàng..." oninput="taFilterRows(this.value,'ordersTable')" /></div>
-        @if (Model.CanManage) {<div class="cp-toolbar__end"><a class="cp-btn cp-btn--primary" asp-action="Create">@UiIcon.Render("plus")<span>Tạo đơn hàng</span></a></div>}
+        @if (TACustomerPortal.Web.Controllers.CustomerAreaController.CanSell(Model.Customer)) {<div class="cp-toolbar__end"><a class="cp-btn cp-btn--primary" asp-action="Create">@UiIcon.Render("plus")<span>Tạo đơn hàng</span></a></div>}
     </div>
     @if (Model.Orders.Count == 0)
     {

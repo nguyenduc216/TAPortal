@@ -1,0 +1,124 @@
+@model TeamVm
+@using TACustomerPortal.Web.Services
+@{
+    ViewData["Title"] = "Người dùng & workspace";
+    ViewData["Eyebrow"] = "Tài khoản";
+    ViewData["Subtitle"] = "Người dùng của workspace " + Model.Customer.Name + ". Gói dịch vụ dùng chung cho mọi workspace của chủ tài khoản.";
+    var l = Model.Limits;
+    var canAddUser = Model.CanManage && Model.AccountUsers < l.Users;
+}
+<div class="cp-grid" data-team-limits>
+    <section class="cp-card cp-stat" data-team-users="@Model.AccountUsers">
+        <div class="cp-stat__label">Người dùng (cả tài khoản)</div>
+        <div class="cp-stat__value">@Model.AccountUsers / @TeamLimits.Text(l.Users)</div>
+    </section>
+    @if (Model.IsOwner)
+    {
+        <section class="cp-card cp-stat" data-team-workspaces="@Model.Workspaces.Count">
+            <div class="cp-stat__label">Workspace</div>
+            <div class="cp-stat__value">@Model.Workspaces.Count / @TeamLimits.Text(l.Workspaces)</div>
+        </section>
+    }
+    <section class="cp-card cp-stat">
+        <div class="cp-stat__label">Tài khoản ngân hàng mỗi workspace</div>
+        <div class="cp-stat__value">@TeamLimits.Text(l.BanksPerWorkspace)</div>
+    </section>
+</div>
+
+@if (Model.NewPassword is not null)
+{
+    <div class="cp-flash cp-flash--warn" role="status" data-team-password>@UiIcon.Render("key")<div>Mật khẩu tạm của <strong>@Model.NewPasswordUser</strong>: <span class="cp-code">@Model.NewPassword</span>. Người dùng phải đổi mật khẩu ở lần đăng nhập đầu.</div></div>
+}
+
+<div class="cp-section"><h2>Người dùng của workspace</h2><p>Quản trị workspace: tạo người dùng, đặt lại mật khẩu, thêm sản phẩm, xử lý đơn. Nhân viên: tạo đơn, gửi mã QR, xem mọi đơn của workspace.</p></div>
+<section class="cp-card" data-team-members>
+    <div class="cp-table-wrap">
+        <table class="cp-table">
+            <thead><tr><th>Họ tên</th><th>Tên đăng nhập</th><th>Điện thoại / email</th><th>Phòng ban</th><th>Chức vụ</th><th>Vai trò</th><th>Trạng thái</th>@if (Model.CanManage) {<th class="cp-actions"></th>}</tr></thead>
+            <tbody>
+            @foreach (var u in Model.Members)
+            {
+                <tr data-team-member="@u.Username">
+                    <td><strong>@u.Name</strong></td>
+                    <td><span class="cp-code">@u.Username</span></td>
+                    <td>@(u.Phone ?? "—")<div class="cp-muted">@u.Email</div></td>
+                    @if (Model.CanManage && u.Role != TeamRoles.Owner)
+                    {
+                        <td colspan="5">
+                            <form method="post" asp-action="Update" asp-route-id="@u.MembershipId" class="cp-team-row">
+                                <div class="cp-input-wrap">@UiIcon.Render("building")<input class="cp-input" name="department" value="@u.Department" maxlength="100" placeholder="Phòng ban" aria-label="Phòng ban" /></div>
+                                <div class="cp-input-wrap">@UiIcon.Render("id")<input class="cp-input" name="position" value="@u.Position" maxlength="100" placeholder="Chức vụ" aria-label="Chức vụ" /></div>
+                                <select class="cp-input cp-input--plain" name="role" aria-label="Vai trò">@foreach (var r in TeamRoles.Assignable) {<option value="@r" selected="@(r == u.Role)">@TeamRoles.Label(r)</option>}</select>
+                                <label class="cp-check"><input type="checkbox" name="active" value="true" checked="@u.IsActive" /> Đang dùng</label>
+                                <button class="cp-btn cp-btn--sm cp-btn--ghost" type="submit">@UiIcon.Render("check")<span>Lưu</span></button>
+                            </form>
+                        </td>
+                        <td class="cp-actions"><form method="post" asp-action="ResetPassword" asp-route-id="@u.MembershipId" onsubmit="return confirm('Đặt lại mật khẩu cho @u.Name?')"><button class="cp-btn cp-btn--sm cp-btn--ghost" type="submit" data-team-reset>@UiIcon.Render("key")<span>Đặt lại mật khẩu</span></button></form></td>
+                    }
+                    else
+                    {
+                        <td>@(u.Department ?? "—")</td>
+                        <td>@(u.Position ?? "—")</td>
+                        <td><span class="cp-badge cp-badge--soft">@TeamRoles.Label(u.Role)</span></td>
+                        <td>@(u.IsActive ? "Đang dùng" : "Đã khóa")</td>
+                        @if (Model.CanManage) {<td></td><td></td>}
+                    }
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@if (Model.CanManage)
+{
+    <div class="cp-section"><h2>Thêm người dùng</h2><p>@(canAddUser ? "Hệ thống tạo mật khẩu tạm và gửi qua Zalo tới số điện thoại; người dùng đổi mật khẩu ở lần đăng nhập đầu." : $"Đã đủ {TeamLimits.Text(l.Users)} người dùng của gói. Nâng gói ở mục Gói dịch vụ để thêm.")</p></div>
+    @if (canAddUser)
+    {
+        <section class="cp-card" style="padding:16px 18px" data-team-add>
+            <form method="post" asp-action="Add" class="cp-form-grid">
+                <div class="cp-field"><label class="cp-label is-required" for="Member_Name">Họ tên</label><div class="cp-input-wrap">@UiIcon.Render("user")<input class="cp-input" id="Member_Name" name="Member.Name" maxlength="200" required /></div></div>
+                <div class="cp-field"><label class="cp-label is-required" for="Member_Phone">Số điện thoại (Zalo)</label><div class="cp-input-wrap">@UiIcon.Render("phone")<input class="cp-input" id="Member_Phone" name="Member.Phone" inputmode="tel" maxlength="20" required /></div></div>
+                <div class="cp-field"><label class="cp-label" for="Member_Email">Email</label><div class="cp-input-wrap">@UiIcon.Render("mail")<input class="cp-input" id="Member_Email" name="Member.Email" type="email" maxlength="256" /></div></div>
+                <div class="cp-field"><label class="cp-label" for="Member_Username">Tên đăng nhập</label><div class="cp-input-wrap">@UiIcon.Render("user")<input class="cp-input" id="Member_Username" name="Member.Username" maxlength="50" placeholder="Để trống: tạo từ họ tên" /></div></div>
+                <div class="cp-field"><label class="cp-label" for="Member_Department">Phòng ban</label><div class="cp-input-wrap">@UiIcon.Render("building")<input class="cp-input" id="Member_Department" name="Member.Department" maxlength="100" /></div></div>
+                <div class="cp-field"><label class="cp-label" for="Member_Position">Chức vụ</label><div class="cp-input-wrap">@UiIcon.Render("id")<input class="cp-input" id="Member_Position" name="Member.Position" maxlength="100" /></div></div>
+                <div class="cp-field"><label class="cp-label" for="Member_Role">Vai trò</label><select class="cp-input cp-input--plain" id="Member_Role" name="Member.Role">@foreach (var r in TeamRoles.Assignable) {<option value="@r" selected="@(r == TeamRoles.Staff)">@TeamRoles.Label(r)</option>}</select></div>
+                <div class="cp-field" style="align-self:end"><button class="cp-btn cp-btn--primary" type="submit">@UiIcon.Render("user-plus")<span>Thêm người dùng</span></button></div>
+            </form>
+        </section>
+    }
+}
+
+@if (Model.IsOwner)
+{
+    <div class="cp-section"><h2>Workspace của tài khoản</h2><p>Mỗi workspace là một doanh nghiệp hoặc chi nhánh với sản phẩm, tài khoản ngân hàng, đơn hàng riêng; dùng chung lượt giao dịch của gói. Chủ tài khoản xem được mọi workspace.</p></div>
+    <section class="cp-card" data-team-workspace-list>
+        <div class="cp-table-wrap">
+            <table class="cp-table">
+                <thead><tr><th>Workspace</th><th>Mã</th><th>Mã số thuế</th><th>Người dùng</th><th>Tài khoản ngân hàng</th></tr></thead>
+                <tbody>
+                @foreach (var w in Model.Workspaces)
+                {
+                    <tr data-team-workspace="@w.Code"><td><strong>@w.Name</strong>@if (w.IsAccount) {<div class="cp-muted">Workspace chính (giữ gói dịch vụ)</div>}</td><td><span class="cp-code">@w.Code</span></td><td>@(w.TaxCode ?? "—")</td><td>@w.Members</td><td>@w.Banks / @TeamLimits.Text(l.BanksPerWorkspace)</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+    @if (Model.Workspaces.Count < l.Workspaces)
+    {
+        <section class="cp-card" style="padding:16px 18px;margin-top:12px" data-team-create-workspace>
+            <form method="post" asp-action="CreateWorkspace" class="cp-form-grid">
+                <div class="cp-field"><label class="cp-label is-required" for="Workspace_Name">Tên workspace</label><div class="cp-input-wrap">@UiIcon.Render("building")<input class="cp-input" id="Workspace_Name" name="Workspace.Name" maxlength="200" required placeholder="Ví dụ: Chi nhánh Hà Nội" /></div></div>
+                <div class="cp-field"><label class="cp-label" for="Workspace_TaxCode">Mã số thuế</label><div class="cp-input-wrap">@UiIcon.Render("hash")<input class="cp-input" id="Workspace_TaxCode" name="Workspace.TaxCode" maxlength="14" /></div></div>
+                <div class="cp-field"><label class="cp-label" for="Workspace_Address">Địa chỉ</label><div class="cp-input-wrap">@UiIcon.Render("map-pin")<input class="cp-input" id="Workspace_Address" name="Workspace.Address" maxlength="500" /></div></div>
+                <div class="cp-field" style="align-self:end"><button class="cp-btn cp-btn--primary" type="submit">@UiIcon.Render("plus")<span>Tạo workspace</span></button></div>
+            </form>
+        </section>
+    }
+    else
+    {
+        <p class="cp-muted" data-team-workspace-full>Đã đủ @TeamLimits.Text(l.Workspaces) workspace của gói. Nâng gói ở mục Gói dịch vụ để thêm.</p>
+    }
+}
