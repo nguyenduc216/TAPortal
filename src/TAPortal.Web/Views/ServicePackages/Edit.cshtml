@@ -45,6 +45,7 @@
             <div>
                 <label class="form-label required" for="Input_Price">Giá gói (VND, gồm VAT)</label>
                 <div class="ta-input-icon">@UiIcon.Render("cash")<input class="form-control" id="Input_Price" name="Input.Price" type="number" min="0" step="1000" value="@i.Price.ToString("0")" required /></div>
+                <div class="form-hint" data-sp-price-sync>Lưu gói thì sản phẩm bán gói này (trang bán hàng, menu Zalo OA) nhận đúng giá này.</div>
                 <span asp-validation-for="Input.Price" class="invalid-feedback d-block"></span>
             </div>
             <div>
@@ -139,7 +140,7 @@
                     <option value="@p.Id" selected="@(p.Id == current?.Id)">@p.Name · @ServicePackageRules.Money(p.Price)@(p.PriceIncludesTax ? "" : " (chưa VAT)")@state@taken</option>
                 }
             </select>
-            <div class="form-hint mt-2">Khách mua sản phẩm này qua trang bán hàng hoặc Zalo OA: trang mua hỏi thêm tên đăng nhập; thanh toán xong, hệ thống tìm tài khoản theo mã số thuế hoặc số điện thoại (chưa có thì tạo mới), kích hoạt gói và gửi thông tin đăng nhập, link hóa đơn qua Zalo. Mỗi sản phẩm bán một gói.</div>
+            <div class="form-hint mt-2">Khách mua sản phẩm này qua trang bán hàng hoặc Zalo OA: trang mua hỏi thêm tên đăng nhập; thanh toán xong, hệ thống tìm tài khoản theo mã số thuế hoặc số điện thoại (chưa có thì tạo mới), kích hoạt gói và gửi thông tin đăng nhập, link hóa đơn qua Zalo. Mỗi sản phẩm bán một gói. Giá sản phẩm luôn theo giá gói (gồm VAT): gắn sản phẩm hoặc lưu gói là giá được cập nhật.</div>
         </div>
         <div class="card-footer d-flex justify-content-end"><button class="btn btn-primary" type="submit">@UiIcon.Render("device-floppy")<span>Lưu sản phẩm bán</span></button></div>
     </form>
