@@ -60,7 +60,7 @@ Giai đoạn 6 (operator 2026-12-03 "Làm tiếp GĐ 6"):
 
 ## File thay đổi (relative path, thao tác ADD/MODIFY/DELETE)
 Giai đoạn 6:
-- ADD `database/migrations/098-customer-webhooks-and-api.sql`, `database/scripts/181-verify-customer-webhooks-and-api.sql`, `database/scripts/182-rollback-customer-webhooks-and-api.sql`.
+- ADD `database/migrations/099-customer-webhooks-and-api.sql`, `database/scripts/183-verify-customer-webhooks-and-api.sql`, `database/scripts/184-rollback-customer-webhooks-and-api.sql`.
 - ADD `src/TAPortal.Integrations/Billing/CustomerWebhooks.cs`; MODIFY `src/TAPortal.Webhooks/ServiceUsageMeter.cs` (CustomerWebhookWorker), `Program.cs`.
 - ADD `src/TACustomerPortal.Web/Services/ApiKeyStore.cs`, `Controllers/ApiOrdersController.cs`, `Controllers/IntegrationsController.cs`, `Views/Integrations/Index.cshtml`;
   MODIFY `Program.cs` (đăng ký, giới hạn "api"), `Views/Shared/_Layout.cshtml`, `Models/ServicePackageModels.cs`, `wwwroot/css/customer.css`.

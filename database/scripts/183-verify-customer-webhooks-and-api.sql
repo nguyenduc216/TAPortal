@@ -1,5 +1,5 @@
 -- SERVICE-PACKAGES - READ ONLY; SQL Server 2014; output only Messages.
--- Run after migrations/098-customer-webhooks-and-api.sql. Expected last line: VERIFY_STATUS=PASS (NOT_APPLIED before the migration).
+-- Run after migrations/099-customer-webhooks-and-api.sql. Expected last line: VERIFY_STATUS=PASS (NOT_APPLIED before the migration).
 SET NOCOUNT ON;
 IF DB_NAME() <> N'TAPortalSys'
     THROW 51000, 'FAIL: Expected database TAPortalSys', 1;

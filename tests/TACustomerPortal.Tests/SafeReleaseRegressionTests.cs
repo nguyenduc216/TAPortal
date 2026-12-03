@@ -123,7 +123,10 @@ public sealed class SafeReleaseRegressionTests
             // Zalo Mini App JSON API (ZALO-MINI-APP, operator 2026-11-13; reviewed: no cookie, so no antiforgery; rate-limited;
             // CORS limited to the Mini App origins; the Zalo user and phone are read from Zalo with the client's tokens, never
             // taken from the body; QR one-time 5 min; password path shares the web login limiter; calls need a signed session).
-            "ZaloMiniApp.Resume:POST", "ZaloMiniApp.Qr:POST", "ZaloMiniApp.Login:POST", "ZaloMiniApp.Select:POST", "ZaloMiniApp.Me:GET", "ZaloMiniApp.Logout:POST" }, anonymous);
+            "ZaloMiniApp.Resume:POST", "ZaloMiniApp.Qr:POST", "ZaloMiniApp.Login:POST", "ZaloMiniApp.Select:POST", "ZaloMiniApp.Me:GET", "ZaloMiniApp.Logout:POST",
+            // Company API (SERVICE-PACKAGES phase 6, operator 2026-12-03; reviewed: no cookie, so no antiforgery; every call needs an
+            // X-Api-Key of a workspace whose plan has the API (SHA-256 hashed, revocable); rate-limited per key; scoped to that workspace).
+            "ApiOrders.Create:POST", "ApiOrders.Get:GET", "ApiOrders.List:GET" }, anonymous);
         // Everything else falls under the authenticated fallback policy.
         Assert.NotNull(f.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<AuthorizationOptions>>().Value.FallbackPolicy);
     }

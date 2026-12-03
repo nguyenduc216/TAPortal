@@ -2,9 +2,9 @@
 -- HasApi) for the companies. dbo.CustomerWebhooks: one HTTPS endpoint per workspace with its signing secret (protected like
 -- the notification secrets). dbo.CustomerWebhookDeliveries: one delivery per event (unique EventKey), retried with backoff.
 -- dbo.CustomerApiKeys: API keys stored as SHA-256 hashes (the key is shown once). Change SERVICE-PACKAGES-CHG-20261203T000013Z-19B013.
--- Run under AGENTS.md "## AGENT MIGRATION EXECUTION" on WIN-HSHL54Q184K\MSSQLSERVER2014 / TAPortalSys, after 097.
+-- Run under AGENTS.md "## AGENT MIGRATION EXECUTION" on WIN-HSHL54Q184K\MSSQLSERVER2014 / TAPortalSys, after 098-package-sale-activations.
 -- Creates new tables only; no existing row changes. Idempotent.
--- Verify: database/scripts/181-verify-customer-webhooks-and-api.sql. Rollback: database/scripts/182-rollback-customer-webhooks-and-api.sql.
+-- Verify: database/scripts/183-verify-customer-webhooks-and-api.sql. Rollback: database/scripts/184-rollback-customer-webhooks-and-api.sql.
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_PADDING ON;
@@ -69,4 +69,4 @@ BEGIN
  PRINT N'dbo.CustomerApiKeys created';
 END ELSE PRINT N'dbo.CustomerApiKeys exists';
 COMMIT;
-PRINT N'098-customer-webhooks-and-api.sql: OK';
+PRINT N'099-customer-webhooks-and-api.sql: OK';
