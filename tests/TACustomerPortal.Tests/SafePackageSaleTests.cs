@@ -103,7 +103,7 @@ public sealed class SafePackageSaleTests
         Assert.Contains("Tên đăng nhập: 0912345678", text);
         var password = System.Text.RegularExpressions.Regex.Match(text, "Mật khẩu tạm: (\\S+)").Groups[1].Value;
         Assert.True(new PasswordService().Verify(password, signup.PasswordHash));
-        Assert.Equal([new("Đăng nhập Hóa đơn tự động", "https://app.hoadontudong.vn/account/login"), new ZaloOaButton("Xem hóa đơn", "https://app.hoadontudong.vn/pay/tok_1/invoice")], buttons);
+        Assert.Equal([new("Đăng nhập Hóa đơn tự động", "https://app.hoadontudong.vn/account/login"), new ZaloOaButton("Xem hóa đơn", "https://app.hoadontudong.vn/pay/tok_1#invoice")], buttons);
 
         var row = store.Rows[order.OrderId];
         Assert.Equal(("DONE", true, purchase.PurchaseNo), (row.Status, row.Created, row.Purchases));
@@ -111,7 +111,7 @@ public sealed class SafePackageSaleTests
         var e = Assert.Single(store.Events);
         Assert.Equal((OrderEventKinds.PackageActivated, true), (e.Kind, e.Ok));
         Assert.DoesNotContain(password, e.Content);
-        Assert.Contains("Xem hóa đơn: https://app.hoadontudong.vn/pay/tok_1/invoice", e.Content);
+        Assert.Contains("Xem hóa đơn: https://app.hoadontudong.vn/pay/tok_1#invoice", e.Content);
 
         Assert.Equal(0, await activator.RunOnceAsync());                     // once per order
         Assert.Single(packages.Purchases);

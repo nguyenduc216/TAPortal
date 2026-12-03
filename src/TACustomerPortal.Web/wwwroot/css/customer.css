@@ -1357,3 +1357,6 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-apidoc .cp-table-wrap { margin: 6px 0 10px; }
 .cp-apidoc pre { margin: 6px 0 10px; padding: 10px 12px; overflow-x: auto; border-radius: 8px; background: #0B2A66; color: #E6EEFF; font-size: 12px; white-space: pre; }
 .cp-apidoc__toc { padding: 10px 12px; border-radius: var(--cp-radius-sm); background: #F6F8FB; font-size: 13px; }
+/* Payment page (operator 2026-12-03): the issued invoice drawn in the page. */
+.cp-pay__inv-pages { display: grid; gap: 10px; margin: 8px 0 12px; }
+.cp-pay__inv-pages canvas { width: 100%; height: auto; background: #fff; border: 1px solid var(--cp-line); border-radius: 8px; }

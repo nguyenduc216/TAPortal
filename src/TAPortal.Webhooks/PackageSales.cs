@@ -155,7 +155,7 @@ public sealed class PackageSaleActivator(IPackageSaleStore store, IServicePackag
 
         var text = PackageSaleText.Message(order, account, names, password, order.Token is not null);
         List<ZaloOaButton> buttons = [new("Đăng nhập Hóa đơn tự động", messenger.LoginUrl)];
-        if (order.Token is string token) buttons.Add(new("Xem hóa đơn", messenger.PayUrl(token) + "/invoice"));
+        if (order.Token is string token) buttons.Add(new("Xem hóa đơn", messenger.PayUrl(token) + "#invoice"));
         string? sendError = phone is null ? "Không có số điện thoại Zalo" : await messenger.SendAsync(phone, text, buttons, ct);
         var note = purchases.Count == wanted ? null : $"Chỉ kích hoạt được {purchases.Count}/{wanted} gói.";
         if (sendError is not null && password is not null && phone is not null)

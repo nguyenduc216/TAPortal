@@ -67,6 +67,8 @@ Operator 2026-12-03: tự kích hoạt gói, gửi thông tin mật khẩu kèm 
 
 - "Xem hóa đơn" bấm trong Zalo bị treo: trình duyệt trong Zalo (Android) không hiển thị được PDF (server trả trang 0,3 giây, PDF 3,8 giây). Thêm trang /pay/{token}/invoice tự vẽ từng trang hóa đơn bằng pdf.js 3.11.174 (Mozilla, Apache-2.0, lấy qua npm pack, đặt ở wwwroot/lib/pdfjs kèm LICENSE) và nút "Tải PDF"; nút "Xem hóa đơn" ở tin Zalo, tin kích hoạt gói và trang đơn hàng đều mở trang này.
 
+- Operator: gộp xem hóa đơn vào trang /pay: phần hóa đơn của trang thanh toán vẽ hóa đơn ngay trong trang (pdf.js); nút "Tải hóa đơn PDF" mở ô captcha (PayCaptcha như /pay tra cứu), POST /pay/{token}/invoice/download trả file khi đúng mã. Bỏ trang xem riêng (/pay/{token}/invoice chuyển về /pay/{token}#invoice cho link đã gửi). Tin Zalo hóa đơn chỉ còn nút "Xem hóa đơn" → /pay/{token}#invoice.
+
 ## Rủi ro, quyết định và việc còn lại
 - Deploy 2766cf9 (gộp main có SERVICE-PACKAGES giai đoạn 5): invoice, webhooks, portal DEPLOYED 2026-12-03T01:09Z, health 200; main = 2766cf9.
 - One-off dữ liệu 990 (verify 990, rollback 991; dùng số 9xx để không trùng phiên khác): gắn 3 sản phẩm gói của T.A với gói CO-BAN/TIEU-CHUAN/DOANH-NGHIEP; EXECUTED 2026-12-03T01:11:42Z, không commit.

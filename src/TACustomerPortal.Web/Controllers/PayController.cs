@@ -64,22 +64,15 @@ public sealed class PayController(IOrderPageStore pages, ILogoStore logos, IPaym
     }
 
     /// <summary>
-    /// The issued e-invoice as a PDF for the buyer (operator 2026-12-02: "Xem hóa đơn" on this page and in the Zalo message
-    /// sent once the invoice is issued). Only an issued invoice of this order; a draft stays with the seller.
-    /// </summary>
-    /// <summary>
-    /// Operator 2026-12-03: "Xem hóa đơn" from Zalo hung: Zalo's in-app browser (Android) cannot show a PDF. This page draws
-    /// the invoice's pages itself (pdf.js, served from this site) so it shows in any browser; "Tải PDF" keeps the file.
+    /// Operator 2026-12-03: the invoice is shown in the payment page itself (#invoice); links already sent to /invoice land there.
     /// </summary>
     [HttpGet("invoice")]
-    public async Task<IActionResult> InvoiceView(string token)
-    {
-        if (await Find(token) is not { } page || await store.OrderAsync(page.CustomerId, page.OrderId) is not { } order) return NotFound();
-        if (order.InvoiceStatus != OrderInvoiceStatus.Issued || order.InvoiceCode is null) return Redirect(Url.Action(nameof(Index), new { token }) + "#invoice");
-        var vm = await Vm(token, page, order, null);
-        return View(new PayInvoiceViewVm(token, vm.SellerName, order.OrderNo, order.InvoiceNumber, order.InvoiceLookupCode));
-    }
+    public IActionResult InvoiceView(string token) => Redirect(Url.Action(nameof(Index), new { token }) + "#invoice");
 
+    /// <summary>
+    /// The issued e-invoice as a PDF, read inline by the payment page to draw it (operator 2026-12-02/03; Zalo's in-app browser
+    /// cannot open a PDF itself). Only an issued invoice of this order; a draft stays with the seller.
+    /// </summary>
     [HttpGet("invoice.pdf")]
     public async Task<IActionResult> InvoicePdf(string token)
     {
@@ -87,6 +80,26 @@ public sealed class PayController(IOrderPageStore pages, ILogoStore logos, IPaym
             || order.InvoiceStatus != OrderInvoiceStatus.Issued || order.InvoiceCode is not string code) return NotFound();
         var result = await InvoicePdfs.FetchAsync(HttpContext.RequestServices, store, page.CustomerId, code, HttpContext.RequestAborted);
         if (result.Pdf is { } pdf) return File(pdf, "application/pdf");
+        // The seller's reason may name their invoice software or setup: the buyer gets a plain message.
+        TempData["Error"] = "Chưa mở được hóa đơn lúc này. Vui lòng thử lại sau ít phút, hoặc liên hệ người bán.";
+        return Redirect(Url.Action(nameof(Index), new { token }) + "#invoice");
+    }
+
+    /// <summary>Operator 2026-12-03: "Tải hóa đơn PDF" on the payment page asks for the picture captcha (as the lookup at /pay).</summary>
+    [HttpPost("invoice/download"), EnableRateLimiting("lookup")]
+    public async Task<IActionResult> InvoiceDownload(string token, string? captchaAnswer, [FromServices] PayCaptcha captcha)
+    {
+        var passed = captcha.Check(Request.Cookies[PayCaptcha.Cookie], captchaAnswer);
+        Response.Cookies.Delete(PayCaptcha.Cookie, new CookieOptions { Path = "/pay" });
+        if (await Find(token) is not { } page || await store.OrderAsync(page.CustomerId, page.OrderId) is not { } order
+            || order.InvoiceStatus != OrderInvoiceStatus.Issued || order.InvoiceCode is not string code) return NotFound();
+        if (!passed)
+        {
+            TempData["Error"] = "Mã xác nhận không đúng hoặc đã hết hạn. Vui lòng nhập mã mới để tải hóa đơn.";
+            return Redirect(Url.Action(nameof(Index), new { token }) + "#invoice");
+        }
+        var result = await InvoicePdfs.FetchAsync(HttpContext.RequestServices, store, page.CustomerId, code, HttpContext.RequestAborted);
+        if (result.Pdf is { } pdf) return File(pdf, "application/pdf", $"Hoa-don-{order.OrderNo}.pdf");
         // The seller's reason may name their invoice software or setup: the buyer gets a plain message.
         TempData["Error"] = "Chưa mở được hóa đơn lúc này. Vui lòng thử lại sau ít phút, hoặc liên hệ người bán.";
         return Redirect(Url.Action(nameof(Index), new { token }) + "#invoice");

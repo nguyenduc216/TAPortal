@@ -143,7 +143,49 @@
                         @if (o.InvoiceIssuedAt is not null) {<div><dt>Ngày xuất</dt><dd>@PaymentText.VietnamTime(o.InvoiceIssuedAt)</dd></div>}
                         @if (o.InvoiceLookupCode is { Length: > 0 } lookup) {<div><dt>Mã tra cứu</dt><dd>@lookup</dd></div>}
                     </dl>
-                    <a class="cp-btn cp-btn--primary" href="@pay/invoice" data-ta-hard>@UiIcon.Render("file-text")<span>Xem hóa đơn</span></a>
+                    @* Operator 2026-12-03: the invoice shown right here, drawn page by page (pdf.js from this site; Zalo's in-app
+                       browser cannot open a PDF). Downloading the PDF asks for the picture captcha, like the lookup at /pay. *@
+                    <div class="cp-hint" aria-live="polite" data-cp-inv-status>Đang tải hóa đơn…</div>
+                    <div class="cp-pay__inv-pages" data-cp-inv-pages data-src="@pay/invoice.pdf"></div>
+                    <button type="button" class="cp-btn cp-btn--primary cp-btn--block" data-cp-inv-download-open>@UiIcon.Render("download")<span>Tải hóa đơn PDF</span></button>
+                    <form method="post" action="@pay/invoice/download" class="cp-pay__invoice" hidden data-cp-invoice-lookup data-cp-inv-download>
+                        @Html.AntiForgeryToken()
+                        <div class="cp-field">
+                            <label class="cp-label" for="captchaAnswer">Mã xác nhận</label>
+                            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px">
+                                <img width="180" height="60" alt="Mã xác nhận" style="border:1px solid #e2e8f0;border-radius:8px" data-cp-captcha-img />
+                                <button type="button" class="cp-btn cp-btn--ghost cp-btn--sm" data-cp-captcha-refresh>@UiIcon.Render("refresh")<span>Đổi mã khác</span></button>
+                            </div>
+                            <div class="cp-input-wrap">@UiIcon.Render("shield-check")<input class="cp-input" id="captchaAnswer" name="captchaAnswer" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" required placeholder="Nhập 5 ký tự trong ảnh" /></div>
+                        </div>
+                        <button class="cp-btn cp-btn--primary cp-btn--block" type="submit">@UiIcon.Render("download")<span>Tải hóa đơn</span></button>
+                    </form>
+                    <script src="~/lib/pdfjs/pdf.min.js"></script>
+                    <script>
+                        (async () => {
+                            const status = document.querySelector("[data-cp-inv-status]"), pages = document.querySelector("[data-cp-inv-pages]");
+                            try {
+                                pdfjsLib.GlobalWorkerOptions.workerSrc = "/lib/pdfjs/pdf.worker.min.js";
+                                const pdf = await pdfjsLib.getDocument(pages.dataset.src).promise;
+                                const width = Math.min(pages.clientWidth || 340, 900) * Math.min(window.devicePixelRatio || 1, 2.5);
+                                for (let n = 1; n <= pdf.numPages; n++) {
+                                    const page = await pdf.getPage(n);
+                                    const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width });
+                                    const canvas = document.createElement("canvas");
+                                    canvas.width = Math.floor(viewport.width); canvas.height = Math.floor(viewport.height);
+                                    pages.appendChild(canvas);
+                                    await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+                                }
+                                status.remove();
+                            } catch (e) { status.textContent = "Chưa hiển thị được hóa đơn lúc này. Vui lòng tải lại trang sau ít phút."; }
+                        })();
+                        document.querySelector("[data-cp-inv-download-open]")?.addEventListener("click", e => {
+                            const form = document.querySelector("[data-cp-inv-download]");
+                            form.hidden = false; e.currentTarget.hidden = true;
+                            form.querySelector("[data-cp-captcha-img]").src = "/pay/captcha.png?t=" + Date.now();
+                            form.querySelector("#captchaAnswer").focus();
+                        });
+                    </script>
                 }
             }
         </section>
