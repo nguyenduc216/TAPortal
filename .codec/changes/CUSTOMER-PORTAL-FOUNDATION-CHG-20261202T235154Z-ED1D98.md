@@ -44,3 +44,6 @@ Operator 2026-12-03: ô "Hiện trong lựa chọn của Zalo OA" trên form s�
 - Merge SHA:
 
 ## Rủi ro, quyết định và việc còn lại
+- One-off dữ liệu 095 (verify 177, rollback 178): bật trang bán hàng cho 3 sản phẩm gói của T.A; EXECUTED 2026-12-03T00:10:12Z, không commit, số giữ chỗ.
+- Deploy 5474ebc: invoice, webhooks, portal DEPLOYED 2026-12-03T00:08Z, health 200 (artifact invoice f2b29d45…, webhooks 18aaf038…, portal f5c599a5…).
+- Cột ShowOnZaloOa (092) không còn được đọc; có thể xóa ở migration sau.
