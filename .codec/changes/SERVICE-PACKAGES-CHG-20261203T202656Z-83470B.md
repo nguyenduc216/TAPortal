@@ -45,3 +45,6 @@ Operator 2026-12-04 (public payment page /pay/{token}, after the invoice is issu
 
 ## Gates
 Release build 0 errors; Safe tests 1118/1118 passed.
+
+## Deploy
+invoice DEPLOYED, commit 566bf78, artifact 300cade23e9396d80f17e5cf1d79dc9636b2ed0fcc2ce70eb19fba856d753136, package 5087FF598A6254DD566AAB736B0C3F8BB00BBFBB3422555B0436E67873E8B340. Merged to main at 566bf78.
