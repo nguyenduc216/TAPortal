@@ -12,8 +12,8 @@ BEGIN
 END
 DECLARE @fail int = 0;
 PRINT N'PASS: dbo.PaymentRequestTemplates';
-IF OBJECT_ID(N'dbo.CK_PRT_Kind', N'C') IS NOT NULL PRINT N'PASS: CK_PRT_Kind'; ELSE BEGIN PRINT N'FAIL: CK_PRT_Kind'; SET @fail += 1; END
-IF OBJECT_ID(N'dbo.CK_PRT_Status', N'C') IS NOT NULL PRINT N'PASS: CK_PRT_Status'; ELSE BEGIN PRINT N'FAIL: CK_PRT_Status'; SET @fail += 1; END
-IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_PRT_Customer' AND object_id = OBJECT_ID(N'dbo.PaymentRequestTemplates')) PRINT N'PASS: IX_PRT_Customer'; ELSE BEGIN PRINT N'FAIL: IX_PRT_Customer'; SET @fail += 1; END
-IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_PRT_Default' AND is_unique = 1 AND has_filter = 1 AND object_id = OBJECT_ID(N'dbo.PaymentRequestTemplates')) PRINT N'PASS: UX_PRT_Default'; ELSE BEGIN PRINT N'FAIL: UX_PRT_Default'; SET @fail += 1; END
+IF OBJECT_ID(N'dbo.CK_PRQT_Kind', N'C') IS NOT NULL PRINT N'PASS: CK_PRQT_Kind'; ELSE BEGIN PRINT N'FAIL: CK_PRQT_Kind'; SET @fail += 1; END
+IF OBJECT_ID(N'dbo.CK_PRQT_Status', N'C') IS NOT NULL PRINT N'PASS: CK_PRQT_Status'; ELSE BEGIN PRINT N'FAIL: CK_PRQT_Status'; SET @fail += 1; END
+IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_PRQT_Customer' AND object_id = OBJECT_ID(N'dbo.PaymentRequestTemplates')) PRINT N'PASS: IX_PRQT_Customer'; ELSE BEGIN PRINT N'FAIL: IX_PRQT_Customer'; SET @fail += 1; END
+IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_PRQT_Default' AND is_unique = 1 AND has_filter = 1 AND object_id = OBJECT_ID(N'dbo.PaymentRequestTemplates')) PRINT N'PASS: UX_PRQT_Default'; ELSE BEGIN PRINT N'FAIL: UX_PRQT_Default'; SET @fail += 1; END
 PRINT N'VERIFY_STATUS=' + CASE WHEN @fail = 0 THEN N'PASS' ELSE N'FAIL' END;

@@ -22,7 +22,7 @@ IF OBJECT_ID(N'dbo.PaymentRequestTemplates', N'U') IS NULL
 BEGIN
  CREATE TABLE dbo.PaymentRequestTemplates (
   Id uniqueidentifier NOT NULL CONSTRAINT PK_PaymentRequestTemplates PRIMARY KEY,
-  CustomerId uniqueidentifier NOT NULL CONSTRAINT FK_PRT_Customer REFERENCES dbo.Customers(Id),
+  CustomerId uniqueidentifier NOT NULL CONSTRAINT FK_PRQT_Customer REFERENCES dbo.Customers(Id),
   Name nvarchar(120) NOT NULL,
   Kind varchar(10) NOT NULL,
   LibraryCode varchar(30) NULL,
@@ -32,37 +32,37 @@ BEGIN
   Footer nvarchar(1000) NULL,
   SignerTitle nvarchar(150) NULL,
   SignerName nvarchar(150) NULL,
-  ShowLines bit NOT NULL CONSTRAINT DF_PRT_ShowLines DEFAULT 1,
+  ShowLines bit NOT NULL CONSTRAINT DF_PRQT_ShowLines DEFAULT 1,
   Html nvarchar(max) NULL,
   SourceFileName nvarchar(260) NULL,
   SourceContentType varchar(120) NULL,
   SourceFile varbinary(max) NULL,
-  Status varchar(10) NOT NULL CONSTRAINT DF_PRT_Status DEFAULT 'READY',
+  Status varchar(10) NOT NULL CONSTRAINT DF_PRQT_Status DEFAULT 'READY',
   AnalysisNote nvarchar(2000) NULL,
   AiModel varchar(60) NULL,
   AiInputTokens int NULL,
   AiOutputTokens int NULL,
   AiCostUsd decimal(10,4) NULL,
   AnalyzedAt datetime2(3) NULL,
-  IsDefault bit NOT NULL CONSTRAINT DF_PRT_IsDefault DEFAULT 0,
-  IsDeleted bit NOT NULL CONSTRAINT DF_PRT_IsDeleted DEFAULT 0,
-  CreatedAt datetime2(3) NOT NULL CONSTRAINT DF_PRT_CreatedAt DEFAULT SYSUTCDATETIME(),
+  IsDefault bit NOT NULL CONSTRAINT DF_PRQT_IsDefault DEFAULT 0,
+  IsDeleted bit NOT NULL CONSTRAINT DF_PRQT_IsDeleted DEFAULT 0,
+  CreatedAt datetime2(3) NOT NULL CONSTRAINT DF_PRQT_CreatedAt DEFAULT SYSUTCDATETIME(),
   CreatedBy uniqueidentifier NULL,
   UpdatedAt datetime2(3) NULL,
   UpdatedBy uniqueidentifier NULL,
-  CONSTRAINT CK_PRT_Kind CHECK (Kind IN ('LIBRARY','CUSTOM')),
-  CONSTRAINT CK_PRT_Status CHECK (Status IN ('DRAFT','READY','FAILED')),
-  CONSTRAINT CK_PRT_Library CHECK (Kind <> 'LIBRARY' OR LibraryCode IS NOT NULL));
- CREATE INDEX IX_PRT_Customer ON dbo.PaymentRequestTemplates(CustomerId, IsDeleted);
+  CONSTRAINT CK_PRQT_Kind CHECK (Kind IN ('LIBRARY','CUSTOM')),
+  CONSTRAINT CK_PRQT_Status CHECK (Status IN ('DRAFT','READY','FAILED')),
+  CONSTRAINT CK_PRQT_Library CHECK (Kind <> 'LIBRARY' OR LibraryCode IS NOT NULL));
+ CREATE INDEX IX_PRQT_Customer ON dbo.PaymentRequestTemplates(CustomerId, IsDeleted);
  PRINT N'dbo.PaymentRequestTemplates created';
 END ELSE PRINT N'dbo.PaymentRequestTemplates exists';
 
 -- One default template per workspace (SQL Server 2008+ filtered index).
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_PRT_Default' AND object_id = OBJECT_ID(N'dbo.PaymentRequestTemplates'))
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_PRQT_Default' AND object_id = OBJECT_ID(N'dbo.PaymentRequestTemplates'))
 BEGIN
- EXEC(N'CREATE UNIQUE INDEX UX_PRT_Default ON dbo.PaymentRequestTemplates(CustomerId) WHERE IsDefault = 1 AND IsDeleted = 0');
- PRINT N'UX_PRT_Default created';
-END ELSE PRINT N'UX_PRT_Default exists';
+ EXEC(N'CREATE UNIQUE INDEX UX_PRQT_Default ON dbo.PaymentRequestTemplates(CustomerId) WHERE IsDefault = 1 AND IsDeleted = 0');
+ PRINT N'UX_PRQT_Default created';
+END ELSE PRINT N'UX_PRQT_Default exists';
 
 COMMIT;
 PRINT N'101-payment-request-templates.sql: OK';
