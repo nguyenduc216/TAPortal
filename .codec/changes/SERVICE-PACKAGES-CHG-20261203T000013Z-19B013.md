@@ -134,6 +134,8 @@ Giai đoạn 3-4:
 - `dotnet build TAPortal.sln -c Release`: 0 lỗi. Safe tests: 1024/1024 pass (giai đoạn 2), 1029/1029 pass (giai đoạn 3-4).
 
 ## Publish
+- Bổ sung sau giai đoạn 6: DEPLOYED 2026-12-03 ~03:43Z (giờ server 10:43) commit 83f2def, webhooks / invoice / portal, health 200; audit Safe 1063/1063.
+  Artifact SHA256: webhooks f98f0d3e…6a8f, invoice 683a70d0…9441, portal 718ca219…1971. Smoke: /tai-lieu-api 200; /api/v1/collections, /api/v1/contacts 401 không khóa.
 - Project:
 - Destination (chỉ từ config):
 - Trạng thái: NOT_PUBLISHED
