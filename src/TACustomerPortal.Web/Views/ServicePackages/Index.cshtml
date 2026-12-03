@@ -179,6 +179,50 @@ else
     }
 }
 
+<div class="cp-section"><h2>Sổ sử dụng</h2><p>Mỗi giao dịch tiền về tài khoản ngân hàng đã kết nối được tính một lượt, kể cả giao dịch không khớp đơn hàng nào.</p></div>
+<section class="cp-card" data-sp-usage>
+    @if ((Model.UsageMonths?.Count ?? 0) > 0)
+    {
+        <div class="cp-table-wrap">
+            <table class="cp-table" data-sp-usage-months>
+                <thead><tr><th>Tháng</th><th>Trong gói</th><th>Vượt gói</th><th>Phí vượt gói</th><th>Hết lượt</th><th>Tổng</th></tr></thead>
+                <tbody>
+                @foreach (var mo in Model.UsageMonths!)
+                {
+                    <tr data-sp-usage-month="@($"{mo.Year}-{mo.Month:00}")"><td>@($"{mo.Month:00}/{mo.Year}")</td><td>@mo.Quota</td><td>@mo.Overage</td><td>@ServicePackageRules.Money(mo.OverageAmount)</td><td>@mo.NoQuota</td><td><strong>@mo.Total</strong></td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+    @if ((Model.Usage?.Count ?? 0) == 0)
+    {
+        <div class="cp-empty" data-sp-usage-empty>@UiIcon.Render("history")<p>Chưa có giao dịch nào được tính.</p></div>
+    }
+    else
+    {
+        <div class="cp-table-wrap">
+            <table class="cp-table" data-sp-usage-entries>
+                <thead><tr><th>Thời gian</th><th>Tài khoản nhận</th><th>Số tiền</th><th>Đơn hàng</th><th>Tính vào</th><th>Phí</th><th>Còn lại</th></tr></thead>
+                <tbody>
+                @foreach (var e in Model.Usage!)
+                {
+                    <tr data-sp-usage-entry="@e.PaymentTransactionId">
+                        <td>@ServicePackageRules.Local(e.TransactionAtUtc ?? e.CreatedAtUtc)</td>
+                        <td><span class="cp-code">@(e.AccountNumber ?? "—")</span></td>
+                        <td>@ServicePackageRules.Money(e.Amount)</td>
+                        <td>@(e.OrderNo ?? "Không khớp đơn")</td>
+                        <td><span class="cp-badge @Badge(ServiceUsageKind.Tone(e.Kind))">@ServiceUsageKind.Label(e.Kind)</span>@if (e.PurchaseNo is not null) {<div class="cp-muted">@e.PurchaseNo</div>}</td>
+                        <td>@(e.UnitPrice > 0 ? ServicePackageRules.Money(e.UnitPrice) : "—")</td>
+                        <td>@(e.RemainingAfter?.ToString("#,##0") ?? "—")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
 <div class="cp-section"><h2>Lịch sử mua gói</h2></div>
 <section class="cp-card">
     @if (Model.Purchases.Count == 0)

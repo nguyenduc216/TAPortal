@@ -8,5 +8,15 @@
     "migration_status": "NOT_EXECUTED",
     "publish_status": "NOT_PUBLISHED",
     "merge_status": "PENDING_APPROVAL"
+  },
+  {
+    "change_id": "SERVICE-PACKAGES-CHG-20261203T000013Z-19B013",
+    "created_at": "2026-12-03T00:00:13.871824+00:00",
+    "title": "Giai đoạn 2: sổ sử dụng, đếm mọi giao dịch tiền về, vượt gói, cảnh báo 20%/5%/hết",
+    "status": "PLANNED",
+    "commit_sha": null,
+    "migration_status": "NOT_EXECUTED",
+    "publish_status": "NOT_PUBLISHED",
+    "merge_status": "PENDING_APPROVAL"
   }
 ]

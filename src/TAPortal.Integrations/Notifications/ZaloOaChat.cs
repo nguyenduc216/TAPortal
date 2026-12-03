@@ -958,6 +958,20 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
     }
 
     /// <summary>One chat message through T.A's OA; refreshed tokens saved on the SYSTEM row. Null when sent, else the reason.</summary>
+    /// <summary>
+    /// SERVICE-PACKAGES phase 2: a text notice to the Zalo user linked to <paramref name="phone"/> through T.A's OA chat, only when
+    /// that user interacted with the OA within the chat window; null when sent, else why not.
+    /// </summary>
+    public async Task<string?> NotifyPhoneAsync(string? phone, string text, CancellationToken ct = default)
+    {
+        if (NotificationCatalog.ZaloPhone(phone) is not string normalized) return "Số điện thoại không hợp lệ";
+        if (await SettingsAsync(ct) is not { } settings) return "Chưa bật Zalo OA hệ thống";
+        if (await chats.PhoneUserAsync(TemporaryPasswordZns.LocalPhone(normalized), ct) is not { } user
+            || user.LastInteractionUtc < clock.GetUtcNow().UtcDateTime - ZaloOaChatText.ChatWindow)
+            return "Số này chưa tương tác với Zalo OA trong 7 ngày";
+        return await ReplyAsync(settings, user.UserId, text, null, ct);
+    }
+
     private async Task<string?> ReplyAsync(ZaloOaChatSettings settings, string userId, string text, string? imageUrl, CancellationToken ct)
     {
         var secret = await store.SecretAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, ct);

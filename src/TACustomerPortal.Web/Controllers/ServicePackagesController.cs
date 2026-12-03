@@ -8,14 +8,22 @@ namespace TACustomerPortal.Web.Controllers;
 // "Gói dịch vụ": the company's available transactions and invoices, the packages T.A sells, and the company's purchases.
 // Buying creates a PENDING purchase; T.A confirms the payment (automatic payment comes later) and the quantities are
 // added. Every query is scoped to the company selected at sign-in; buying and cancelling need OWNER or ADMIN.
-public sealed class ServicePackagesController(ICurrentCustomerContext customer, IServicePackageStore store, TimeProvider clock) : CustomerAreaController(customer)
+public sealed class ServicePackagesController(ICurrentCustomerContext customer, IServicePackageStore store, TimeProvider clock, IServiceUsageStore? usage = null) : CustomerAreaController(customer)
 {
     public async Task<IActionResult> Index()
     {
         if (await Current() is not { } m) return SelectCustomer();
         try { ViewData["Unlimited"] = await store.IsUnlimitedAsync(m.CustomerId); } catch (Exception ex) when (ex is not OperationCanceledException) { ViewData["Unlimited"] = false; }
+        // SERVICE-PACKAGES phase 2: the usage ledger (empty before migration 093 or when it cannot be read).
+        IReadOnlyList<ServiceUsageEntry> entries = [];
+        IReadOnlyList<ServiceUsageMonth> months = [];
+        if (usage is not null)
+        {
+            try { entries = await usage.EntriesAsync(m.CustomerId, 50); months = await usage.MonthsAsync(m.CustomerId, 6); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { entries = []; months = []; }
+        }
         return View(new ServicePackagesPageVm(m, CanManage(m), await store.BalanceAsync(m.CustomerId), await store.PackagesAsync(activeOnly: true),
-            await store.PurchasesAsync(m.CustomerId, null, 100), clock.GetUtcNow().UtcDateTime));
+            await store.PurchasesAsync(m.CustomerId, null, 100), clock.GetUtcNow().UtcDateTime, entries, months));
     }
 
     [HttpPost]

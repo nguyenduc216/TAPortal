@@ -23,6 +23,10 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["Database:ConnectionString"
     TAPortal.Integrations.Notifications.NotificationServiceCollectionExtensions.AddNotifications(builder.Services, worker: true);
     // Zalo OA chat with the buyers (operator 2026-12-01): webhook /zalo/oa, QR picture answers (ZaloOaChat).
     TAPortal.Integrations.Notifications.ZaloOaChatEndpoints.AddZaloOaChat(builder.Services);
+    // SERVICE-PACKAGES phase 2: every incoming transaction is counted against the company's package (ServiceUsageMeter).
+    builder.Services.AddScoped<IServiceUsageStore, SqlServiceUsageStore>();
+    builder.Services.AddScoped<TAPortal.Webhooks.ServiceUsageMeter>();
+    builder.Services.AddHostedService<TAPortal.Webhooks.ServiceUsageWorker>();
 }
 builder.Services.AddTingee(builder.Configuration);
 

@@ -45,6 +45,7 @@ builder.Services.AddScoped<TAPortal.Integrations.Tingee.OrderInvoicer>();
 builder.Services.AddScoped<TAPortal.Integrations.Tingee.IPaymentTransactionStore, TAPortal.Integrations.Tingee.SqlPaymentTransactionStore>();
 TAPortal.Integrations.Notifications.NotificationServiceCollectionExtensions.AddNotifications(builder.Services);
 builder.Services.AddScoped<IServicePackageStore, SqlServicePackageStore>();
+builder.Services.AddScoped<IServiceUsageStore, SqlServiceUsageStore>();
 builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.SectionName));
 builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.AddScoped<IPasswordResetStore, SqlPasswordResetStore>();
