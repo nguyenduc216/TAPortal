@@ -364,4 +364,4 @@ public sealed class StandeeInput
 public sealed record PayLookupVm(string? LookupCode, string? Error);
 
 /// <summary>The online viewer of a looked-up invoice (operator 2026-12-04): Key fetches the PDF kept after the captcha.</summary>
-public sealed record PayLookupViewerVm(string Key, string OrderNo);
+public sealed record PayLookupViewerVm(string Key, string OrderNo, string PdfBase64);

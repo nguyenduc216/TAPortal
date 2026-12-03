@@ -1248,6 +1248,8 @@ public sealed class SafeCustomerPaymentsTests
         public List<(Guid Customer, Order Order)> Orders { get; } = [];
         private PaymentSettings settings = PaymentSettings.Default;
         public Dictionary<Guid, OrderActivity> Activity { get; } = [];
+        public List<TAPortal.Integrations.OrderEvent> Events { get; } = [];
+        public Task AddOrderEventAsync(TAPortal.Integrations.OrderEvent e) { lock (Events) Events.Add(e); return Task.CompletedTask; }
         public Task<OrderActivity> OrderActivityAsync(Guid customerId, Guid orderId) => Task.FromResult(Activity.GetValueOrDefault(orderId) ?? OrderActivity.Empty);
 
         private void Check() { if (Fail) throw new InvalidOperationException("Configure Database__ConnectionString"); }

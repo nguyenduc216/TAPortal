@@ -52,3 +52,17 @@ Operator 2026-12-04: "Chỉnh sửa trang này cho phép xem hóa đơn online b
   package 392D524669EE97E0DFE322E65F7488936C46AD2F3B73D609275E30F429ACE43E.
 - Kiểm tra trang thật: /pay còn 2 nút view/download; /pay/xem/<khóa 48 hex không có>.pdf → 404; khóa sai định dạng không khớp
   route (chuyển đăng nhập); /lib/pdfjs/pdf.min.js và pdf.worker.min.js → 200. Xem một hóa đơn thật cần operator nhập captcha.
+
+## Sửa lần 3 (operator 2026-12-04: "Vẫn lỗi nhé")
+- Nguyên nhân khả dĩ: trình quản lý tải (IDM, hoặc Chrome đặt "tải PDF") chặn cả yêu cầu PDF của trang xem, nên file bị tải
+  về và trang xem kẹt ở "Đang tải hóa đơn…".
+- Sửa: PDF nhúng base64 trong trang xem, pdf.js đọc bằng getDocument({ data }); trang xem không còn yêu cầu PDF nào.
+  Link "Tải hóa đơn PDF" giữ nguyên (/pay/xem/{key}.pdf?download=true).
+- Đã thử trên site thật: pdf.js của site vẽ một PDF mẫu nạp từ base64 ra canvas có chữ. Build 0 lỗi; Safe* 1118/1118.
+- Deploy invoice f824bfe: DEPLOYED (artifact cf9076283fae485e5dae78457d938d581e8fad6026b030873a47b90512784910).
+- Tiếp (operator: trang /Orders/InvoicePdf/{id} xem được, là GET trả PDF không kèm tên file): sau captcha chuyển hướng
+  (post/redirect/get) sang GET /pay/xem/{key} (trang xem, PDF nhúng); hết 10 phút báo hết hạn trên trang tra cứu.
+  Thêm PayLookup.Viewer:GET vào danh sách route công khai. Build 0 lỗi; Safe* 1118/1118.
+- Deploy invoice 2d836ea: DEPLOYED (artifact d796368ed4491bc67acaf6bc2d907e961b12a325a3b12b82a5f89550c3f03ff1,
+  package B1840C0CBBAE042369A493E2A188A98D48B80B9F232BF58D559F235854F71823). Trang thật: /pay/xem/<khóa không có> hiện
+  trang tra cứu với thông báo hết hạn. Xem hóa đơn thật qua captcha: chờ operator thử.

@@ -25,7 +25,7 @@ public sealed class SaleController(IProductStore products, ProductSales sales, I
     public async Task<IActionResult> Index(string token, string? z)
     {
         if (await products.SaleProductAsync(token) is not { } sale) return NotFound();
-        var input = new SaleInput();
+        var input = new SaleInput { IssueInvoice = true };
         string? existing = null;
         if (await pages.InvitePhoneAsync(z) is string phone)
         {

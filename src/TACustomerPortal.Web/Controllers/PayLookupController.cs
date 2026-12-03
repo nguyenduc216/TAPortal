@@ -52,12 +52,26 @@ public sealed class PayLookupController(IOrderPageStore pages, IPaymentStore sto
         // that draws the pages with pdf.js. The PDF waits in memory under a random key for ViewerLifetime; the key is the proof
         // that the captcha was answered, and the viewer's "Tải" link reuses it.
         var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
-        cache.Set(ViewerCacheKey(key), new ViewerPdf(pdf, name), ViewerLifetime);
-        return View("Viewer", new PayLookupViewerVm(key, hit.OrderNo));
+        cache.Set(ViewerCacheKey(key), new ViewerPdf(pdf, name, hit.OrderNo), ViewerLifetime);
+        // Post/redirect/get: the viewer is a plain GET page (like the order page's invoice), reloadable for ViewerLifetime.
+        return Redirect($"/pay/xem/{key}");
     }
 
+    /// <summary>
+    /// The online viewer. The PDF rides inside the page (base64) and pdf.js draws it: download managers (IDM, Chrome's
+    /// "download PDFs") grab any PDF response, which left the viewer stuck (operator 2026-12-04: "vẫn lỗi").
+    /// </summary>
+    [HttpGet("xem/{key:regex(^[[0-9a-f]]{{48}}$)}")]
+    public IActionResult Viewer(string key)
+    {
+        if (!cache.TryGetValue(ViewerCacheKey(key), out ViewerPdf? hit) || hit is null)
+            return View(nameof(Index), new PayLookupVm(null, ViewerExpired));
+        return View("Viewer", new PayLookupViewerVm(key, hit.OrderNo, Convert.ToBase64String(hit.Pdf)));
+    }
+
+    public const string ViewerExpired = "Trang xem hóa đơn đã hết hạn (10 phút). Vui lòng nhập lại mã tra cứu và mã xác nhận.";
     public static readonly TimeSpan ViewerLifetime = TimeSpan.FromMinutes(10);
-    private sealed record ViewerPdf(byte[] Pdf, string Name);
+    private sealed record ViewerPdf(byte[] Pdf, string Name, string OrderNo);
     private static string ViewerCacheKey(string key) => "pay-lookup-view:" + key;
 
     /// <summary>The PDF behind a viewer page: inline for pdf.js, or as a download (?download=1); gone after ViewerLifetime.</summary>

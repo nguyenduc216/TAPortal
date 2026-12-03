@@ -31,6 +31,8 @@ public static class OrderHistory
             items.Add(e.Kind switch
             {
                 OrderEventKinds.SalePage => new(e.At, "package", "Khách tự đặt mua qua trang bán hàng", e.Recipient is { Length: > 0 } buyer ? $"SĐT {buyer}" : who, e.Content, null, false),
+                OrderEventKinds.BuyerWantsInvoice => new(e.At, "file-text", "Người mua chọn xuất hóa đơn", e.Recipient is { Length: > 0 } b1 ? $"SĐT {b1}" : who, e.Content, null, false),
+                OrderEventKinds.BuyerNoInvoice => new(e.At, "alert-triangle","Người mua chọn không xuất hóa đơn", e.Recipient is { Length: > 0 } b2 ? $"SĐT {b2}" : who, e.Content, null, false),
                 OrderEventKinds.QrIssued => new(e.At, "qrcode", "Tạo mã QR thanh toán", who, e.Content, null, false),
                 OrderEventKinds.QrFailed => new(e.At, "alert-triangle", "Tạo mã QR không thành công", who, Join(e.Content, e.Error is null ? null : PartnerText.Scrub(e.Error)), null, true),
                 OrderEventKinds.Cancelled => new(e.At, "ban", "Hủy đơn hàng", who, null, null, false),

@@ -380,10 +380,25 @@ public sealed class SafeCustomerProductsTests
         Assert.Contains("đã có người dùng", WebUtility.HtmlDecode(await taken.Content.ReadAsStringAsync()));
         Assert.Empty(store.Orders);
 
-        var ok = await Post(anon, path, token, new() { ["Phone"] = "0912345678", ["Username"] = "AnhTuan.TA", ["Quantity"] = "1" });
+        var ok = await Post(anon, path, token, new() { ["Phone"] = "0912345678", ["Username"] = "AnhTuan.TA", ["Quantity"] = "1", ["IssueInvoice"] = "true" });
         Assert.Equal(HttpStatusCode.Redirect, ok.StatusCode);
         var order = Assert.Single(store.Orders, x => x.Customer == A).Order;
         Assert.Equal("anhtuan.ta", products.SaleUsernames[order.Id]);
+
+        // Operator 2026-12-04: "Xuất hóa đơn điện tử", ticked by default: ticked = issued once paid; not ticked = a draft only,
+        // written into the order's history.
+        Assert.Matches("name=\"IssueInvoice\" value=\"true\" checked", page);
+        Assert.True(order.AutoIssueInvoice);
+        Assert.Equal(InvoiceIssueModes.Signed, order.InvoiceIssueMode);
+        Assert.Contains(store.Events, e => e.OrderId == order.Id && e.Kind == TAPortal.Integrations.OrderEventKinds.BuyerWantsInvoice);
+        var noInvoice = await Post(anon, path, token, new() { ["Phone"] = "0912345678", ["Username"] = "AnhTuan.TA", ["Quantity"] = "1" });
+        Assert.Equal(HttpStatusCode.Redirect, noInvoice.StatusCode);
+        var draft = Assert.Single(store.Orders, x => x.Customer == A && x.Order.Id != order.Id).Order;   // another choice: another order
+        Assert.True(draft.AutoIssueInvoice);
+        Assert.Equal(InvoiceIssueModes.Draft, draft.InvoiceIssueMode);
+        var choice = Assert.Single(store.Events, e => e.OrderId == draft.Id && e.Kind == TAPortal.Integrations.OrderEventKinds.BuyerNoInvoice);
+        Assert.Contains("KHÔNG xuất hóa đơn", choice.Content);
+        store.Orders.RemoveAll(x => x.Order.Id == draft.Id);
 
         // Left empty: the company name, else the phone (operator 2026-12-03).
         var named = await Post(anon, path, token, new() { ["Phone"] = "0987654321", ["Name"] = "Công ty TNHH Bánh Ngọt Lan", ["Quantity"] = "1" });

@@ -62,11 +62,14 @@ public sealed class SafePayLookupTests
         var check = controller.IndexOf("captcha.Check(", StringComparison.Ordinal);
         Assert.True(check > 0 && check < controller.IndexOf("InvoicePdfs.FetchAsync", StringComparison.Ordinal));
         // Operator 2026-12-04: "Xem" opens a viewer drawn with pdf.js (browsers download PDFs), fed by a key made after the captcha.
-        Assert.True(controller.IndexOf("View(\"Viewer\"", StringComparison.Ordinal) > check);
+        Assert.True(controller.IndexOf("cache.Set(ViewerCacheKey(key)", StringComparison.Ordinal) > check);
+        Assert.Contains("return Redirect($\"/pay/xem/{key}\")", controller);
         Assert.Contains("RandomNumberGenerator.GetBytes(24)", controller);
         var viewer = File.ReadAllText(Path.Combine(web, "Views", "PayLookup", "Viewer.cshtml"));
         Assert.Contains("~/lib/pdfjs/pdf.min.js", viewer);
         Assert.Contains("data-cp-inv-pages", viewer);
+        Assert.Contains("getDocument({ data })", viewer);     // no PDF request for a download manager to grab
+        Assert.DoesNotContain("data-src=", viewer);
         Assert.Contains("?download=true", viewer);
     }
 }
