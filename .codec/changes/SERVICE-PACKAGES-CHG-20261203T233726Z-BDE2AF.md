@@ -34,3 +34,15 @@
 - Merge SHA:
 
 ## Rủi ro, quyết định và việc còn lại
+
+## Objective
+Operator 2026-12-04 "Thêm thông báo đơn mới": the seller's installed app (web push) also gets a notification when a buyer places a new order on the sale page, not only when an order receives money.
+
+## Changes
+- `TAPortal.Integrations/Notifications/CustomerPush.cs`: `CustomerPushSender.ForNewOrder` ("Đơn hàng mới {OrderNo}", buyer · item × qty · amount · Chờ thanh toán; opens the order; tag per order).
+- `TACustomerPortal.Web/Services/ProductSales.cs`: after a new order and its QR are made, push to the company's devices (8 s limit, errors logged as SALE_PAGE_PUSH_FAILED, never fails the order). A reused order (refresh / second tap) sends none.
+- `Views/Shared/_AppInstall.cshtml`: push description mentions new sale page orders.
+- Test: SafeCustomerPushTests.ANewSalePageOrderIsPushedOnceAndOpensTheOrder.
+
+## Gates
+Release build 0 errors; Safe tests 1119/1119.
