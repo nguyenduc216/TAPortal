@@ -122,7 +122,18 @@
             }
             else
             {
-                <p style="margin:0">Chưa gửi được mã QR qua Zalo. Bạn mở trang thanh toán để quét mã QR bằng ứng dụng ngân hàng.</p>
+                @* Operator 2026-12-04: a phone that has not followed or chatted with the Zalo OA gets nothing there, so the QR is shown
+                   here at once: scan it with another phone, or save the picture and open it in the banking app. *@
+                <p style="margin:0">Số điện thoại này chưa nhận được tin từ Zalo OA, nên mã QR thanh toán hiện ngay dưới đây. Quét mã bằng ứng dụng ngân hàng, hoặc lưu ảnh rồi mở trong ứng dụng ngân hàng.</p>
+                @if (payLink is not null)
+                {
+                    <img src="@(payLink)/qr.png" alt="Mã QR thanh toán đơn hàng @doneNo" data-cp-sale-qr style="display:block;width:100%;max-width:320px;margin:0 auto;border-radius:12px;border:1px solid var(--cp-line, #e5e7eb)">
+                    <a class="cp-btn cp-btn--ghost" href="@(payLink)/qr.png" download="QR-@(doneNo).png" data-ta-hard style="justify-self:center">@UiIcon.Render("download")<span>Lưu ảnh mã QR</span></a>
+                }
+                @if (ViewData["OaLink"] is string oaLink)
+                {
+                    <p class="cp-hint" style="margin:0" data-cp-sale-oa data-cp-ta-oa>Để nhận hóa đơn điện tử@(Model.SellsPackage ? " và thông tin đăng nhập" : "") qua Zalo, bấm <a href="@oaLink" target="_blank" rel="noopener" data-ta-hard>Quan tâm Zalo OA Tư vấn giải pháp T.A</a>.</p>
+                }
             }
             @if (TempData["SaleAccount"] is string accountNote) {<p style="margin:0;padding:10px 12px;border-radius:10px;background:var(--cp-green-100);color:var(--cp-green-700)" data-cp-sale-existing>@accountNote</p>}
             <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center">
