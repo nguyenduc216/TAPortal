@@ -4,9 +4,10 @@
 -- applies it without issuing the invoice automatically (choice "đồng bộ, xuất hóa đơn tay").
 -- Phase 4: dbo.ServiceOverageBills, one bill (phiếu thu) per company and month for the overage entries of the usage ledger
 -- (dbo.ServiceUsageEntries.BillId). Change SERVICE-PACKAGES-CHG-20261203T000013Z-19B013 (phases 3-4 follow-up).
--- Run under AGENTS.md "## AGENT MIGRATION EXECUTION" on WIN-HSHL54Q184K\MSSQLSERVER2014 / TAPortalSys, after 093.
+-- Run under AGENTS.md "## AGENT MIGRATION EXECUTION" on WIN-HSHL54Q184K\MSSQLSERVER2014 / TAPortalSys, after 094-product-sale-page-switch.
+-- Executed 2026-12-03T00:27:00Z under the name 094-service-sync-and-overage-bills.sql; renumbered 096 because another change used 094 the same day.
 -- Widens CK_TWI_Status (adds HELD), adds nullable/defaulted columns and a new table; no existing row changes. Idempotent.
--- Verify: database/scripts/175-verify-service-sync-and-overage-bills.sql. Rollback: database/scripts/176-rollback-service-sync-and-overage-bills.sql.
+-- Verify: database/scripts/177-verify-service-sync-and-overage-bills.sql. Rollback: database/scripts/178-rollback-service-sync-and-overage-bills.sql.
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_PADDING ON;
@@ -65,4 +66,4 @@ BEGIN
  PRINT N'dbo.ServiceUsageEntries.BillId added';
 END ELSE PRINT N'dbo.ServiceUsageEntries.BillId exists';
 COMMIT;
-PRINT N'094-service-sync-and-overage-bills.sql: OK';
+PRINT N'096-service-sync-and-overage-bills.sql: OK';

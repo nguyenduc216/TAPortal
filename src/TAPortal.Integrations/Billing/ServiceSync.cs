@@ -38,7 +38,7 @@ public static class ServiceSyncSql
 {
     /// <summary>
     /// T-SQL expression: 'NO_QUOTA' / 'OVERDUE' when the sync of customer @sc is stopped, else NULL. Needs migrations 089, 090
-    /// and 094 (dbo.ServiceOverageBills of phase 4 is used only when it exists).
+    /// and 096 (dbo.ServiceOverageBills of phase 4 is used only when it exists).
     /// </summary>
     public const string BlockReason = """
 (SELECT CASE

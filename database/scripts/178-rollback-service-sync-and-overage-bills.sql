@@ -1,4 +1,4 @@
--- SERVICE-PACKAGES - ROLLBACK of migrations/094-service-sync-and-overage-bills.sql.
+-- SERVICE-PACKAGES - ROLLBACK of migrations/096-service-sync-and-overage-bills.sql.
 -- Gives every HELD payment webhook back to the processor (RECEIVED), restores CK_TWI_Status without HELD, drops the added
 -- inbox columns, dbo.ServiceUsageEntries.BillId and dbo.ServiceOverageBills (bills recorded since are lost).
 -- The applications read these columns: deploy the previous build before running this outside the dry-run.
@@ -26,4 +26,4 @@ IF OBJECT_ID(N'dbo.FK_SUE_Bill', N'F') IS NOT NULL ALTER TABLE dbo.ServiceUsageE
 IF COL_LENGTH(N'dbo.ServiceUsageEntries', N'BillId') IS NOT NULL ALTER TABLE dbo.ServiceUsageEntries DROP COLUMN BillId;
 IF OBJECT_ID(N'dbo.ServiceOverageBills', N'U') IS NOT NULL DROP TABLE dbo.ServiceOverageBills;
 COMMIT;
-PRINT N'176-rollback-service-sync-and-overage-bills.sql: OK';
+PRINT N'178-rollback-service-sync-and-overage-bills.sql: OK';

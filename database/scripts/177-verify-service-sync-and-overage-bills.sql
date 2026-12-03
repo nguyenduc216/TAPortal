@@ -1,5 +1,5 @@
 -- SERVICE-PACKAGES - READ ONLY; SQL Server 2014; output only Messages.
--- Run after migrations/094-service-sync-and-overage-bills.sql. Expected last line: VERIFY_STATUS=PASS (NOT_APPLIED before the migration).
+-- Run after migrations/096-service-sync-and-overage-bills.sql. Expected last line: VERIFY_STATUS=PASS (NOT_APPLIED before the migration).
 SET NOCOUNT ON;
 IF DB_NAME() <> N'TAPortalSys'
     THROW 51000, 'FAIL: Expected database TAPortalSys', 1;
