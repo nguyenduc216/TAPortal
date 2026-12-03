@@ -59,8 +59,14 @@ public sealed class SafePayLookupTests
         // Operator 2026-12-04: view online and download, both behind the same form (code + captcha).
         Assert.Contains("name=\"mode\" value=\"view\"", view);
         Assert.Contains("name=\"mode\" value=\"download\"", view);
-        Assert.Contains("Inline = true", controller);
         var check = controller.IndexOf("captcha.Check(", StringComparison.Ordinal);
         Assert.True(check > 0 && check < controller.IndexOf("InvoicePdfs.FetchAsync", StringComparison.Ordinal));
+        // Operator 2026-12-04: "Xem" opens a viewer drawn with pdf.js (browsers download PDFs), fed by a key made after the captcha.
+        Assert.True(controller.IndexOf("View(\"Viewer\"", StringComparison.Ordinal) > check);
+        Assert.Contains("RandomNumberGenerator.GetBytes(24)", controller);
+        var viewer = File.ReadAllText(Path.Combine(web, "Views", "PayLookup", "Viewer.cshtml"));
+        Assert.Contains("~/lib/pdfjs/pdf.min.js", viewer);
+        Assert.Contains("data-cp-inv-pages", viewer);
+        Assert.Contains("?download=true", viewer);
     }
 }

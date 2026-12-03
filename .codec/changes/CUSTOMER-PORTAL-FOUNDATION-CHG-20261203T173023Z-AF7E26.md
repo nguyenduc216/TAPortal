@@ -39,3 +39,12 @@ Operator 2026-12-04: "Chỉnh sửa trang này cho phép xem hóa đơn online b
   package 22038ED79EE02AEB27A99EAB896FB6517DA4C3C69AF9181417DA36BE80133496.
 - Kiểm tra trang thật https://app.hoadontudong.vn/pay: có 2 nút "Xem hóa đơn" (view) và "Tải hóa đơn" (download);
   POST mode=view với mã xác nhận sai trả lại trang báo lỗi (HTML), không trả PDF. Chưa thử với một hóa đơn thật (cần mã tra cứu của khách).
+
+## Sửa tiếp (operator 2026-12-04: "Bấm xem hóa đơn thì nó tải file về rồi đứng luôn, đúng ra phải có phần viewer để xem online file PDF")
+- Nguyên nhân: trả PDF inline thì trình duyệt tự quyết; nhiều trình duyệt (và trình duyệt trong Zalo) tải file về thay vì hiển thị.
+- Sửa: "Xem hóa đơn" (sau captcha) trả trang Views/PayLookup/Viewer.cshtml vẽ từng trang PDF bằng pdf.js có sẵn
+  (wwwroot/lib/pdfjs, cùng cách trang /pay/{token}). PDF giữ trong IMemoryCache 10 phút theo khóa ngẫu nhiên 48 hex
+  (GET /pay/xem/{key}.pdf, ?download=true để tải). Trang xem có nút "Tải hóa đơn PDF" và "Tra cứu hóa đơn khác".
+- File: ADD Views/PayLookup/Viewer.cshtml; MODIFY Controllers/PayLookupController.cs, Models/PaymentModels.cs,
+  tests SafePayLookupTests.cs, SafeReleaseRegressionTests.cs (thêm PayLookup.ViewerPdfFile:GET vào danh sách route công khai).
+- Build 0 lỗi; Safe* 1118/1118 đạt.

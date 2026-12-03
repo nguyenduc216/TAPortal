@@ -1,4 +1,6 @@
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using TACustomerPortal.Web.Models;
@@ -13,7 +15,7 @@ namespace TACustomerPortal.Web.Controllers;
 /// </summary>
 [AllowAnonymous, Route("pay"), EnableRateLimiting("lookup"), PaymentsDataUnavailable]
 [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
-public sealed class PayLookupController(IOrderPageStore pages, IPaymentStore store, PayCaptcha captcha) : Controller
+public sealed class PayLookupController(IOrderPageStore pages, IPaymentStore store, PayCaptcha captcha, IMemoryCache cache) : Controller
 {
     public const string WrongInput = "Mã tra cứu hoặc mã xác nhận không đúng. Vui lòng kiểm tra lại mã tra cứu trên tin nhắn hóa đơn và nhập mã xác nhận mới.";
     public const string NotReadable = "Chưa tải được hóa đơn lúc này. Vui lòng thử lại sau ít phút, hoặc liên hệ người bán.";
@@ -46,7 +48,25 @@ public sealed class PayLookupController(IOrderPageStore pages, IPaymentStore sto
         if (result.Pdf is not { } pdf) return View(nameof(Index), new PayLookupVm(code, NotReadable));
         var name = $"Hoa-don-{hit.OrderNo}.pdf";
         if (!view) return File(pdf, "application/pdf", name);
-        Response.Headers.ContentDisposition = new System.Net.Mime.ContentDisposition { Inline = true, FileName = name }.ToString();
-        return File(pdf, "application/pdf");
+        // Operator 2026-12-04: browsers (and Zalo's) often download a PDF instead of showing it, so "Xem" opens a viewer page
+        // that draws the pages with pdf.js. The PDF waits in memory under a random key for ViewerLifetime; the key is the proof
+        // that the captcha was answered, and the viewer's "Tải" link reuses it.
+        var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
+        cache.Set(ViewerCacheKey(key), new ViewerPdf(pdf, name), ViewerLifetime);
+        return View("Viewer", new PayLookupViewerVm(key, hit.OrderNo));
+    }
+
+    public static readonly TimeSpan ViewerLifetime = TimeSpan.FromMinutes(10);
+    private sealed record ViewerPdf(byte[] Pdf, string Name);
+    private static string ViewerCacheKey(string key) => "pay-lookup-view:" + key;
+
+    /// <summary>The PDF behind a viewer page: inline for pdf.js, or as a download (?download=1); gone after ViewerLifetime.</summary>
+    [HttpGet("xem/{key:regex(^[[0-9a-f]]{{48}}$)}.pdf")]
+    public IActionResult ViewerPdfFile(string key, bool download = false)
+    {
+        if (!cache.TryGetValue(ViewerCacheKey(key), out ViewerPdf? hit) || hit is null) return NotFound();
+        if (download) return File(hit.Pdf, "application/pdf", hit.Name);
+        Response.Headers.ContentDisposition = "inline";
+        return File(hit.Pdf, "application/pdf");
     }
 }
