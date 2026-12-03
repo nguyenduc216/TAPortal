@@ -42,6 +42,11 @@ Operator 2026-12-03: tự kích hoạt gói, gửi thông tin mật khẩu kèm 
 - Người mua chỉ nhập SĐT trên trang bán hàng (khách hàng tên "Khách 0xxxxxxxxx") được xuất hóa đơn ghi "Người mua không lấy hóa đơn" (cả MISA/Viettel qua Tingee và EasyInvoice), không ghi tên tạm. OrderInvoiceRules.PlaceholderName/RetailName.
 - One-off 992 (verify 992, rollback 993): giá sản phẩm "Gói Cơ bản" của T.A tạm 50.000đ để thử thật; không commit.
 
+## Bổ sung: đăng ký và bước 2 (operator 2026-12-03, sau lần thử thật)
+- Đăng ký: không có tên doanh nghiệp thì gợi ý tên đăng nhập là SĐT; kiểm tra trùng ngay khi gõ (GET /account/username-check, rate limit "lookup", vào danh sách endpoint ẩn danh); gợi ý tự động bị trùng thì đổi sang tên_2..tên_9 còn trống.
+- OA bước 2: bỏ dòng "Đăng ký" (mua gói là tự có tài khoản); tiêu đề "CHỌN GÓI DỊCH VỤ BẠN QUAN TÂM"; 2 nhóm, mỗi nhóm 1 tin kèm nút: "Gói sử dụng Hóa đơn tự động" (sản phẩm gắn gói dịch vụ) và "Gói tư vấn kế toán - thuế" (sản phẩm còn lại); đánh số liên tục.
+- One-off 994 (verify 994, rollback 995): 3 sản phẩm tư vấn của T.A (Kiểm tra nhanh - phát hiện rủi ro 700.000; Tư vấn chuyên sâu - giải quyết rủi ro 1.500.000; Đồng hành thuế 03 tháng 5.900.000; giá gồm VAT 8%, bật trang bán hàng); không commit.
+
 ## Rủi ro, quyết định và việc còn lại
 - Deploy 2766cf9 (gộp main có SERVICE-PACKAGES giai đoạn 5): invoice, webhooks, portal DEPLOYED 2026-12-03T01:09Z, health 200; main = 2766cf9.
 - One-off dữ liệu 990 (verify 990, rollback 991; dùng số 9xx để không trùng phiên khác): gắn 3 sản phẩm gói của T.A với gói CO-BAN/TIEU-CHUAN/DOANH-NGHIEP; EXECUTED 2026-12-03T01:11:42Z, không commit.

@@ -1386,19 +1386,43 @@ document.addEventListener("submit", event => {
         s = s.replace(/ /g, "").slice(0, 30);
         return s.length >= 3 ? s : "";
     };
+    // Operator 2026-12-03: no company name (an individual, or not typed yet): the Zalo phone is the suggestion.
+    const phoneOf = form => { const d = (form?.querySelector("[data-cp-username-phone]")?.value || "").replace(/\D/g, ""); return /^0\d{9}$/.test(d) ? d : ""; };
+    // The name is checked as it is suggested or typed: a taken suggestion becomes the first free "name_2".. at once.
+    let checkTimer = 0, checkSeq = 0;
+    const check = user => {
+        clearTimeout(checkTimer);
+        const msg = user.form?.querySelector("[data-cp-username-msg]");
+        const url = user.dataset.cpUsernameCheck;
+        if (!msg || !url) return;
+        const value = user.value.trim();
+        if (!value) { msg.textContent = ""; msg.className = "cp-lookup-msg"; return; }
+        checkTimer = setTimeout(async () => {
+            const seq = ++checkSeq;
+            try {
+                const r = await fetch(url + "?u=" + encodeURIComponent(value), { headers: { Accept: "application/json" } });
+                if (!r.ok || seq !== checkSeq) return;
+                const j = await r.json();
+                if (!j.ok && j.free && user.dataset.touched !== "1") { user.value = j.free; msg.textContent = `"${value}" đã có người dùng, gợi ý "${j.free}".`; msg.className = "cp-lookup-msg is-ok"; return; }
+                msg.textContent = j.ok ? j.message : (j.message + (j.free ? ` Có thể dùng "${j.free}".` : ""));
+                msg.className = "cp-lookup-msg " + (j.ok ? "is-ok" : "is-error");
+            } catch { /* the server checks again on sign-up */ }
+        }, 450);
+    };
     const fill = form => {
         const user = form?.querySelector("[data-cp-username]");
         const source = form?.querySelector("[data-cp-username-source]");
-        if (!user || !source || user.dataset.touched === "1") return;
-        user.value = suggestUsername(source.value);
+        if (!user || user.dataset.touched === "1") return;
+        user.value = suggestUsername(source?.value) || phoneOf(form);
+        check(user);
     };
     document.addEventListener("input", event => {
-        if (event.target.matches("[data-cp-username]")) event.target.dataset.touched = event.target.value.trim() ? "1" : "";
-        else if (event.target.matches("[data-cp-username-source]")) fill(event.target.form);
+        if (event.target.matches("[data-cp-username]")) { event.target.dataset.touched = event.target.value.trim() ? "1" : ""; check(event.target); }
+        else if (event.target.matches("[data-cp-username-source], [data-cp-username-phone]")) fill(event.target.form);
     });
-    document.addEventListener("change", event => { if (event.target.matches("[data-cp-username-source]")) fill(event.target.form); });
-    // A sign-up shown again with errors keeps what the user typed.
-    const init = () => document.querySelectorAll("[data-cp-username]").forEach(u => { if (u.value.trim()) u.dataset.touched = "1"; });
+    document.addEventListener("change", event => { if (event.target.matches("[data-cp-username-source], [data-cp-username-phone]")) fill(event.target.form); });
+    // A sign-up shown again with errors keeps what the user typed; a phone filled from the Zalo OA link is suggested at once.
+    const init = () => document.querySelectorAll("[data-cp-username]").forEach(u => { if (u.value.trim()) u.dataset.touched = "1"; else fill(u.form); });
     document.addEventListener("ta:load", init);
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 }

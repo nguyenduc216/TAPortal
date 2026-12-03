@@ -181,7 +181,8 @@ public sealed class SafeZaloOaChatTests
         public Task<ZaloOaOrder?> OrderAsync(Guid customerId, Guid orderId, CancellationToken ct = default) =>
             Task.FromResult(Orders.FirstOrDefault(o => o.CustomerId == customerId && o.OrderId == orderId));
         public List<ZaloOaInvoice> Invoices { get; } = [];
-        public List<ZaloOaMenuProduct> Menu { get; } = [new(Guid.NewGuid(), "Gói Doanh nghiệp", 1_799_000m, "Gói", "tok_dn")];
+        public List<ZaloOaMenuProduct> Menu { get; } = [new(Guid.NewGuid(), "Kiểm tra nhanh - phát hiện rủi ro", 700_000m, null, "tok_kt"),
+            new(Guid.NewGuid(), "Gói Doanh nghiệp", 1_799_000m, "Gói", "tok_dn", SellsPackage: true)];
         public Dictionary<string, string> Invites { get; } = [];
         public Task<IReadOnlyList<ZaloOaMenuProduct>> MenuProductsAsync(IReadOnlySet<string> taxCodes, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<ZaloOaMenuProduct>>(Menu);
@@ -316,8 +317,9 @@ public sealed class SafeZaloOaChatTests
         Assert.Null(chats.Users["881"].Phone);
         await Say("881", "p3", code[..3] + " " + code[3..]);
         Assert.Equal(1, await chat.ProcessAsync());
-        Assert.Contains("BƯỚC 2", transport.Chats[^1].Text);                                 // then the step-2 menu (operator 2026-12-03)
-        var (user, text, image) = transport.Chats[^2];
+        Assert.Contains("BƯỚC 2", transport.Chats[^2].Text);                                 // then the step-2 menu, two groups (operator 2026-12-03)
+        Assert.Contains("Gói tư vấn kế toán - thuế", transport.Chats[^1].Text);
+        var (user, text, image) = transport.Chats[^3];
         Assert.Equal(("881", "https://hoadon.example.vn/pay/tok_1/qr.png"), (user, image));
         Assert.Contains("DH261201-0002", text);
         Assert.Contains("300.000 ₫", text);                                                  // what is left to pay
@@ -404,30 +406,32 @@ public sealed class SafeZaloOaChatTests
         await Say("881", "w2", "Mã liên kết " + code.ToLowerInvariant());
         await chat.ProcessAsync();
         // Operator 2026-12-03: once linked, step 2: the menu with links carrying the verified phone.
-        var menu = transport.Chats[^1];
+        // Operator 2026-12-03: no sign-up line (buying a package opens the account); two groups, one message each with its buttons.
+        var menu = transport.Chats[^2];
         Assert.Equal("881", menu.User);
         Assert.StartsWith("Đã xác thực số 0912***678.", menu.Text);
-        Assert.Contains("BƯỚC 2", menu.Text);
-        Assert.Contains("1. Đăng ký dùng Hóa đơn tự động\n", menu.Text);
-        Assert.Contains("2. Gói Doanh nghiệp - 1.799.000 ₫/Gói\n", menu.Text);
-        // Operator 2026-12-03: each choice is a button carrying the verified phone.
-        var menuButtons = transport.Buttons[^1];
-        Assert.Equal(["Đăng ký tài khoản", "Mua Gói Doanh nghiệp"], menuButtons.Select(b => b.Title));
-        Assert.StartsWith("https://app.hoadontudong.vn/account/register?z=", menuButtons[0].Url);
-        Assert.StartsWith("https://app.hoadontudong.vn/sp/tok_dn?z=", menuButtons[1].Url);
+        Assert.Contains("BƯỚC 2 - CHỌN GÓI DỊCH VỤ BẠN QUAN TÂM", menu.Text);
+        Assert.Contains("Gói sử dụng Hóa đơn tự động:\n1. Gói Doanh nghiệp - 1.799.000 ₫/Gói", menu.Text);
+        Assert.DoesNotContain("Đăng ký", menu.Text);
+        var menuButtons = transport.Buttons[^2];
+        Assert.Equal(["Mua Gói Doanh nghiệp"], menuButtons.Select(b => b.Title));
+        Assert.StartsWith("https://app.hoadontudong.vn/sp/tok_dn?z=", menuButtons[0].Url);
+        Assert.StartsWith("Gói tư vấn kế toán - thuế:\n2. Kiểm tra nhanh - phát hiện rủi ro - 700.000 ₫", transport.Chats[^1].Text);
+        Assert.EndsWith("Nhắn MENU để xem lại danh sách này.", transport.Chats[^1].Text);
+        Assert.Equal(["Mua Kiểm tra nhanh - phát hiện rủi ro"], transport.Buttons[^1].Select(b => b.Title));
         Assert.Equal("0912345678", chats.Invites.Values.Last());
         Assert.True(await chats.PhoneLinkedAsync("0912345678"));
         Assert.Empty(transport.Zns);                                                             // no ZNS code was needed
 
         // A number picks a line; MENU sends the list again.
-        await Say("881", "m1", "2");
+        await Say("881", "m1", "1");
         await chat.ProcessAsync();
         Assert.Contains("Gói Doanh nghiệp - 1.799.000", transport.Chats[^1].Text);
         Assert.Equal("Mua ngay", Assert.Single(transport.Buttons[^1]).Title);
         Assert.StartsWith("https://app.hoadontudong.vn/sp/tok_dn?z=", transport.Buttons[^1][0].Url);
         await Say("881", "m2", "menu");
         await chat.ProcessAsync();
-        Assert.Contains("BƯỚC 2", transport.Chats[^1].Text);
+        Assert.Contains("BƯỚC 2", transport.Chats[^2].Text);
 
         await Say("882", "w3", code);                                                            // used once only
         await chat.ProcessAsync();

@@ -13,6 +13,8 @@ public sealed record SignupResult(SignupOutcome Outcome, Guid UserId = default, 
 public interface ISignupStore
 {
     Task<SignupResult> RegisterAsync(SignupRequest request);
+    /// <summary>Operator 2026-12-03: whether a sign-in name is taken (as a username or another account's email), for the live check.</summary>
+    Task<bool> UsernameTakenAsync(string username) => Task.FromResult(false);
 }
 
 /// <summary>
@@ -90,6 +92,15 @@ public sealed class SqlSignupStore(IConfiguration configuration) : ISignupStore
             await tx.RollbackAsync();
             return new(ex.Message.Contains("Users", StringComparison.OrdinalIgnoreCase) ? SignupOutcome.EmailTaken : SignupOutcome.TaxCodeTaken);
         }
+    }
+
+    public async Task<bool> UsernameTakenAsync(string username)
+    {
+        await using var cn = new SqlConnection(configuration["Database:ConnectionString"] ?? throw new InvalidOperationException("Configure Database__ConnectionString"));
+        await cn.OpenAsync();
+        await using var cmd = new SqlCommand("SELECT 1 FROM dbo.Users WHERE (NormalizedUsername=@v OR NormalizedEmail=@v) AND IsDeleted=0", cn);
+        cmd.Parameters.AddWithValue("@v", username.ToUpperInvariant());
+        return await cmd.ExecuteScalarAsync() is not null;
     }
 
     private static async Task<bool> Exists(SqlConnection cn, SqlTransaction tx, string sql, string value)

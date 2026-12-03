@@ -233,6 +233,25 @@ public sealed class AccountController(ICustomerStore store, PasswordService pass
         return Json(new { linked });
     }
 
+    /// <summary>
+    /// Operator 2026-12-03: the sign-up checks the sign-in name while it is typed or suggested; a taken name comes back with
+    /// the first free "name_2".."name_9" to offer instead.
+    /// </summary>
+    [AllowAnonymous, HttpGet("username-check"), EnableRateLimiting("lookup")]
+    public async Task<IActionResult> UsernameCheck(string? u, [FromServices] ISignupStore signups)
+    {
+        var name = u?.Trim().ToLowerInvariant() ?? "";
+        if (!UsernameRules.IsValid(name)) return Json(new { ok = false, message = UsernameRules.Error });
+        if (!await signups.UsernameTakenAsync(name)) return Json(new { ok = true, message = "Tên đăng nhập dùng được." });
+        string? free = null;
+        for (var n = 2; n <= 9 && free is null; n++)
+        {
+            var candidate = name + "_" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (UsernameRules.IsValid(candidate) && !await signups.UsernameTakenAsync(candidate)) free = candidate;
+        }
+        return Json(new { ok = false, taken = true, free, message = "Tên đăng nhập này đã có người dùng." });
+    }
+
     /// <summary>Name and address registered for an enterprise tax code, to fill the sign-up and buyer forms (public data).</summary>
     [AllowAnonymous, HttpGet("tax-lookup"), EnableRateLimiting("lookup")]
     public async Task<IActionResult> TaxLookup(string? code, [FromServices] ITaxCodeLookup lookup)
