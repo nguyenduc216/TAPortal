@@ -16,7 +16,7 @@ namespace TACustomerPortal.Web.Controllers;
 [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("api")]
 [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
 public sealed class ApiOrdersController(IApiKeyStore keys, IPaymentStore store, OrderPayments payments, IOrderPageStore pages, IConfiguration configuration,
-    TimeProvider clock) : ControllerBase
+    TimeProvider clock) : ApiControllerBase(keys)
 {
     public const int MaxLines = 50;
 
@@ -32,6 +32,8 @@ public sealed class ApiOrdersController(IApiKeyStore keys, IPaymentStore store, 
     public sealed class ApiOrderRequest
     {
         public Guid? BankAccountId { get; set; }
+        /// <summary>The buyer (a customer of the company, from GET /api/v1/contacts); needed to collect the order in a payment collection.</summary>
+        public Guid? ContactId { get; set; }
         public string? Description { get; set; }
         public int? QrExpireMinutes { get; set; }
         public bool? AutoIssueInvoice { get; set; }
@@ -49,13 +51,14 @@ public sealed class ApiOrdersController(IApiKeyStore keys, IPaymentStore store, 
         var banks = (await store.BankAccountsAsync(caller.CustomerId)).Where(b => b.IsActive && b.ReceiveAccount is not null).ToList();
         var bank = body.BankAccountId is Guid id ? banks.FirstOrDefault(b => b.Id == id) : banks.FirstOrDefault();
         if (bank is null) return Error(409, "Không có tài khoản nhận tiền đang hoạt động (hoặc bankAccountId không đúng).");
+        if (body.ContactId is Guid contactId && await store.ContactAsync(caller.CustomerId, contactId) is not { IsActive: true }) return Error(400, "contactId không đúng hoặc khách hàng đã ngừng dùng.");
         var settings = await store.SettingsAsync(caller.CustomerId);
         var lines = body.Lines!.Select((l, i) => body.PricesIncludeTax
             ? OrderMath.LineWithTax(i + 1, l.ItemName!.Trim(), l.UnitName?.Trim(), l.Quantity, l.UnitPrice, l.TaxRate ?? "0")
             : OrderMath.Line(i + 1, l.ItemName!.Trim(), l.UnitName?.Trim(), l.Quantity, l.UnitPrice, l.TaxRate ?? "0")).ToList();
         if (lines.Sum(l => l.Total) <= 0) return Error(400, "Tổng tiền đơn hàng phải lớn hơn 0.");
         var minutes = body.QrExpireMinutes ?? settings.DefaultQrExpireMinutes;
-        var created = await store.CreateOrderAsync(caller.CustomerId, new NewOrder(null, bank.Id, string.IsNullOrWhiteSpace(body.Description) ? null : body.Description.Trim(),
+        var created = await store.CreateOrderAsync(caller.CustomerId, new NewOrder(body.ContactId, bank.Id, string.IsNullOrWhiteSpace(body.Description) ? null : body.Description.Trim(),
             minutes, body.AutoIssueInvoice ?? settings.AutoIssueInvoiceDefault, lines, body.PricesIncludeTax), caller.ActorId);
         var order = await store.OrderAsync(caller.CustomerId, created.Id);
         if (order is null) return Error(500, "Không đọc lại được đơn vừa tạo.");
@@ -102,28 +105,10 @@ public sealed class ApiOrdersController(IApiKeyStore keys, IPaymentStore store, 
         return null;
     }
 
-    private IActionResult denied = new StatusCodeResult(401);
-    private IActionResult Denied => denied;
-
-    private async Task<ApiCaller?> CallerAsync()
-    {
-        var header = Request.Headers[ApiKeyRules.Header].FirstOrDefault()
-            ?? (Request.Headers.Authorization.FirstOrDefault() is { } auth && auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? auth[7..] : null);
-        var (result, caller) = await keys.AuthenticateAsync(header);
-        denied = result switch
-        {
-            ApiAuthResult.NoFeature => Error(403, "Gói dịch vụ hiện tại không có API. Nâng lên gói Doanh nghiệp để dùng API."),
-            _ => Error(401, "Khóa API không hợp lệ hoặc đã bị thu hồi (header X-Api-Key).")
-        };
-        return result == ApiAuthResult.Ok ? caller : null;
-    }
-
-    private ObjectResult Error(int status, string message) => StatusCode(status, new { error = message });
-
     private static object Summary(Order o, DateTime now) => new
     {
         id = o.Id, orderNo = o.OrderNo, amount = o.Amount, paidAmount = o.PaidAmount, remaining = o.Remaining, status = OrderMath.EffectiveStatus(o, now),
-        description = o.Description, createdAt = o.CreatedAt, qrExpiresAt = o.ExpiresAt, invoiceNumber = o.InvoiceNumber
+        contactId = o.ContactId, description = o.Description, createdAt = o.CreatedAt, qrExpiresAt = o.ExpiresAt, invoiceNumber = o.InvoiceNumber
     };
 
     private async Task<object> Json(ApiCaller caller, Order o, string? qrError)
@@ -134,7 +119,7 @@ public sealed class ApiOrdersController(IApiKeyStore keys, IPaymentStore store, 
         return new
         {
             id = o.Id, orderNo = o.OrderNo, amount = o.Amount, paidAmount = o.PaidAmount, remaining = o.Remaining, status,
-            description = o.Description, createdAt = o.CreatedAt, qrExpiresAt = o.ExpiresAt, invoiceNumber = o.InvoiceNumber,
+            contactId = o.ContactId, description = o.Description, createdAt = o.CreatedAt, qrExpiresAt = o.ExpiresAt, invoiceNumber = o.InvoiceNumber,
             qr = o.QrPayload is not null && status is OrderStatus.Awaiting or OrderStatus.Partial ? o.QrPayload : null,
             payUrl = token is null ? null : PublicPayLinks.Url(configuration, "/pay/" + token),
             lines = o.Lines.Select(l => new { l.LineNumber, l.ItemName, l.UnitName, l.Quantity, l.UnitPrice, taxRate = l.TaxRateCode, total = l.Total }),

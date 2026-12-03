@@ -129,6 +129,134 @@ public sealed class SafeServiceIntegrationTests
             Assert.Equal(HttpStatusCode.Forbidden, (await SafeCustomerPaymentsTests.Client(f).GetAsync("/integrations")).StatusCode);
     }
 
+    // ---- follow-ups (operator 2026-12-03): collections over the API and webhooks, buyers, the public reference ----
+    [Fact]
+    public async Task TheApiCollectsSeveralOrdersOfOneBuyerWithOneQr()
+    {
+        var keys = new MemoryKeys();
+        using var f = With(SafeCustomerPaymentsTests.Factory("OWNER", out var store, out var tingee), keys);
+        store.Merchants[A] = 9001;
+        store.Banks.Add((A, SafeCustomerPaymentsTests.Bank("970418", BankStatus.Active, TingeeAccountTypes.Business) with { VaAccountNumber = "VA9" }));
+        var buyer = new Contact(Guid.NewGuid(), "KH001", "Nhà hàng Sen", null, null, null, null, null, null, true);
+        var other = new Contact(Guid.NewGuid(), "KH002", "Quán Mai", null, null, null, null, null, null, true);
+        store.Contacts.AddRange([(A, buyer), (A, other)]);
+        Order Unpaid(string no, Guid contact, decimal amount) => new(Guid.NewGuid(), no, contact, null, null, null, amount, 0, OrderStatus.Awaiting, null, null, null, null,
+            1440, DateTime.UtcNow.AddDays(1), true, OrderInvoiceStatus.None, null, DateTime.UtcNow.AddDays(-1), [OrderMath.Line(1, "Hàng", null, 1, amount, "0")]);
+        store.Orders.AddRange([(A, Unpaid("DH-1", buyer.Id, 300_000)), (A, Unpaid("DH-2", buyer.Id, 200_000)), (A, Unpaid("DH-3", other.Id, 100_000))]);
+        var c = f.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });
+        c.DefaultRequestHeaders.Add(ApiKeyRules.Header, "hdtd_ok");
+
+        using (var contacts = JsonDocument.Parse(await c.GetStringAsync("/api/v1/contacts?q=sen")))
+            Assert.Equal("KH001", contacts.RootElement.GetProperty("data").EnumerateArray().Single().GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await c.PostAsJsonAsync("/api/v1/collections", new { orders = new[] { "DH-1", "DH-3" } })).StatusCode);   // two buyers
+        Assert.Equal(HttpStatusCode.NotFound, (await c.PostAsJsonAsync("/api/v1/collections", new { orders = new[] { "DH-9" } })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsJsonAsync("/api/v1/collections", new { orders = new[] { "DH-1" }, amount = 300_001 })).StatusCode);
+
+        var response = await c.PostAsJsonAsync("/api/v1/collections", new { orders = new[] { "DH-2", "dh-1" }, description = "Công nợ" });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        using var created = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var no = created.RootElement.GetProperty("collectionNo").GetString()!;
+        Assert.Equal(500_000, created.RootElement.GetProperty("amount").GetDecimal());
+        Assert.Equal(["DH-2", "DH-1"], created.RootElement.GetProperty("orders").EnumerateArray().Select(o => o.GetProperty("orderNo").GetString()));
+        Assert.Equal(500_000m, tingee.DynamicQrRequests.Single().Amount);
+        // An order already in an open collection is refused; the collection reads back by number and in the list.
+        Assert.Equal(HttpStatusCode.Conflict, (await c.PostAsJsonAsync("/api/v1/collections", new { orders = new[] { "DH-1" } })).StatusCode);
+        using (var read = JsonDocument.Parse(await c.GetStringAsync($"/api/v1/collections/{no}")))
+            Assert.Equal(buyer.Id, read.RootElement.GetProperty("contactId").GetGuid());
+        using (var list = JsonDocument.Parse(await c.GetStringAsync("/api/v1/collections")))
+            Assert.Equal(1, list.RootElement.GetProperty("data").GetArrayLength());
+
+        // An order may name its buyer; an unknown buyer is refused.
+        var bad = await c.PostAsJsonAsync("/api/v1/orders", new { contactId = Guid.NewGuid(), lines = new[] { new { itemName = "A", unitPrice = 1000 } } });
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        var ok = await c.PostAsJsonAsync("/api/v1/orders", new { contactId = buyer.Id, lines = new[] { new { itemName = "A", unitPrice = 1000 } } });
+        using var order = JsonDocument.Parse(await ok.Content.ReadAsStringAsync());
+        Assert.Equal(buyer.Id, order.RootElement.GetProperty("contactId").GetGuid());
+    }
+
+    [Fact]
+    public void ACollectionPaymentWebhookCarriesTheSplit()
+    {
+        var now = new DateTime(2026, 12, 3, 0, 0, 0, DateTimeKind.Utc);
+        using var json = JsonDocument.Parse(CustomerWebhookRules.CollectionPayload("tx:9", "collection.paid", now, Guid.NewGuid(), "TT-1", 500, 500,
+            [new(Guid.NewGuid(), "DH-2", 200, 200, "PAID"), new(Guid.NewGuid(), "DH-1", 300, 300, "PAID")], 9, "FT9", 500, "TT-1", "VA9", now));
+        var data = json.RootElement.GetProperty("data");
+        Assert.Equal("PAID", data.GetProperty("collection").GetProperty("status").GetString());
+        Assert.Equal(2, data.GetProperty("orders").GetArrayLength());
+        Assert.Equal(500, data.GetProperty("transaction").GetProperty("amount").GetDecimal());
+        var store = File.ReadAllText(Path.Combine(Root(), "src", "TAPortal.Integrations", "Billing", "CustomerWebhooks.cs"));
+        Assert.Contains("JOIN dbo.PaymentCollections pc ON pc.Id=t.CollectionId AND pc.CustomerId=t.CustomerId", store);
+        Assert.Contains("\"collection.paid\" : \"collection.payment\"", store);
+    }
+
+    [Fact]
+    public async Task TheApiReferenceIsPublicAndCoversEveryEndpointAndEvent()
+    {
+        using var f = SafeCustomerPaymentsTests.Factory("OWNER", out _, out _);
+        var anonymous = f.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });
+        var response = await anonymous.GetAsync("/tai-lieu-api");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+        foreach (var text in new[] { "https://localhost/api/v1/orders", "/api/v1/collections", "/api/v1/contacts", "order.paid", "order.payment", "collection.paid",
+            "collection.payment", CustomerWebhookRules.SignatureHeader, CustomerWebhookRules.TimestampHeader, CustomerWebhookRules.IdHeader, "429", "hash_hmac", "timingSafeEqual" })
+            Assert.Contains(text, html);
+        Assert.Contains("Sản phẩm của Tư vấn giải pháp T.A", html);   // the maker line of pages reachable without signing in
+        // The signed-in Integrations page links to it.
+        using var g = With(SafeCustomerPaymentsTests.Factory("OWNER", out _, out _), new MemoryKeys(), new MemoryWebhooks());
+        Assert.Contains("data-int-doc-link", await SafeCustomerPaymentsTests.Client(g).GetStringAsync("/integrations"));
+    }
+
+    [Fact]
+    public void TemporaryPasswordsGoByZaloAndEmailAndShowOnlyWhenNeitherWorked()
+    {
+        Assert.Equal("qua Zalo tới 0901 và email a@b.vn", TACustomerPortal.Web.Controllers.TeamController.Channels("0901", true, "a@b.vn", true));
+        Assert.Equal("qua email a@b.vn", TACustomerPortal.Web.Controllers.TeamController.Channels("0901", false, "a@b.vn", true));
+        Assert.Null(TACustomerPortal.Web.Controllers.TeamController.Channels("0901", false, null, false));
+        var mail = TAPortal.Shared.PortalEmailRenderer.Render(TAPortal.Shared.PortalEmailTemplates.TeamMemberAdded, null, null, new Dictionary<string, string>
+        {
+            ["NguoiLienHe"] = "Bình", ["NguoiThem"] = "An", ["TenKhachHang"] = "Công ty A", ["DiaChiDangNhap"] = "https://x.vn/account/login", ["TenDangNhap"] = "binh", ["MatKhau"] = "Pw#123456"
+        }, "https://x.vn");
+        Assert.Contains("Pw#123456", mail.TextBody);
+        Assert.Contains("binh", mail.HtmlBody);
+        Assert.DoesNotContain(TAPortal.Shared.PortalEmailTemplates.TeamMemberAdded, TAPortal.Shared.PortalEmailTemplates.All);   // code not allowed in dbo.PortalContent
+        var controller = File.ReadAllText(Path.Combine(Root(), "src", "TACustomerPortal.Web", "Controllers", "TeamController.cs"));
+        Assert.Contains("if (sent is null) { TempData[\"TeamPassword\"]", controller);
+    }
+
+    [Fact]
+    public void AdminMovesAWorkspaceOnlyWhenNothingIsLeftOpen()
+    {
+        var w = Guid.NewGuid();
+        var account = Guid.NewGuid();
+        TAPortal.Shared.ServiceLinkState S(bool linked = false, int own = 0, int plans = 0, bool unlimited = false, int debt = 0, bool target = true, Guid? id = null, bool targetWs = false) =>
+            new(true, linked, own, plans, unlimited, debt, target, target ? id ?? account : null, targetWs);
+        Assert.Equal(TAPortal.Shared.ServiceLinkOutcome.Done, TAPortal.Shared.ServiceLinkRules.CheckLink(w, S()));
+        Assert.Equal(TAPortal.Shared.ServiceLinkOutcome.AccountNotFound, TAPortal.Shared.ServiceLinkRules.CheckLink(w, S(target: false)));
+        Assert.Equal(TAPortal.Shared.ServiceLinkOutcome.SameCustomer, TAPortal.Shared.ServiceLinkRules.CheckLink(w, S(id: w)));
+        Assert.Equal(TAPortal.Shared.ServiceLinkOutcome.TargetIsWorkspace, TAPortal.Shared.ServiceLinkRules.CheckLink(w, S(targetWs: true)));
+        Assert.Equal(TAPortal.Shared.ServiceLinkOutcome.AlreadyLinked, TAPortal.Shared.ServiceLinkRules.CheckLink(w, S(linked: true)));
+        Assert.Equal(TAPortal.Shared.ServiceLinkOutcome.HasWorkspaces, TAPortal.Shared.ServiceLinkRules.CheckLink(w, S(own: 1)));
+        Assert.Equal(TAPortal.Shared.ServiceLinkOutcome.HasPlan, TAPortal.Shared.ServiceLinkRules.CheckLink(w, S(plans: 1)));
+        Assert.Equal(TAPortal.Shared.ServiceLinkOutcome.Unlimited, TAPortal.Shared.ServiceLinkRules.CheckLink(w, S(unlimited: true)));
+        Assert.Equal(TAPortal.Shared.ServiceLinkOutcome.HasDebt, TAPortal.Shared.ServiceLinkRules.CheckLink(w, S(debt: 2)));
+        Assert.Equal(TAPortal.Shared.ServiceLinkOutcome.NotLinked, TAPortal.Shared.ServiceLinkRules.CheckUnlink(S()));
+        Assert.Equal(TAPortal.Shared.ServiceLinkOutcome.HasDebt, TAPortal.Shared.ServiceLinkRules.CheckUnlink(S(linked: true, debt: 1)));
+        Assert.Equal(TAPortal.Shared.ServiceLinkOutcome.Done, TAPortal.Shared.ServiceLinkRules.CheckUnlink(S(linked: true)));
+        var view = File.ReadAllText(Path.Combine(Root(), "src", "TAPortal.Web", "Views", "Customers", "ServicePackages.cshtml"));
+        Assert.Contains("asp-action=\"LinkServiceAccount\"", view);
+        Assert.Contains("asp-action=\"UnlinkServiceAccount\"", view);
+        var sql = File.ReadAllText(Path.Combine(Root(), "src", "TAPortal.Shared", "ServiceAccountLinks.cs"));
+        Assert.Contains("WITH (UPDLOCK,HOLDLOCK)", sql);
+        Assert.Contains("CUSTOMER_SERVICE_ACCOUNT_LINKED", sql);
+    }
+
+    private static string Root()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "TAPortal.sln"))) dir = dir.Parent;
+        return dir!.FullName;
+    }
+
     private static WebApplicationFactory<Program> With(WebApplicationFactory<Program> f, MemoryKeys keys, MemoryWebhooks? hooks = null) =>
         f.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
         {

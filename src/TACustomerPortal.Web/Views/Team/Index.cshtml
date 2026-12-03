@@ -72,7 +72,7 @@
 
 @if (Model.CanManage)
 {
-    <div class="cp-section"><h2>Thêm người dùng</h2><p>@(canAddUser ? "Hệ thống tạo mật khẩu tạm và gửi qua Zalo tới số điện thoại; người dùng đổi mật khẩu ở lần đăng nhập đầu." : $"Đã đủ {TeamLimits.Text(l.Users)} người dùng của gói. Nâng gói ở mục Gói dịch vụ để thêm.")</p></div>
+    <div class="cp-section"><h2>Thêm người dùng</h2><p>@(canAddUser ? "Hệ thống tạo mật khẩu tạm và gửi qua Zalo tới số điện thoại và qua email (nếu có nhập); người dùng đổi mật khẩu ở lần đăng nhập đầu." : $"Đã đủ {TeamLimits.Text(l.Users)} người dùng của gói. Nâng gói ở mục Gói dịch vụ để thêm.")</p></div>
     @if (canAddUser)
     {
         <section class="cp-card" style="padding:16px 18px" data-team-add>

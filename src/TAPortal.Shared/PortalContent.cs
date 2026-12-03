@@ -102,6 +102,45 @@ public static class PortalEmailTemplates
         ],
         [Button]);
 
+    /// <summary>
+    /// SERVICE-PACKAGES phase 5 follow-up (operator 2026-12-03): sent when an account owner or admin adds a user in
+    /// "Người dùng & workspace" or resets that user's password, to the user's email. Built-in text only (not in <see cref="All"/>:
+    /// dbo.PortalContent accepts only the codes of migration 036).
+    /// </summary>
+    public static readonly EmailTemplateSpec TeamMemberAdded = new(
+        "EMAIL.TEAM_MEMBER",
+        "Thông tin đăng nhập (người dùng được thêm)",
+        "Gửi khi chủ tài khoản hoặc quản trị thêm người dùng, hoặc đặt lại mật khẩu cho người dùng.",
+        "Thông tin đăng nhập Hóa đơn tự động - {{TenKhachHang}}",
+        """
+        Xin chào {{NguoiLienHe}},
+
+        Bạn được {{NguoiThem}} cấp quyền dùng Hóa đơn tự động của {{TenKhachHang}}. Thông tin đăng nhập:
+
+        {{ThongTinDangNhap}}
+
+        Vì lý do bảo mật, hệ thống sẽ yêu cầu bạn đổi mật khẩu ở lần đăng nhập đầu tiên. Không chia sẻ mật khẩu cho bất kỳ ai, kể cả người tự xưng là nhân viên hỗ trợ.
+
+        {{NutBam}}
+
+        Nếu bạn không biết về việc này, vui lòng bỏ qua email hoặc liên hệ bộ phận hỗ trợ Hóa đơn tự động.
+
+        Trân trọng,
+        Hóa đơn tự động
+        """,
+        "Đăng nhập ngay", "DiaChiDangNhap",
+        [
+            new("NguoiLienHe", "Họ tên người dùng", "Trần Thị Bình"),
+            new("NguoiThem", "Người đã thêm (chủ tài khoản hoặc quản trị)", "Nguyễn Văn An"),
+            new("TenKhachHang", "Tên doanh nghiệp (workspace)", "Công ty TNHH Bình Minh"),
+            new("DiaChiDangNhap", "Địa chỉ trang đăng nhập", "https://hoadon.tuvangiaiphapta.vn/account/login"),
+            new("TenDangNhap", "Tên đăng nhập", "binh.tran"),
+            new("MatKhau", "Mật khẩu tạm do hệ thống tạo", "Xk7#pQ2m!Rt9"),
+            new(LoginBox, "Khung thông tin đăng nhập - đặt riêng một dòng", ""),
+            new(Button, "Nút \"Đăng nhập ngay\" - đặt riêng một dòng", "")
+        ],
+        [LoginBox]);
+
     public static readonly IReadOnlyList<EmailTemplateSpec> All = [AccountCreated, PasswordReset];
 
     public static EmailTemplateSpec? Find(string? code) => All.FirstOrDefault(t => t.Code == code);
