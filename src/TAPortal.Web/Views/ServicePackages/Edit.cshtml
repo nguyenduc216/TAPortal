@@ -90,22 +90,25 @@
             <div>
                 <label class="form-label required" for="Input_MaxWorkspaces">Số workspace</label>
                 <div class="ta-input-icon">@UiIcon.Render("building")<input class="form-control" id="Input_MaxWorkspaces" name="Input.MaxWorkspaces" type="number" min="1" value="@i.MaxWorkspaces" /></div>
+                <div class="form-hint" data-sp-unlimited-hint>Nhập 1000 trở lên: không giới hạn.</div>
                 <span asp-validation-for="Input.MaxWorkspaces" class="invalid-feedback d-block"></span>
             </div>
             <div>
                 <label class="form-label required" for="Input_MaxBankAccountsPerWorkspace">Tài khoản ngân hàng mỗi workspace</label>
                 <div class="ta-input-icon">@UiIcon.Render("building-bank")<input class="form-control" id="Input_MaxBankAccountsPerWorkspace" name="Input.MaxBankAccountsPerWorkspace" type="number" min="1" value="@i.MaxBankAccountsPerWorkspace" /></div>
+                <div class="form-hint" data-sp-unlimited-hint>Nhập 1000 trở lên: không giới hạn.</div>
                 <span asp-validation-for="Input.MaxBankAccountsPerWorkspace" class="invalid-feedback d-block"></span>
             </div>
             <div>
                 <label class="form-label required" for="Input_MaxUsers">Số người dùng</label>
                 <div class="ta-input-icon">@UiIcon.Render("users")<input class="form-control" id="Input_MaxUsers" name="Input.MaxUsers" type="number" min="1" value="@i.MaxUsers" /></div>
-                <div class="form-hint">Tính cả chủ tài khoản.</div>
+                <div class="form-hint">Tính cả chủ tài khoản. Nhập 1000 trở lên: không giới hạn.</div>
                 <span asp-validation-for="Input.MaxUsers" class="invalid-feedback d-block"></span>
             </div>
             <div>
                 <label class="form-label required" for="Input_CustomTemplates">Số mẫu phiếu đề nghị thanh toán riêng</label>
                 <div class="ta-input-icon">@UiIcon.Render("file-text")<input class="form-control" id="Input_CustomTemplates" name="Input.CustomTemplates" type="number" min="0" value="@i.CustomTemplates" /></div>
+                <div class="form-hint" data-sp-unlimited-hint>Nhập 1000 trở lên: không giới hạn.</div>
                 <span asp-validation-for="Input.CustomTemplates" class="invalid-feedback d-block"></span>
             </div>
             <div class="d-flex flex-column justify-content-end gap-1">

@@ -64,13 +64,28 @@ public sealed record ServicePlanTier(decimal? ListPrice, int MaxWorkspaces, int 
     /// <summary>Percent off the list price, rounded; null without a list price above the sale price.</summary>
     public int? DiscountPercent(decimal price) => ListPrice is decimal l && l > price && l > 0 ? (int)Math.Round((l - price) * 100 / l, MidpointRounding.AwayFromZero) : null;
 
+    /// <summary>
+    /// Operator 2026-12-04: a limit of this value or more means "không giới hạn" (workspaces, bank accounts per workspace,
+    /// users, custom templates). It is stored as a number so the limits are still enforced the same way.
+    /// </summary>
+    public const int Unlimited = 1000;
+
+    public static bool IsUnlimited(int limit) => limit >= Unlimited;
+
+    /// <summary>A limit as the customer reads it: the number, or "không giới hạn".</summary>
+    public static string Limit(int limit) => IsUnlimited(limit) ? "không giới hạn" : limit.ToString(CultureInfo.InvariantCulture);
+
     /// <summary>What the tier gives, one line each, as the customer reads it.</summary>
     public IReadOnlyList<string> Lines() =>
     [
-        MaxWorkspaces == 1 ? "1 workspace (doanh nghiệp/chi nhánh)" : $"{MaxWorkspaces} workspace (doanh nghiệp/chi nhánh)",
-        MaxWorkspaces == 1 ? $"{MaxBankAccountsPerWorkspace} tài khoản ngân hàng kết nối" : $"{MaxBankAccountsPerWorkspace} tài khoản ngân hàng mỗi workspace",
-        MaxUsers == 1 ? "1 người dùng" : $"{MaxUsers} người dùng, phân quyền Quản trị/Nhân viên",
-        $"Thư viện mẫu phiếu đề nghị thanh toán + {CustomTemplates} mẫu riêng",
+        IsUnlimited(MaxWorkspaces) ? "Không giới hạn workspace (doanh nghiệp/chi nhánh)"
+            : MaxWorkspaces == 1 ? "1 workspace (doanh nghiệp/chi nhánh)" : $"{MaxWorkspaces} workspace (doanh nghiệp/chi nhánh)",
+        IsUnlimited(MaxBankAccountsPerWorkspace) ? "Không giới hạn tài khoản ngân hàng"
+            : MaxWorkspaces == 1 ? $"{MaxBankAccountsPerWorkspace} tài khoản ngân hàng kết nối" : $"{MaxBankAccountsPerWorkspace} tài khoản ngân hàng mỗi workspace",
+        IsUnlimited(MaxUsers) ? "Không giới hạn người dùng, phân quyền Quản trị/Nhân viên"
+            : MaxUsers == 1 ? "1 người dùng" : $"{MaxUsers} người dùng, phân quyền Quản trị/Nhân viên",
+        IsUnlimited(CustomTemplates) ? "Thư viện mẫu phiếu đề nghị thanh toán + không giới hạn mẫu riêng"
+            : $"Thư viện mẫu phiếu đề nghị thanh toán + {CustomTemplates} mẫu riêng",
         Webhook && Api ? "Webhook và API" : Webhook ? "Webhook" : "Không có webhook/API",
         OverageUnitPrice is decimal o ? $"Vượt gói: {ServicePackageRules.Money(o)}/giao dịch, không gián đoạn" : "Hết giao dịch: tạm dừng đồng bộ tiền về đến khi mua gói mới",
     ];

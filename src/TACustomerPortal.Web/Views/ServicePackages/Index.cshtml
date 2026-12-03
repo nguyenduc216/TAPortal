@@ -74,7 +74,7 @@
     <section class="cp-card cp-stat" data-sp-plan-stat>
         <div class="cp-stat__top"><span class="cp-stat__label">Gói đang dùng</span><span class="cp-blob cp-blob--gold">@UiIcon.Render("package")</span></div>
         <div class="cp-stat__value">@(current?.PackageName ?? "Chưa có")</div>
-        <div class="cp-stat__hint">@(current is null ? "Chọn một gói bên dưới để bắt đầu" : "Hóa đơn điện tử tính theo gói của nhà cung cấp hóa đơn")</div>
+        <div class="cp-stat__hint">@(current is null ? "Chọn một gói bên dưới để bắt đầu" : "Gói dùng chung cho mọi workspace của tài khoản")</div>
     </section>
     <section class="cp-card cp-stat">
         <div class="cp-stat__top"><span class="cp-stat__label">Hạn sử dụng gần nhất</span><span class="cp-blob cp-blob--ink">@UiIcon.Render("calendar")</span></div>
@@ -96,7 +96,7 @@
 
 @if (plans.Count > 0)
 {
-    <div class="cp-section"><h2>Bảng giá gói dịch vụ</h2><p>Giá đã gồm VAT, dùng trong 12 tháng. Chỉ tính phí hệ thống: phí Zalo OA/ZNS và phí hóa đơn điện tử doanh nghiệp trả trực tiếp cho nhà cung cấp.</p></div>
+    <div class="cp-section"><h2>Bảng giá gói dịch vụ</h2><p>Giá đã gồm VAT, dùng trong 12 tháng. Phí Zalo OA/ZNS doanh nghiệp trả trực tiếp cho nhà cung cấp.</p></div>
     <section class="cp-card" style="padding:16px 18px" data-sp-common>
         <h3 class="cp-plan-group" style="margin-top:0">Mọi gói đều có</h3>
         <ul class="cp-plan-common">

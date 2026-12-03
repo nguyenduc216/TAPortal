@@ -88,6 +88,11 @@ public sealed class SafeServicePackagesTests
         Assert.Equal(40, business.DiscountPercent(1_799_000));
         Assert.Equal(["10 workspace (doanh nghiệp/chi nhánh)", "5 tài khoản ngân hàng mỗi workspace", "10 người dùng, phân quyền Quản trị/Nhân viên",
             "Thư viện mẫu phiếu đề nghị thanh toán + 5 mẫu riêng", "Webhook và API", "Vượt gói: 600đ/giao dịch, không gián đoạn"], business.Lines());
+        // Operator 2026-12-04: 1000 or more reads "không giới hạn" (the e-invoice + HSM tiers).
+        var open = new ServicePlanTier(3_200_000, 1000, 1000, 1000, 1000, false, false, null);
+        Assert.Equal(["Không giới hạn workspace (doanh nghiệp/chi nhánh)", "Không giới hạn tài khoản ngân hàng", "Không giới hạn người dùng, phân quyền Quản trị/Nhân viên",
+            "Thư viện mẫu phiếu đề nghị thanh toán + không giới hạn mẫu riêng", "Không có webhook/API", "Hết giao dịch: tạm dừng đồng bộ tiền về đến khi mua gói mới"], open.Lines());
+        Assert.Equal(("không giới hạn", "999"), (ServicePlanTier.Limit(1000), ServicePlanTier.Limit(999)));
     }
 
     [Fact]
