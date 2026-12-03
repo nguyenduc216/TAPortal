@@ -46,3 +46,6 @@ Operator 2026-12-04 "Thêm thông báo đơn mới": the seller's installed app 
 
 ## Gates
 Release build 0 errors; Safe tests 1119/1119.
+
+## Deploy
+Commit 9e35be5 DEPLOYED: portal artifact 53a0c9dd68f602564a5a4f68a5e0341e34c0717a0fcffc0f56a0b889be05767a; invoice 317597fd7006145e089016619097dc5ace264b7c87c730175f25903c0acc6e49; webhooks 75ef0f67ee89213d51c646912e945ffdcd0c0638e08d6ff583841d5fe9dad27a. Merged to main.
