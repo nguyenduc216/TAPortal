@@ -53,18 +53,24 @@ public static partial class ZaloOaChatText
 
     public static string Money(decimal amount) => amount.ToString("#,##0", CultureInfo.InvariantCulture).Replace(',', '.') + " ₫";
 
-    public static string QrCaption(ZaloOaOrder o, string payUrl) =>
+    // Operator 2026-12-03: links are buttons under the message (ZaloOaButton); the text names them, WithLinks adds the
+    // addresses when Zalo refuses the buttons.
+    public static string QrCaption(ZaloOaOrder o) =>
         $"Mã QR thanh toán đơn hàng {o.OrderNo} của {o.CompanyName}.\nSố tiền cần thanh toán: {Money(Math.Max(0, o.Amount - o.PaidAmount))}.\n" +
-        $"Quét mã bằng ứng dụng ngân hàng để thanh toán được xác nhận tự động, hoặc mở: {payUrl}";
+        "Quét mã bằng ứng dụng ngân hàng để thanh toán được xác nhận tự động, hoặc bấm \"Mở trang thanh toán\".";
+
+    /// <summary>The message with each button's address written out: sent when Zalo refuses buttons, and kept in the order history.</summary>
+    public static string WithLinks(string text, IReadOnlyList<ZaloOaButton> buttons) =>
+        buttons.Count == 0 ? text : text + "\n\n" + string.Join("\n", buttons.Select(b => $"{b.Title}: {b.Url}"));
 
     /// <summary>Operator 2026-12-02: once the order's e-invoice is issued, its number, lookup code and the "Xem hóa đơn" link.</summary>
-    public static string InvoiceCaption(ZaloOaInvoice i, string viewUrl) =>
+    public static string InvoiceCaption(ZaloOaInvoice i) =>
         $"Hóa đơn điện tử đơn hàng {i.OrderNo} của {i.CompanyName} đã được xuất.\n" +
         (i.InvoiceNumber is { Length: > 0 } no ? $"Số hóa đơn: {no}\n" : "") +
         (i.IssuedAtUtc is DateTime at ? $"Ngày xuất: {at.AddHours(7).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}\n" : "") +
         $"Tổng tiền: {Money(i.Amount)}\n" +
         (i.LookupCode is { Length: > 0 } code ? $"Mã tra cứu: {code}\n" : "") +
-        $"Xem hóa đơn: {viewUrl}";
+        "Bấm \"Xem hóa đơn\" để xem ngay, không cần nhập mã tra cứu.";
 
     public const string NotFound = "Không tìm thấy đơn hàng đang chờ thanh toán với mã này cho số điện thoại Zalo của bạn. Vui lòng kiểm tra lại mã đơn, hoặc mở đường dẫn thanh toán trong tin nhắn người bán gửi.";
     /// <summary>The event result recorded when the share-phone card was sent (also how "asked in the last 7 days" is found).</summary>
@@ -84,13 +90,13 @@ public static partial class ZaloOaChatText
         "3. Nhắn lại 6 số đó vào đây\n\n" +
         "Đã có tài khoản Hóa đơn tự động? Nhắn mã liên kết HD-XXXXXX ở trang Tổng quan (https://app.hoadontudong.vn) để liên kết ngay.";
 
-    /// <summary>A product offered in step 2 (T.A's own catalogue: products marked "Hiện trong lựa chọn Zalo OA").</summary>
-    public static string MenuText(string phone, string registerUrl, IReadOnlyList<(string Label, string Url)> products)
+    /// <summary>Step 2 (T.A's own products with their sale page on); each line is also a button under the message.</summary>
+    public static string MenuText(string phone, IReadOnlyList<string> products)
     {
         var text = $"Đã xác thực số {Mask(phone)}. Các thông báo, mã QR thanh toán và hóa đơn điện tử sẽ được gửi tại đây.\n\n" +
-            "BƯỚC 2 - CHỌN ĐIỀU BẠN MUỐN LÀM (nhắn số hoặc bấm link):\n" +
-            $"1. Đăng ký dùng Hóa đơn tự động: {registerUrl}\n";
-        for (var n = 0; n < products.Count; n++) text += $"{n + 2}. {products[n].Label}: {products[n].Url}\n";
+            "BƯỚC 2 - CHỌN ĐIỀU BẠN MUỐN LÀM (bấm nút bên dưới hoặc nhắn số):\n" +
+            "1. Đăng ký dùng Hóa đơn tự động\n";
+        for (var n = 0; n < products.Count; n++) text += $"{n + 2}. {products[n]}\n";
         return text + "\nNhắn MENU để xem lại danh sách này.";
     }
 
@@ -206,6 +212,12 @@ public sealed record ZaloOaEvent(string EventName, string? UserId, string? Messa
 public sealed record ZaloOaOrder(Guid OrderId, Guid CustomerId, string OrderNo, string CompanyName, decimal Amount, decimal PaidAmount, string? Token, string? BuyerPhone);
 
 /// <summary>A product listed in step 2 of the OA onboarding (operator 2026-12-03); price including VAT.</summary>
+/// <summary>Operator 2026-12-03: a button under an OA chat message that opens <see cref="Url"/> (Zalo allows 5 per message).</summary>
+public sealed record ZaloOaButton(string Title, string Url)
+{
+    public const int Max = 5;
+}
+
 public sealed record ZaloOaMenuProduct(Guid ProductId, string Name, decimal PriceWithTax, string? UnitName, string SaleToken);
 
 /// <summary>An order whose e-invoice was issued, as the chat announces it (operator 2026-12-02).</summary>
@@ -644,6 +656,12 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
 
     public string PayUrl(string token) => $"{PayBaseUrl}/pay/{Uri.EscapeDataString(token)}";
     public string QrUrl(string token) => $"{PayUrl(token)}/qr.png";
+    /// <summary>Operator 2026-12-03: the button under a payment QR.</summary>
+    public IReadOnlyList<ZaloOaButton> PayButtons(string token) => [new("Mở trang thanh toán", PayUrl(token))];
+    /// <summary>Operator 2026-12-03: the invoice buttons; the order's own link shows the invoice without the lookup code.</summary>
+    public IReadOnlyList<ZaloOaButton> InvoiceButtons(string token) => [new("Xem hóa đơn", PayUrl(token) + "#invoice"), new("Tải hóa đơn PDF", PayUrl(token) + "/invoice.pdf")];
+    /// <summary>The sign-in page of Hóa đơn tự động (public address).</summary>
+    public string LoginUrl => $"{PayBaseUrl}/account/login";
 
     public async Task<ZaloOaChatSettings?> SettingsAsync(CancellationToken ct = default)
     {
@@ -729,7 +747,7 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
                 return await VerifyCheckAsync(settings, user, otp, now, ct);
             // Following (again) always brings the invitation; other messages only once per 7 days.
             if (code is null && e.EventName != "follow" && await chats.AskedSinceAsync(user, now - ZaloOaChatText.ChatWindow, ct)) return ("Đã ghi nhận tương tác", false);
-            return (await ReplyAsync(settings, user, ZaloOaChatText.AskText, null, ct) ?? ZaloOaChatText.AskedResult, false);
+            return (await ReplyAsync(settings, user, ZaloOaChatText.AskText, null, ct, [new("Lấy mã liên kết (đã có tài khoản)", PayBaseUrl)]) ?? ZaloOaChatText.AskedResult, false);
         }
         // Operator 2026-12-03: a linked user picks a line of the step-2 menu by its number, or asks for the menu again.
         if (code is null && e.EventName == "user_send_text" && ZaloOaChatText.MenuChoice(e.Text) is int choice)
@@ -738,9 +756,10 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         var order = (await chats.OpenOrdersAsync(code, settings.TaxCodes, ct))
             .FirstOrDefault(o => NotificationCatalog.ZaloPhone(o.BuyerPhone) is string p && TemporaryPasswordZns.LocalPhone(p) == linked);
         if (order?.Token is null) return (await ReplyAsync(settings, user, ZaloOaChatText.NotFound, null, ct) ?? $"Không có đơn {code} của số đã liên kết", false);
-        var reply = ZaloOaChatText.QrCaption(order, PayUrl(order.Token));
-        var error = await ReplyAsync(settings, user, reply, QrUrl(order.Token), ct);
-        await LogAsync(order.CustomerId, order.OrderId, OrderEventKinds.ZaloQr, "Tự động trả lời khi khách nhắn mã đơn", null, order.BuyerPhone, reply + WithQrPicture, error, ct);
+        var reply = ZaloOaChatText.QrCaption(order);
+        var buttons = PayButtons(order.Token);
+        var error = await ReplyAsync(settings, user, reply, QrUrl(order.Token), ct, buttons);
+        await LogAsync(order.CustomerId, order.OrderId, OrderEventKinds.ZaloQr, "Tự động trả lời khi khách nhắn mã đơn", null, order.BuyerPhone, ZaloOaChatText.WithLinks(reply, buttons) + WithQrPicture, error, ct);
         if (error is null) await chats.MarkOrderSentAsync(order.OrderId, user, "Trả lời mã đơn", ct);
         return (error ?? $"Đã gửi QR đơn {code}", error is null);
     }
@@ -819,12 +838,12 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
     public static readonly TimeSpan InviteLifetime = TimeSpan.FromDays(7);
 
     /// <summary>Step 2: the links of the menu, each carrying the verified phone for <see cref="InviteLifetime"/>.</summary>
-    private async Task<(string Register, IReadOnlyList<(string Label, string Url)> Products)> MenuLinksAsync(ZaloOaChatSettings settings, string user, string phone, DateTime now, CancellationToken ct)
+    private async Task<(string Register, IReadOnlyList<(string Label, string Name, string Url)> Products)> MenuLinksAsync(ZaloOaChatSettings settings, string user, string phone, DateTime now, CancellationToken ct)
     {
         var invite = await chats.IssueInviteAsync(phone, user, now + InviteLifetime, ct);
         var z = invite is null ? "" : "?z=" + Uri.EscapeDataString(invite);
         var products = (await chats.MenuProductsAsync(settings.TaxCodes, ct))
-            .Select(p => ($"{p.Name} - {ZaloOaChatText.Money(p.PriceWithTax)}{(p.UnitName is { Length: > 0 } u ? "/" + u : "")}", $"{PayBaseUrl}/sp/{Uri.EscapeDataString(p.SaleToken)}{z}"))
+            .Select(p => ($"{p.Name} - {ZaloOaChatText.Money(p.PriceWithTax)}{(p.UnitName is { Length: > 0 } u ? "/" + u : "")}", p.Name, $"{PayBaseUrl}/sp/{Uri.EscapeDataString(p.SaleToken)}{z}"))
             .ToList();
         return ($"{PayBaseUrl}/account/register{z}", products);
     }
@@ -833,20 +852,26 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
     private async Task<string?> SendMenuAsync(ZaloOaChatSettings settings, string user, string phone, DateTime now, CancellationToken ct)
     {
         var (register, products) = await MenuLinksAsync(settings, user, phone, now, ct);
-        return await ReplyAsync(settings, user, ZaloOaChatText.MenuText(phone, register, products), null, ct);
+        return await ReplyAsync(settings, user, ZaloOaChatText.MenuText(phone, products.Select(p => p.Label).ToList()), null, ct, MenuButtons(register, products));
     }
+
+    /// <summary>Operator 2026-12-03: "Đăng ký" then one "Mua …" per product, as buttons (Zalo shows at most 5).</summary>
+    private static IReadOnlyList<ZaloOaButton> MenuButtons(string register, IReadOnlyList<(string Label, string Name, string Url)> products) =>
+        [new("Đăng ký tài khoản", register), .. products.Take(ZaloOaButton.Max - 1).Select(p => new ZaloOaButton("Mua " + p.Name, p.Url))];
 
     /// <summary>A line of the menu by its number (0: the whole menu again); null when sent, else why not.</summary>
     private async Task<string?> SendChoiceAsync(ZaloOaChatSettings settings, string user, string phone, int choice, DateTime now, CancellationToken ct)
     {
         var (register, products) = await MenuLinksAsync(settings, user, phone, now, ct);
-        var text = choice switch
+        var (text, buttons) = choice switch
         {
-            1 => $"Đăng ký dùng Hóa đơn tự động, số điện thoại {ZaloOaChatText.Mask(phone)} đã điền sẵn: {register}",
-            _ when choice >= 2 && choice - 2 < products.Count => $"{products[choice - 2].Label}\nMở trang để xem chi tiết và tiến hành mua: {products[choice - 2].Url}",
-            _ => ZaloOaChatText.MenuText(phone, register, products),
+            1 => ($"Đăng ký dùng Hóa đơn tự động, số điện thoại {ZaloOaChatText.Mask(phone)} đã điền sẵn. Bấm \"Đăng ký tài khoản\".",
+                (IReadOnlyList<ZaloOaButton>)[new("Đăng ký tài khoản", register)]),
+            _ when choice >= 2 && choice - 2 < products.Count => ($"{products[choice - 2].Label}\nBấm \"Mua ngay\" để xem chi tiết và tiến hành mua.",
+                [new("Mua ngay", products[choice - 2].Url)]),
+            _ => (ZaloOaChatText.MenuText(phone, products.Select(p => p.Label).ToList()), MenuButtons(register, products)),
         };
-        return await ReplyAsync(settings, user, text, null, ct);
+        return await ReplyAsync(settings, user, text, null, ct, buttons);
     }
 
     /// <summary>Whether the OA can chat with the buyer of these phones (the contact's Zalo number first, then the phone).</summary>
@@ -891,9 +916,10 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         var user = buyer.UserId!;
         var token = order!.Token!;
         var image = QrUrl(token) + (version is { Length: > 0 } ? "?v=" + Uri.EscapeDataString(version) : "");
-        var text = ZaloOaChatText.QrCaption(order, PayUrl(token));
-        var error = await ReplyAsync(settings!, user, text, image, ct);
-        await LogAsync(customerId, orderId, OrderEventKinds.ZaloQr, actor, actorUserId, order.BuyerPhone ?? recipient, text + WithQrPicture, error, ct);
+        var text = ZaloOaChatText.QrCaption(order);
+        var buttons = PayButtons(token);
+        var error = await ReplyAsync(settings!, user, text, image, ct, buttons);
+        await LogAsync(customerId, orderId, OrderEventKinds.ZaloQr, actor, actorUserId, order.BuyerPhone ?? recipient, ZaloOaChatText.WithLinks(text, buttons) + WithQrPicture, error, ct);
         if (error is null) await chats.MarkOrderSentAsync(order.OrderId, user, "Người bán gửi", ct);
         else logger.LogWarning("ZALO_OA_ORDER_QR_FAILED order={Order} error={Error}", orderId, error);
         return error is null ? null : "Zalo không nhận tin: " + error;
@@ -917,9 +943,10 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
             if (o.Token is null || NotificationCatalog.ZaloPhone(o.BuyerPhone) is not string phone || !users.TryGetValue(TemporaryPasswordZns.LocalPhone(phone), out var user)) continue;
             // Claimed before sending: a second worker or a restart never sends the same order twice.
             if (!await chats.MarkOrderSentAsync(o.OrderId, user, "Đang gửi", ct)) continue;
-            var text = ZaloOaChatText.QrCaption(o, PayUrl(o.Token));
-            var error = await ReplyAsync(settings, user, text, QrUrl(o.Token), ct);
-            await LogAsync(o.CustomerId, o.OrderId, OrderEventKinds.ZaloQr, "Tự động gửi khi tạo QR", null, o.BuyerPhone, text + WithQrPicture, error, ct);
+            var text = ZaloOaChatText.QrCaption(o);
+            var buttons = PayButtons(o.Token);
+            var error = await ReplyAsync(settings, user, text, QrUrl(o.Token), ct, buttons);
+            await LogAsync(o.CustomerId, o.OrderId, OrderEventKinds.ZaloQr, "Tự động gửi khi tạo QR", null, o.BuyerPhone, ZaloOaChatText.WithLinks(text, buttons) + WithQrPicture, error, ct);
             if (error is null) sent++;
             else logger.LogWarning("ZALO_OA_ORDER_QR_FAILED order={Order} error={Error}", o.OrderId, error);
         }
@@ -942,9 +969,10 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
             if (i.Token is null || NotificationCatalog.ZaloPhone(i.BuyerPhone) is not string phone || !users.TryGetValue(TemporaryPasswordZns.LocalPhone(phone), out var user)) continue;
             // Claimed before sending: a second worker or a restart never sends the same invoice twice.
             if (!await chats.MarkInvoiceSentAsync(i.OrderId, user, "Đang gửi", ct)) continue;
-            var text = ZaloOaChatText.InvoiceCaption(i, PayUrl(i.Token) + "#invoice");
-            var error = await ReplyAsync(settings, user, text, null, ct);
-            await LogAsync(i.CustomerId, i.OrderId, OrderEventKinds.ZaloInvoice, "Tự động gửi khi xuất hóa đơn", null, i.BuyerPhone, text, error, ct);
+            var text = ZaloOaChatText.InvoiceCaption(i);
+            var buttons = InvoiceButtons(i.Token);
+            var error = await ReplyAsync(settings, user, text, null, ct, buttons);
+            await LogAsync(i.CustomerId, i.OrderId, OrderEventKinds.ZaloInvoice, "Tự động gửi khi xuất hóa đơn", null, i.BuyerPhone, ZaloOaChatText.WithLinks(text, buttons), error, ct);
             if (error is null) sent++;
             else logger.LogWarning("ZALO_OA_INVOICE_FAILED order={Order} error={Error}", i.OrderId, error);
         }
@@ -962,21 +990,35 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
     /// SERVICE-PACKAGES phase 2: a text notice to the Zalo user linked to <paramref name="phone"/> through T.A's OA chat, only when
     /// that user interacted with the OA within the chat window; null when sent, else why not.
     /// </summary>
-    public async Task<string?> NotifyPhoneAsync(string? phone, string text, CancellationToken ct = default)
+    public Task<string?> NotifyPhoneAsync(string? phone, string text, CancellationToken ct = default) => NotifyPhoneAsync(phone, text, [], ct);
+
+    /// <summary>Operator 2026-12-03: the same notice with link buttons under it.</summary>
+    public async Task<string?> NotifyPhoneAsync(string? phone, string text, IReadOnlyList<ZaloOaButton> buttons, CancellationToken ct = default)
     {
         if (NotificationCatalog.ZaloPhone(phone) is not string normalized) return "Số điện thoại không hợp lệ";
         if (await SettingsAsync(ct) is not { } settings) return "Chưa bật Zalo OA hệ thống";
         if (await chats.PhoneUserAsync(TemporaryPasswordZns.LocalPhone(normalized), ct) is not { } user
             || user.LastInteractionUtc < clock.GetUtcNow().UtcDateTime - ZaloOaChatText.ChatWindow)
             return "Số này chưa tương tác với Zalo OA trong 7 ngày";
-        return await ReplyAsync(settings, user.UserId, text, null, ct);
+        return await ReplyAsync(settings, user.UserId, text, null, ct, buttons);
     }
 
-    private async Task<string?> ReplyAsync(ZaloOaChatSettings settings, string userId, string text, string? imageUrl, CancellationToken ct)
+    /// <summary>
+    /// Operator 2026-12-03: <paramref name="buttons"/> go under the message; when Zalo refuses that message, it is sent again
+    /// as plain text with the addresses written out (WithLinks), so the user still gets the links.
+    /// </summary>
+    private async Task<string?> ReplyAsync(ZaloOaChatSettings settings, string userId, string text, string? imageUrl, CancellationToken ct, IReadOnlyList<ZaloOaButton>? buttons = null)
     {
         var secret = await store.SecretAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, ct);
-        var result = await transport.SendZaloChatAsync(settings.Channel, protector.Unprotect(secret?.Secret), userId, text, imageUrl, ct);
+        var result = await transport.SendZaloChatAsync(settings.Channel, protector.Unprotect(secret?.Secret), userId, text, imageUrl, buttons ?? [], ct);
         await SaveTokensAsync(result, secret, ct);
+        if (!result.Ok && buttons is { Count: > 0 })
+        {
+            logger.LogInformation("ZALO_OA_BUTTONS_REFUSED user={User}: {Error}", userId, result.Error);
+            secret = await store.SecretAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, ct);
+            result = await transport.SendZaloChatAsync(settings.Channel, protector.Unprotect(secret?.Secret), userId, ZaloOaChatText.WithLinks(text, buttons), imageUrl, ct);
+            await SaveTokensAsync(result, secret, ct);
+        }
         return result.Ok ? null : result.Error ?? "Gửi tin Zalo OA thất bại";
     }
 }

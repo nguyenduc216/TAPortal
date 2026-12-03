@@ -56,6 +56,18 @@
         Tích ô trên để tạo mã QR và trang bán hàng riêng cho sản phẩm này: khách quét mã hoặc mở link, xem sản phẩm, nhập thông tin người mua rồi bấm mua; hệ thống tự tạo đơn, tạo mã QR thanh toán và gửi qua Zalo. Không tích thì sản phẩm chỉ dùng khi tạo đơn.
     </div>
     <div class="cp-card__body" data-cp-sale-on hidden="@(!saleOn)">
+        @if (ViewData["SharesOa"] is true && ViewData["Packages"] is IReadOnlyList<TAPortal.Shared.ServicePackage> packages)
+        {
+            @* Operator 2026-12-03 (T.A only): the service package activated on the buyer's account once the order is paid. *@
+            <div class="cp-field" style="margin-bottom:14px;max-width:520px" data-cp-sale-package>
+                <label class="cp-label" for="ServicePackageId">Gói dịch vụ kích hoạt khi khách thanh toán</label>
+                <select class="cp-input cp-input--plain" id="ServicePackageId" name="ServicePackageId" form="productForm">
+                    <option value="">Không kích hoạt gói</option>
+                    @foreach (var pkg in packages) {<option value="@pkg.Id" selected="@(pkg.Id == i.ServicePackageId)">@pkg.Name · @TAPortal.Shared.ServicePackageRules.Money(pkg.Price)</option>}
+                </select>
+                <span class="cp-hint">Khách trả tiền xong: hệ thống tìm tài khoản Hóa đơn tự động theo mã số thuế hoặc số điện thoại (chưa có thì tạo mới), kích hoạt gói và gửi thông tin đăng nhập, link hóa đơn qua Zalo.</span>
+            </div>
+        }
         @if (saleOn && saleUrl is not null)
         {
             <div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">

@@ -40,4 +40,10 @@ public sealed class ProductInput
     /// system Zalo OA (T.A) these products are also the OA's step-2 choices.
     /// </summary>
     public bool SalePageOn { get; set; }
+
+    /// <summary>
+    /// Operator 2026-12-03 (T.A only, the company sharing the system Zalo OA): the service package activated on the buyer's
+    /// Hóa đơn tự động account once the order is paid.
+    /// </summary>
+    public Guid? ServicePackageId { get; set; }
 }

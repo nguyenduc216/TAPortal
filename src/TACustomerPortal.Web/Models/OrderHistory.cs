@@ -42,6 +42,8 @@ public static class OrderHistory
                 OrderEventKinds.InvoiceFailed => new(e.At, "alert-triangle", "Xuất hóa đơn không thành công", who, e.Content is null ? null : PartnerText.Scrub(e.Content), null, true),
                 OrderEventKinds.InvoiceEmailed => new(e.At, "mail", "Gửi hóa đơn qua email cho người mua", who, e.Content, null, false),
                 OrderEventKinds.ZaloInvoice => new(e.At, "send", e.Ok ? "Gửi hóa đơn qua Zalo OA" : "Không gửi được hóa đơn qua Zalo OA", who, Join(to, e.Error), e.Content, !e.Ok),
+                // Operator 2026-12-03: a paid package order activates the package on the buyer's account and sends the sign-in details.
+                OrderEventKinds.PackageActivated => new(e.At, "package", e.Ok ? "Kích hoạt gói dịch vụ cho người mua" : "Kích hoạt gói dịch vụ chưa hoàn tất", who, Join(to, e.Error), e.Content, !e.Ok),
                 _ => new(e.At, "clock", e.Kind, who, Join(to, e.Content), null, !e.Ok),
             });
         }

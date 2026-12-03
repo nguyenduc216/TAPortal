@@ -34,6 +34,13 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["Database:ConnectionString"
     builder.Services.AddScoped<TAPortal.Integrations.Billing.CustomerWebhookDispatcher>();
     builder.Services.AddHostedService<TAPortal.Webhooks.CustomerWebhookWorker>();
     builder.Services.AddHostedService<TAPortal.Webhooks.ServiceUsageWorker>();
+    // Operator 2026-12-03: T.A's package products paid through the Zalo OA sale pages activate the package on the buyer's
+    // account (found or created) and send the sign-in details and the invoice link on Zalo (PackageSaleActivator).
+    Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<IServicePackageStore, SqlServicePackageStore>(builder.Services);
+    builder.Services.AddScoped<TAPortal.Webhooks.IPackageSaleStore, TAPortal.Webhooks.SqlPackageSaleStore>();
+    builder.Services.AddScoped<TAPortal.Webhooks.IPackageSaleMessenger, TAPortal.Webhooks.ZaloPackageSaleMessenger>();
+    builder.Services.AddScoped<TAPortal.Webhooks.PackageSaleActivator>();
+    builder.Services.AddHostedService<TAPortal.Webhooks.PackageSaleWorker>();
 }
 builder.Services.AddTingee(builder.Configuration);
 

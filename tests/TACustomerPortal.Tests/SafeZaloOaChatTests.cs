@@ -78,7 +78,21 @@ public sealed class SafeZaloOaChatTests
         public Task<SendResult> SendZaloChatAsync(NotificationChannel channel, IReadOnlyDictionary<string, string> secrets, string userId, string text, string? imageUrl, CancellationToken ct)
         {
             Chats.Add((userId, text, imageUrl));
+            Buttons.Add([]);
             return Task.FromResult(new SendResult(true, null, new() { ["appSecret"] = "s", ["refreshToken"] = "refresh-2", ["accessToken"] = "a2", ["oaSecretKey"] = OaKey }));
+        }
+        /// <summary>The buttons of each chat message (same order as <see cref="Chats"/>).</summary>
+        public List<IReadOnlyList<ZaloOaButton>> Buttons { get; } = [];
+        /// <summary>Zalo refusing messages with buttons: the plain fallback must follow.</summary>
+        public bool RefuseButtons { get; set; }
+        public Task<SendResult> SendZaloChatAsync(NotificationChannel channel, IReadOnlyDictionary<string, string> secrets, string userId, string text, string? imageUrl,
+            IReadOnlyList<ZaloOaButton> buttons, CancellationToken ct)
+        {
+            if (buttons.Count == 0) return SendZaloChatAsync(channel, secrets, userId, text, imageUrl, ct);
+            if (RefuseButtons) return Task.FromResult(new SendResult(false, "Zalo -201: buttons"));
+            Chats.Add((userId, text, imageUrl));
+            Buttons.Add(buttons);
+            return Task.FromResult(new SendResult(true));
         }
         public Task<SendResult> RequestZaloUserInfoAsync(NotificationChannel channel, IReadOnlyDictionary<string, string> secrets, string userId, string title, string subtitle, string imageUrl, CancellationToken ct)
         {
@@ -219,7 +233,9 @@ public sealed class SafeZaloOaChatTests
         Assert.Contains("Số hóa đơn: 00000125", sent.Text);
         Assert.Contains("Ngày xuất: 01/12/2026", sent.Text);
         Assert.Contains("Mã tra cứu: A1B2C3D4E5", sent.Text);
-        Assert.Contains("Xem hóa đơn: https://hoadon.example.vn/pay/tok_9#invoice", sent.Text);
+        // Operator 2026-12-03: buttons open the invoice through the order's own link (no lookup code to type).
+        Assert.Equal([new("Xem hóa đơn", "https://hoadon.example.vn/pay/tok_9#invoice"), new ZaloOaButton("Tải hóa đơn PDF", "https://hoadon.example.vn/pay/tok_9/invoice.pdf")],
+            transport.Buttons[^1]);
         Assert.Equal(0, await chat.ProcessAsync());                                    // once only
         Assert.Single(transport.Chats);
     }
@@ -392,8 +408,13 @@ public sealed class SafeZaloOaChatTests
         Assert.Equal("881", menu.User);
         Assert.StartsWith("Đã xác thực số 0912***678.", menu.Text);
         Assert.Contains("BƯỚC 2", menu.Text);
-        Assert.Contains("1. Đăng ký dùng Hóa đơn tự động: https://app.hoadontudong.vn/account/register?z=", menu.Text);
-        Assert.Contains("2. Gói Doanh nghiệp - 1.799.000 ₫/Gói: https://app.hoadontudong.vn/sp/tok_dn?z=", menu.Text);
+        Assert.Contains("1. Đăng ký dùng Hóa đơn tự động\n", menu.Text);
+        Assert.Contains("2. Gói Doanh nghiệp - 1.799.000 ₫/Gói\n", menu.Text);
+        // Operator 2026-12-03: each choice is a button carrying the verified phone.
+        var menuButtons = transport.Buttons[^1];
+        Assert.Equal(["Đăng ký tài khoản", "Mua Gói Doanh nghiệp"], menuButtons.Select(b => b.Title));
+        Assert.StartsWith("https://app.hoadontudong.vn/account/register?z=", menuButtons[0].Url);
+        Assert.StartsWith("https://app.hoadontudong.vn/sp/tok_dn?z=", menuButtons[1].Url);
         Assert.Equal("0912345678", chats.Invites.Values.Last());
         Assert.True(await chats.PhoneLinkedAsync("0912345678"));
         Assert.Empty(transport.Zns);                                                             // no ZNS code was needed
@@ -401,7 +422,9 @@ public sealed class SafeZaloOaChatTests
         // A number picks a line; MENU sends the list again.
         await Say("881", "m1", "2");
         await chat.ProcessAsync();
-        Assert.StartsWith("Gói Doanh nghiệp - 1.799.000 ₫/Gói\nMở trang để xem chi tiết và tiến hành mua: https://app.hoadontudong.vn/sp/tok_dn?z=", transport.Chats[^1].Text);
+        Assert.Contains("Gói Doanh nghiệp - 1.799.000", transport.Chats[^1].Text);
+        Assert.Equal("Mua ngay", Assert.Single(transport.Buttons[^1]).Title);
+        Assert.StartsWith("https://app.hoadontudong.vn/sp/tok_dn?z=", transport.Buttons[^1][0].Url);
         await Say("881", "m2", "menu");
         await chat.ProcessAsync();
         Assert.Contains("BƯỚC 2", transport.Chats[^1].Text);
@@ -461,6 +484,15 @@ public sealed class SafeZaloOaChatTests
         Assert.Null(await chat.SendOrderQrAsync(order.CustomerId, order.OrderId, ["0900000000", "0912345678"], "v1"));
         Assert.Equal(("881", "https://hoadon.example.vn/pay/tok_9/qr.png?v=v1"), (transport.Chats[^1].User, transport.Chats[^1].Image));
         Assert.Contains("DH261202-0001", transport.Chats[^1].Text);
+        Assert.Equal(new ZaloOaButton("Mở trang thanh toán", "https://hoadon.example.vn/pay/tok_9"), Assert.Single(transport.Buttons[^1]));
+        // Zalo refusing the buttons: the same message again with the address written out.
+        transport.RefuseButtons = true;
+        Assert.Null(await chat.SendOrderQrAsync(order.CustomerId, order.OrderId, ["0912345678"], null));
+        Assert.Contains("Mở trang thanh toán: https://hoadon.example.vn/pay/tok_9", transport.Chats[^1].Text);
+        Assert.Empty(transport.Buttons[^1]);
+        transport.RefuseButtons = false;
+        transport.Chats.RemoveAt(transport.Chats.Count - 1);
+        transport.Buttons.RemoveAt(transport.Buttons.Count - 1);
         Assert.Null(await chat.SendOrderQrAsync(order.CustomerId, order.OrderId, ["0912345678"], null));
         Assert.Equal(2, transport.Chats.Count);
         Assert.NotNull(await chat.SendOrderQrAsync(Guid.NewGuid(), order.OrderId, ["0912345678"], null));   // another company's order
