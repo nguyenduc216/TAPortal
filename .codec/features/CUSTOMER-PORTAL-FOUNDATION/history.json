@@ -1183,5 +1183,15 @@
     "migration_status": "NOT_EXECUTED",
     "publish_status": "NOT_PUBLISHED",
     "merge_status": "PENDING_APPROVAL"
+  },
+  {
+    "change_id": "CUSTOMER-PORTAL-FOUNDATION-CHG-20261203T184644Z-9042F4",
+    "created_at": "2026-12-03T18:46:44.297110+00:00",
+    "title": "Trang bán hàng: dấu tích Xuất hóa đơn điện tử (tích = xuất, không tích = nháp + ghi chú, lịch sử)",
+    "status": "PLANNED",
+    "commit_sha": null,
+    "migration_status": "NOT_EXECUTED",
+    "publish_status": "NOT_PUBLISHED",
+    "merge_status": "PENDING_APPROVAL"
   }
 ]

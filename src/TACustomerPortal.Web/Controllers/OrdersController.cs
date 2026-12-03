@@ -165,7 +165,10 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         if (qr is not null) ViewData["ZaloBuyer"] = await ZaloBuyerAsync(contact);
         var activity = await store.OrderActivityAsync(m.CustomerId, order.Id);
         // Operator 2026-12-02: the order's history (who, when, messages sent to the buyer and their text), folded on the page.
-        ViewData["History"] = OrderHistory.Build(order, activity, await store.OrderHistoryAsync(m.CustomerId, order.Id));
+        var historyData = await store.OrderHistoryAsync(m.CustomerId, order.Id);
+        ViewData["History"] = OrderHistory.Build(order, activity, historyData);
+        // Operator 2026-12-04: the sale page buyer's invoice choice, shown with the order's e-invoice line.
+        ViewData["BuyerInvoiceChoice"] = historyData.Events.LastOrDefault(e => e.Kind is OrderEventKinds.BuyerNoInvoice or OrderEventKinds.BuyerWantsInvoice)?.Content;
         return View(new OrderDetailsVm(m, CanManage(m), order, status, bank, contact, qr, now, banks, invoiceSettings.IsReady,
             payUrl, await pages.InvoiceBuyerAsync(m.CustomerId, order.Id),
             (await collections.OpenCollectionsByOrderAsync(m.CustomerId)).TryGetValue(order.Id, out var inside) ? inside : null,

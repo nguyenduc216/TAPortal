@@ -94,6 +94,10 @@
                 <div class="cp-input-wrap">@UiIcon.Render("list-tree")<input class="cp-input" id="Quantity" name="Quantity" type="number" min="1" max="@ProductSales.MaxQuantity" step="1" value="@(i.Quantity < 1 ? 1 : i.Quantity)" inputmode="numeric" required data-cp-sale-qty /></div>
                 @if (Model.FieldError("Quantity") is string e4) {<span class="cp-error">@e4</span>}
             </div>
+            @* Operator 2026-12-04: ticked = the e-invoice is issued once paid; not ticked = only a draft (recorded on the order). *@
+            <div class="cp-field">
+                <label class="cp-check"><input type="checkbox" name="IssueInvoice" value="true" checked="@i.IssueInvoice" data-cp-sale-issue-invoice /><span><strong>Xuất hóa đơn điện tử</strong><span class="cp-muted" style="display:block">Hóa đơn được xuất ngay khi thanh toán đủ và gửi qua Zalo. Bỏ chọn nếu không lấy hóa đơn.</span></span></label>
+            </div>
             <div class="cp-sale__total">Thành tiền <strong data-cp-sale-total>@PaymentText.Money(price * (i.Quantity < 1 ? 1 : i.Quantity))</strong></div>
             <button class="cp-btn cp-btn--primary cp-btn--block" type="submit">@UiIcon.Render("qrcode")<span>Tiến hành mua hàng</span></button>
             <p class="cp-hint" style="margin-top:8px">Hệ thống tạo đơn hàng và mã QR thanh toán, gửi mã vào Zalo của số điện thoại trên. Thông tin người mua dùng để xuất hóa đơn điện tử.</p>

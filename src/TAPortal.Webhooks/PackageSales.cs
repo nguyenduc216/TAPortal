@@ -18,7 +18,7 @@ public sealed record PackageSaleLine(Guid PackageId, decimal Quantity, decimal A
 /// <summary>A paid order of T.A with package lines, and its buyer as T.A's customer record holds it.</summary>
 public sealed record PackageSaleOrder(Guid OrderId, Guid SellerCustomerId, string OrderNo, string? Token, string? BuyerName, string? BuyerLegalName,
     string? BuyerTaxCode, string? BuyerPhone, string? BuyerZalo, string? BuyerEmail, string? BuyerAddress, string? BuyerType, IReadOnlyList<PackageSaleLine> Lines,
-    string? Username = null);
+    string? Username = null, bool BuyerNoInvoice = false);
 
 /// <summary>A Hóa đơn tự động account: the company and its owner user.</summary>
 public sealed record PackageSaleAccount(Guid CustomerId, Guid UserId, string Username, string CompanyName);
@@ -153,9 +153,11 @@ public sealed class PackageSaleActivator(IPackageSaleStore store, IServicePackag
             }
         }
 
-        var text = PackageSaleText.Message(order, account, names, password, order.Token is not null);
+        // Operator 2026-12-04: a buyer who chose no invoice (only a draft is made) gets no "Xem hóa đơn".
+        var invoiceLink = order.Token is not null && !order.BuyerNoInvoice;
+        var text = PackageSaleText.Message(order, account, names, password, invoiceLink);
         List<ZaloOaButton> buttons = [new("Đăng nhập Hóa đơn tự động", messenger.LoginUrl)];
-        if (order.Token is string token) buttons.Add(new("Xem hóa đơn", messenger.PayUrl(token) + "#invoice"));
+        if (invoiceLink && order.Token is string token) buttons.Add(new("Xem hóa đơn", messenger.PayUrl(token) + "#invoice"));
         string? sendError = phone is null ? "Không có số điện thoại Zalo" : await messenger.SendAsync(phone, text, buttons, ct);
         var note = purchases.Count == wanted ? null : $"Chỉ kích hoạt được {purchases.Count}/{wanted} gói.";
         if (sendError is not null && password is not null && phone is not null)
@@ -233,7 +235,7 @@ public sealed class SqlPackageSaleStore(IConfiguration configuration) : IPackage
         var names = sellerTaxCodes.Select((code, i) => { args.Add(("@tax" + i, code)); return "@tax" + i; }).ToList();
         await using var cmd = Command(cn, $"""
 SELECT o.Id,o.CustomerId,o.OrderNo,o.PublicToken,b.Name,b.LegalName,b.TaxCode,b.Phone,b.Zalo,b.Email,b.Address,b.BuyerType,
- l.Quantity,l.AmountBeforeTax+l.TaxAmount,p.ServicePackageId,{(requests ? "r.Username" : "CAST(NULL AS varchar(100))")}
+ l.Quantity,l.AmountBeforeTax+l.TaxAmount,p.ServicePackageId,{(requests ? "r.Username" : "CAST(NULL AS varchar(100))")},CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.CustomerOrderEvents ev WHERE ev.OrderId=o.Id AND ev.Kind='BUYER_NO_INVOICE') THEN 1 ELSE 0 END AS bit)
 FROM dbo.CustomerOrders o
 JOIN dbo.Customers c ON c.Id=o.CustomerId AND c.IsDeleted=0
 JOIN dbo.CustomerOrderLines l ON l.OrderId=o.Id
@@ -252,7 +254,7 @@ ORDER BY o.PaidAt, o.Id, l.LineNumber
             var line = new PackageSaleLine(r.GetGuid(14), r.GetDecimal(12), r.GetDecimal(13));
             var id = r.GetGuid(0);
             if (orders.Count > 0 && orders[^1].OrderId == id) { orders[^1] = orders[^1] with { Lines = [.. orders[^1].Lines, line] }; continue; }
-            orders.Add(new(id, r.GetGuid(1), r.GetString(2), S(3), S(4), S(5), S(6), S(7), S(8), S(9), S(10), S(11), [line], S(15)));
+            orders.Add(new(id, r.GetGuid(1), r.GetString(2), S(3), S(4), S(5), S(6), S(7), S(8), S(9), S(10), S(11), [line], S(15), r.GetBoolean(16)));
         }
         return orders;
     }

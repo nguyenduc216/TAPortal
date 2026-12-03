@@ -19,6 +19,12 @@ public sealed class SaleInput
     public string? Email { get; set; }
     /// <summary>Operator 2026-12-03: a package product only: the sign-in name of the Hóa đơn tự động account made after payment.</summary>
     public string? Username { get; set; }
+    /// <summary>
+    /// Operator 2026-12-04: "Xuất hóa đơn điện tử" ticked = issue the invoice once paid; not ticked = only a draft, and the order
+    /// and its history say the buyer chose no invoice. False when absent from the post (an unticked box sends nothing); the
+    /// page shows it ticked.
+    /// </summary>
+    public bool IssueInvoice { get; set; }
 }
 
 /// <summary>The order made for a buyer: its payment page token, and whether the QR picture reached the buyer's Zalo.</summary>
@@ -75,17 +81,21 @@ public sealed partial class ProductSales(IPaymentStore store, IOrderPageStore pa
             .Where(o => o.ContactId == contact.Id && o.Description == product.Name && o.CreatedAt >= now - ReuseWindow
                 && OrderMath.EffectiveStatus(o, now) is OrderStatus.Awaiting && o.PaidAmount == 0)
             .OrderByDescending(o => o.CreatedAt).FirstOrDefault();
+        // Operator 2026-12-04: the buyer's "Xuất hóa đơn điện tử" box decides how the invoice is made once paid: ticked = issued
+        // (signed), not ticked = a draft only. A reused order must carry the same choice, else a new order is made.
+        var mode = input.IssueInvoice ? InvoiceIssueModes.Signed : InvoiceIssueModes.Draft;
         if (order is not null) order = await store.OrderAsync(customerId, order.Id);
+        if (order is not null && order.InvoiceIssueMode != mode) order = null;
         if (order is null)
         {
             var settings = await store.SettingsAsync(customerId);
-            var auto = settings.AutoIssueInvoiceDefault;
-            var mode = OrderInvoiceChoice.Of(auto, null, (await invoices.SettingsAsync(customerId)).Mode);
             var line = OrderMath.LineWithTax(1, product.Name, product.UnitName, input.Quantity, product.PriceWithTax, product.TaxRateCode) with { ProductId = product.Id };
-            var created = await store.CreateOrderAsync(customerId, new NewOrder(contact.Id, bank.Id, product.Name, settings.DefaultQrExpireMinutes, auto, [line],
-                PricesIncludeTax: true, InvoiceIssueMode: auto ? mode : null), Actor);
+            var created = await store.CreateOrderAsync(customerId, new NewOrder(contact.Id, bank.Id, product.Name, settings.DefaultQrExpireMinutes, true, [line],
+                PricesIncludeTax: true, InvoiceIssueMode: mode), Actor);
             await store.AddOrderEventAsync(new OrderEvent(customerId, created.Id, OrderEventKinds.SalePage, Actor: "Khách tự đặt qua trang bán hàng",
                 Recipient: phone, Content: $"{product.Name} × {input.Quantity}"));
+            await store.AddOrderEventAsync(new OrderEvent(customerId, created.Id, input.IssueInvoice ? OrderEventKinds.BuyerWantsInvoice : OrderEventKinds.BuyerNoInvoice,
+                Actor: "Khách tự đặt qua trang bán hàng", Recipient: phone, Content: InvoiceChoiceNote(input.IssueInvoice)));
             order = await store.OrderAsync(customerId, created.Id);
             if (order is null) return new(null, null, false, "Chưa tạo được đơn hàng. Vui lòng thử lại.");
             var qr = await payments.IssueQrAsync(customerId, merchantId, order, bank, Actor);
@@ -106,6 +116,11 @@ public sealed partial class ProductSales(IPaymentStore store, IOrderPageStore pa
         }
         return new(token, order.OrderNo, zaloSent, null, null, order.Id);
     }
+
+    /// <summary>What the order and its history say about the buyer's "Xuất hóa đơn điện tử" choice (operator 2026-12-04).</summary>
+    public static string InvoiceChoiceNote(bool issue) => issue
+        ? "Người mua chọn xuất hóa đơn điện tử: hóa đơn được xuất ngay khi thanh toán đủ."
+        : "Người mua chọn KHÔNG xuất hóa đơn: khi thanh toán đủ, hệ thống chỉ tạo hóa đơn nháp, không phát hành.";
 
     /// <summary>The seller's own active customer with this phone (as phone or Zalo), to fill the form from a verified OA link.</summary>
     public async Task<Contact?> KnownBuyerAsync(Guid customerId, string? phone) =>
