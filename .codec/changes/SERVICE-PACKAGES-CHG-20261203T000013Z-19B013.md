@@ -127,13 +127,22 @@ Giai đoạn 3-4:
 - 099 EXECUTED 2026-12-03T01:32:42Z (`-Plan 099:183:184`; lần đầu đặt số 098 bị gates chặn trước khi chạy thật, đổi số vì change khác dùng 098): dry-run PASS/NOT_APPLIED; gates 1051/1051; verify PASS.
   Kiểm tra chỉ đọc: T.A (không giới hạn) có API = 1; doanh nghiệp chưa có gói có webhook = 0.
   Kiểm tra chỉ đọc sau đó: biểu thức tạm dừng cho T.A = NULL (mở), cho doanh nghiệp chưa có gói = NO_QUOTA; 0 HELD, 0 phiếu thu.
+- 101 (giai đoạn 7) EXECUTED 2026-12-03T05:49:45Z (`-Plan 101:187:188`): lần dry-run đầu DRY_RUN_FAILED (tên ràng buộc DF_PRT_CreatedAt đã có ở bảng khác;
+  pre-check lại NOT_APPLIED, không để lại gì), đổi tiền tố thành PRQT; dry-run PASS/NOT_APPLIED, @@TRANCOUNT=0; backup COPY_ONLY + VERIFYONLY;
+  gates 1088/1088; chạy thật, verify PASS. Log: `.codec/reports/SERVICE-PACKAGES-CHG-20261203T000013Z-19B013-migrations-20261203T054729Z.log`.
 
 ## Test và kết quả
+- Giai đoạn 7: Safe tests 1088/1088 (thêm SafePaymentRequestTests 25 test: 3 mẫu thư viện, mã hóa giá trị, ẩn dòng trống, phiếu thu gộp,
+  lọc HTML, điều kiện duyệt, đọc Word/Excel, ảnh ra/vào prompt, giới hạn gói và số lần phân tích, tải mẫu-duyệt-in, nhân viên chỉ in,
+  link công khai khi chưa có bảng). Lời gọi Claude API thật chưa chạy (chưa có khóa trên site hóa đơn; test dùng bộ phân tích giả).
 - Bổ sung sau giai đoạn 6: build Release 0 lỗi; Safe tests 1058/1058. SQL mới (kiểm tra gắn workspace, lấy giao dịch phiếu thu cho webhook,
   cách chia) chạy thử chỉ đọc trên production qua Invoke-TAReadQuery: PASS.
 - `dotnet build TAPortal.sln -c Release`: 0 lỗi. Safe tests: 1024/1024 pass (giai đoạn 2), 1029/1029 pass (giai đoạn 3-4).
 
 ## Publish
+- Giai đoạn 7: DEPLOYED 2026-12-03 05:52Z (giờ server 12:52) commit 6711b6d, invoice (TACustomerPortal.Web), health 200.
+  Artifact SHA256 3e1cc0c7f2fdcfb7b41137986dd11b075c157b7a7c57bb404662444ca419c560. Smoke: /PaymentRequests 302 về đăng nhập;
+  /pay/<token sai>/phieu 404; /pay/<token thật>/phieu 200 (tiêu đề, logo, số tiền bằng chữ, ô QR, nút In) — đọc chỉ trên production.
 - Bổ sung sau giai đoạn 6: DEPLOYED 2026-12-03 ~03:43Z (giờ server 10:43) commit 83f2def, webhooks / invoice / portal, health 200; audit Safe 1063/1063.
   Artifact SHA256: webhooks f98f0d3e…6a8f, invoice 683a70d0…9441, portal 718ca219…1971. Smoke: /tai-lieu-api 200; /api/v1/collections, /api/v1/contacts 401 không khóa.
 - Project:
@@ -155,3 +164,20 @@ Giai đoạn 3-4:
 - SQL của SqlServiceUsageStore.MeterAsync không chạy được trong Safe test (không dùng SQL); kiểm tra bằng log SERVICE_USAGE_* sau deploy.
 - Rollback 174 không trả lại lượt đã trừ khỏi lần mua.
 - Giai đoạn 3 (tắt/bật đồng bộ khi NO_QUOTA hoặc công nợ quá hạn) dùng sổ này.
+
+## Giai đoạn 7 — Mẫu phiếu đề nghị thanh toán (operator 2026-12-03: "Làm luôn phần 7")
+- Thư viện 3 mẫu (CHUAN, HIEN-DAI, GON) trong code; doanh nghiệp chọn mẫu rồi đổi tiêu đề, màu, lời mở đầu, ghi chú, người ký, ẩn/hiện bảng chi tiết.
+- Mẫu riêng: tải Word (.docx), Excel (.xlsx) hoặc PDF ≤ 5 MB. Word/Excel đọc thành HTML (đoạn, đậm/nghiêng, căn lề, bảng, ảnh data:). File đã có sẵn
+  mã {{Truong}} dùng ngay không cần AI; còn lại gọi Claude API (PaymentRequests:Anthropic:ApiKey, nếu trống dùng ContractReview:Anthropic:ApiKey;
+  model claude-opus-5-5, effort low, structured output) dựng HTML có mã trường và vị trí {{QR}}. Mẫu ở trạng thái Chờ duyệt; chỉ duyệt được khi có
+  {{SoTien}} và {{QR}}. HTML luôn qua HtmlSanitizer (bỏ script, sự kiện, form, iframe, ảnh ngoài). Tối đa 15 lần phân tích/tài khoản/ngày (bộ nhớ).
+- Giới hạn mẫu riêng theo ServicePlanTier.CustomTemplates của tài khoản dịch vụ (không gói = 0, không giới hạn = vô hạn); mẫu thư viện không tính.
+- In phiếu: nút "Phiếu đề nghị thanh toán" ở trang đơn hàng và phiếu thu gộp (mọi thành viên, chọn mẫu); link công khai /pay/{token}/phieu và
+  /pay/c/{token}/phieu dùng mẫu mặc định (thêm vào danh sách endpoint ẩn danh đã duyệt). Chưa có bảng hoặc lỗi SQL thì dùng mẫu chuẩn.
+- Quản lý mẫu: trang "Mẫu phiếu đề nghị TT" (OWNER/ADMIN), xem thử bằng iframe sandbox srcdoc (trang chặn frame).
+- Migration 101 (dbo.PaymentRequestTemplates), verify 187, rollback 188.
+- Files: ADD Controllers/PaymentRequestsController.cs, Models/PaymentRequestModels.cs, Services/PaymentRequests.cs, PaymentRequestFiles.cs,
+  PaymentRequestAi.cs, PaymentRequestPrinter.cs, Views/PaymentRequests/{Index,Edit,Print}.cshtml, tests SafePaymentRequestTests.cs;
+  MODIFY PayController.cs, CollectionPayController.cs, Program.cs, csproj (Anthropic 13.8.0, HtmlSanitizer 9.0.967), Views Orders/Collections Details,
+  Pay/Index, Pay/Collection, Shared/_Layout (menu), SafeReleaseRegressionTests.cs.
+- Còn lại: operator đặt khóa Claude API cho site hóa đơn nếu muốn tự nhận diện mẫu (mỗi lần phân tích ~0,03–0,2 USD tùy độ dài); chưa thử phân tích file thật.
