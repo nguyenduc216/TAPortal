@@ -37,6 +37,8 @@ Operator 2026-12-03: chuẩn bị demo ngày 04/12 — dữ liệu demo 1 khách
 - Artifact SHA256: e05552602f0b33028931eba5f21eb2163d38860524af2b18ccbc7aaf65a850c6; package 3CFF338E036DF7429034B0208AE7B5696F0E34489413F566141D3A9039B16699
 - Smoke test: health 200; /sp/{token} trang bán hàng sản phẩm demo, ảnh và qr.png HTTP 200
 
+- Bổ sung 2026-12-04: 10 thẻ số liệu Tổng quan chia 3 nhóm 4 + 4 + 2 (quy tắc operator 2026-11-13: mỗi nhóm thẻ một hàng, tối đa 4 thẻ chia đều; trước đó 10 thẻ trượt ngang, che mất một nửa). Source 11181e3, DEPLOYED invoice 2026-12-04 (artifact dfd26bf468b3bcf2c2a7ebf324dec82c4697a302e6ea8715cc96c3f1f097436a, package 404B0E6256F7FF74CBAF3D9356B9998E5DAF6B04C1D9E727094BD7EB03A05476).
+
 ## Git
 - Branch: feature/gym-demo
 - Commit SHA: 84e96c9
