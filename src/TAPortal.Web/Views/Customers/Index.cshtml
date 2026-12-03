@@ -5,6 +5,7 @@
     ViewData["Subtitle"] = "Quản lý hồ sơ khách hàng T.A.";
     ViewData["PageIcon"] = "building";
     var vi = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+    var onlyInvoice = ViewData["CustomerFilter"] as string == "invoice";
 }
 @section PageActions {
     @if (AdminPermissions.Has(User, AdminPermissions.CustomersCreate)) {<a class="btn btn-ta-gold" asp-action="Create">@UiIcon.Render("plus")<span>Thêm khách hàng</span></a>}
@@ -13,6 +14,10 @@
 <section class="card ta-table-card" aria-label="Danh sách khách hàng">
     <div class="ta-table-toolbar">
         <div class="ta-search">@UiIcon.Render("search")<input class="form-control" type="search" aria-label="Tìm khách hàng" placeholder="Tìm theo mã KH, tên, MST, email, điện thoại..." oninput="taFilterRows(this.value,'customersTable')" /></div>
+        <nav class="ta-filter-chips" aria-label="Lọc khách hàng">
+            <a class="ta-chip @(onlyInvoice ? "" : "is-active")" asp-action="Index" aria-current="@(onlyInvoice ? null : "true")">Tất cả <span>@ViewData["CustomerTotal"]</span></a>
+            <a class="ta-chip @(onlyInvoice ? "is-active" : "")" asp-action="Index" asp-route-filter="invoice" aria-current="@(onlyInvoice ? "true" : null)">Dùng Hóa đơn tự động <span>@ViewData["CustomerInvoiceTotal"]</span></a>
+        </nav>
     </div>
     @if (Model.Count == 0)
     {
@@ -29,7 +34,7 @@
                     var active = x.IsActive && x.Status == "ACTIVE";
                     <tr data-ta-row>
                         <td data-label="Mã KH"><span class="ta-code">@x.Code</span></td>
-                        <td class="ta-cell-strong"><a class="text-reset" asp-action="Details" asp-route-id="@x.Id">@x.Name</a></td>
+                        <td class="ta-cell-strong"><a class="text-reset" asp-action="Details" asp-route-id="@x.Id">@x.Name</a>@if (x.UsesInvoice) {<span class="ta-badge ta-badge--info ms-2" title="Công ty có tài khoản trên Hóa đơn tự động">Dùng Hóa đơn tự động</span>}</td>
                         <td class="ta-nowrap" data-label="MST">@x.TaxCode</td>
                         <td class="ta-nowrap" data-label="Email">@x.Email</td>
                         <td class="ta-nowrap" data-label="Điện thoại">@x.Phone</td>

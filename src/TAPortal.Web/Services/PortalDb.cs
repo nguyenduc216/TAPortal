@@ -310,9 +310,14 @@ VALUES(@id,@username,@nu,@email,@ne,@phone,@name,@hash,@must,'ACTIVE',1,@created
     {
         var list = new List<CustomerRow>();
         await using var cn = Open(); await cn.OpenAsync();
-        await using var cmd = new SqlCommand("SELECT Id,Code,Name,TaxCode,Email,Phone,Status,IsActive FROM dbo.Customers WHERE IsDeleted=0 ORDER BY Name", cn);
+        // UsesInvoice (operator 2026-12-03): the company has its own account on Hóa đơn tự động (an active portal membership).
+        await using var cmd = new SqlCommand("""
+SELECT c.Id,c.Code,c.Name,c.TaxCode,c.Email,c.Phone,c.Status,c.IsActive,
+ CASE WHEN EXISTS(SELECT 1 FROM dbo.CustomerPortalMemberships m WHERE m.CustomerId=c.Id AND m.IsActive=1) THEN 1 ELSE 0 END
+FROM dbo.Customers c WHERE c.IsDeleted=0 ORDER BY c.Name
+""", cn);
         await using var rd = await cmd.ExecuteReaderAsync();
-        while (await rd.ReadAsync()) list.Add(new(rd.GetGuid(0),rd.GetString(1),rd.GetString(2),rd.IsDBNull(3)?null:rd.GetString(3),rd.IsDBNull(4)?null:rd.GetString(4),rd.IsDBNull(5)?null:rd.GetString(5),rd.GetString(6),rd.GetBoolean(7)));
+        while (await rd.ReadAsync()) list.Add(new(rd.GetGuid(0),rd.GetString(1),rd.GetString(2),rd.IsDBNull(3)?null:rd.GetString(3),rd.IsDBNull(4)?null:rd.GetString(4),rd.IsDBNull(5)?null:rd.GetString(5),rd.GetString(6),rd.GetBoolean(7),rd.GetInt32(8)==1));
         return list;
     }
 

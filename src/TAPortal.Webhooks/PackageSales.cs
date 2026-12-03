@@ -26,7 +26,7 @@ public sealed record PackageSaleAccount(Guid CustomerId, Guid UserId, string Use
 /// <summary>What a new account is made from (the buyer details of the order).</summary>
 /// <summary>Username: the sign-in name the buyer chose on the sale page (used when still free; else the phone).</summary>
 public sealed record PackageSaleSignup(string? TaxCode, string CompanyName, string CustomerType, string? Address, string ContactName, string? Email, string? Phone, string PasswordHash,
-    string? Username = null);
+    string? Username = null, Guid? OrderId = null);
 
 public interface IPackageSaleStore
 {
@@ -129,7 +129,7 @@ public sealed class PackageSaleActivator(IPackageSaleStore store, IServicePackag
             var name = (tax is not null ? order.BuyerLegalName : null) ?? order.BuyerName ?? ("Khách " + phone);
             var (created, error) = await store.CreateAccountAsync(new PackageSaleSignup(tax, name, PackageSaleText.CustomerType(order.BuyerType, tax), order.BuyerAddress,
                 order.BuyerName ?? name, order.BuyerEmail, phone, new PasswordService().Hash(password),
-                order.Username is { } u && UsernameRules.IsValid(u) ? u : null), ct);
+                order.Username is { } u && UsernameRules.IsValid(u) ? u : null, order.OrderId), ct);
             if (created is null) return await FailAsync(order, null, false, "Không tạo được tài khoản: " + error, ct);
             account = created;
         }
@@ -295,10 +295,32 @@ WHERE c.IsDeleted=0 AND
                 await using var cmd = Command(cn, sql, tx, ("@v", value));
                 return await cmd.ExecuteScalarAsync(ct) is not null;
             }
-            if (x.TaxCode is not null && await Exists("SELECT 1 FROM dbo.Customers WITH (UPDLOCK, HOLDLOCK) WHERE TaxCode=@v AND IsDeleted=0", x.TaxCode))
-            { await tx.RollbackAsync(ct); return (null, $"mã số thuế {x.TaxCode} đã có khách hàng nhưng chưa có tài khoản đăng nhập chủ"); }
+            // Operator 2026-12-03: T.A's customers are kept in step between T.A Portal and T.A's buyer list, so the buyer of the
+            // order often already has its T.A Portal customer (same tax code, or the one linked to the buyer). That customer becomes
+            // the account when nobody owns it yet, rather than a second customer for the same company.
+            Guid? reuse = null;
+            string? reuseCode = null;
+            if (x.TaxCode is not null && await ExistingAsync("c.TaxCode=@v", x.TaxCode) is var byTax && byTax.Id is not null)
+            {
+                if (byTax.Owned) { await tx.RollbackAsync(ct); return (null, $"mã số thuế {x.TaxCode} đã có tài khoản chủ"); }
+                (reuse, reuseCode) = (byTax.Id, byTax.Code);
+            }
+            else if (x.TaxCode is null && x.OrderId is Guid orderId && await ExistingAsync(
+                "c.TaxCode IS NULL AND c.Id=(SELECT b.LinkedCustomerId FROM dbo.CustomerOrders o JOIN dbo.CustomerBuyers b ON b.Id=o.ContactId AND b.CustomerId=o.CustomerId WHERE o.Id=@o)",
+                null, orderId) is { Id: not null, Owned: false } linked)
+                (reuse, reuseCode) = (linked.Id, linked.Code);
+            async Task<(Guid? Id, string? Code, bool Owned)> ExistingAsync(string where, string? value, Guid? order = null)
+            {
+                await using var cmd = Command(cn, $"""
+SELECT TOP (1) c.Id,c.Code,CASE WHEN EXISTS(SELECT 1 FROM dbo.CustomerPortalMemberships m WHERE m.CustomerId=c.Id AND m.IsActive=1 AND m.PortalRole='OWNER') THEN 1 ELSE 0 END
+FROM dbo.Customers c WITH (UPDLOCK, HOLDLOCK) WHERE c.IsDeleted=0 AND {where}
+""", tx, ("@v", value), ("@o", order));
+                await using var r = await cmd.ExecuteReaderAsync(ct);
+                return await r.ReadAsync(ct) ? (r.GetGuid(0), r.GetString(1), r.GetInt32(2) == 1) : (null, null, false);
+            }
             string code;
-            if (x.TaxCode is not null)
+            if (reuseCode is not null) code = reuseCode;
+            else if (x.TaxCode is not null)
                 code = await Exists("SELECT 1 FROM dbo.Customers WITH (UPDLOCK, HOLDLOCK) WHERE Code=@v AND IsDeleted=0", x.TaxCode) ? "DK" + x.TaxCode : x.TaxCode;
             else
                 do code = "CN" + System.Security.Cryptography.RandomNumberGenerator.GetInt32(10_000_000, 100_000_000).ToString(CultureInfo.InvariantCulture);
@@ -314,9 +336,11 @@ WHERE c.IsDeleted=0 AND
                 username = baseName + "_" + n.ToString(CultureInfo.InvariantCulture);
             // The email is kept only when no other account uses it (it also signs in).
             var email = x.Email is { Length: > 0 } e && !await Exists("SELECT 1 FROM dbo.Users WITH (UPDLOCK, HOLDLOCK) WHERE (NormalizedUsername=@v OR NormalizedEmail=@v) AND IsDeleted=0", e.ToUpperInvariant()) ? e : null;
-            var customerId = Guid.NewGuid();
+            var customerId = reuse ?? Guid.NewGuid();
             var userId = Guid.NewGuid();
-            await using (var c = Command(cn, "INSERT dbo.Customers(Id,Code,Name,TaxCode,Email,Phone,Address,CustomerType,Status,IsActive,CreatedBy) VALUES(@id,@code,@name,@tax,@email,@phone,@address,@type,'ACTIVE',1,@u)", tx,
+            await using (var c = Command(cn, reuse is null
+                ? "INSERT dbo.Customers(Id,Code,Name,TaxCode,Email,Phone,Address,CustomerType,Status,IsActive,CreatedBy) VALUES(@id,@code,@name,@tax,@email,@phone,@address,@type,'ACTIVE',1,@u)"
+                : "UPDATE dbo.Customers SET Name=@name,Email=COALESCE(Email,@email),Phone=COALESCE(Phone,@phone),Address=COALESCE(Address,@address),CustomerType=@type,Status='ACTIVE',IsActive=1,UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@u WHERE Id=@id", tx,
                 ("@id", customerId), ("@code", code), ("@name", Cut(x.CompanyName, 250)), ("@tax", x.TaxCode), ("@email", email), ("@phone", x.Phone), ("@address", Cut(x.Address, 500)), ("@type", x.CustomerType), ("@u", userId)))
                 await c.ExecuteNonQueryAsync(ct);
             await using (var u = Command(cn, "INSERT dbo.Users(Id,Username,NormalizedUsername,DisplayName,Email,NormalizedEmail,Phone,PasswordHash,MustChangePassword,Status,IsActive,CreatedBy) VALUES(@u,@name,@nu,@display,@email,@ne,@phone,@hash,1,'ACTIVE',1,@u)", tx,
@@ -326,7 +350,7 @@ WHERE c.IsDeleted=0 AND
                 await m.ExecuteNonQueryAsync(ct);
             // No password and no contact details in the audit row.
             await AuditSql.WriteOrThrowAsync(cn, tx, AuditPolicy.RequireDurable(configuration), userId, AuditAction, "dbo.Customers", customerId.ToString(), "{}",
-                AuditSql.Json(("code", code), ("customerType", x.CustomerType), ("userId", userId), ("role", "OWNER"), ("via", "ZALO_OA_PACKAGE_SALE")), null);
+                AuditSql.Json(("code", code), ("customerType", x.CustomerType), ("userId", userId), ("role", "OWNER"), ("via", "ZALO_OA_PACKAGE_SALE"), ("existingCustomer", reuse is not null)), null);
             await tx.CommitAsync(ct);
             return (new(customerId, userId, username, x.CompanyName), null);
         }

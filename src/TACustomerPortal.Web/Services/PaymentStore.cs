@@ -330,6 +330,7 @@ WHERE CustomerId=@c AND (IsDefault=1 OR Id=@id)
         var sql = x.Id == Guid.Empty
             ? """
 INSERT dbo.CustomerBuyers(CustomerId,Code,Name,LegalName,TaxCode,Phone,Email,Address,Note,IsActive,CreatedBy,BuyerType,BuyerGroup,IdentityNumber,Zalo,BankName,BankAccountNumber,BankAccountName)
+OUTPUT INSERTED.Id
 VALUES(@c,@code,@name,@legal,@tax,@phone,@email,@address,@note,1,@actor,@type,@group,@identity,@zalo,@bank,@bankNo,@bankName)
 """
             : """
@@ -340,8 +341,17 @@ UPDATE dbo.CustomerBuyers SET Code=@code,Name=@name,LegalName=@legal,TaxCode=@ta
         await using var cmd = Command(cn, sql, ("@c", customerId), ("@id", x.Id), ("@code", x.Code), ("@name", x.Name), ("@legal", x.LegalName), ("@tax", x.TaxCode),
             ("@phone", x.Phone), ("@email", x.Email), ("@address", x.Address), ("@note", x.Note), ("@actor", actor), ("@type", x.Type), ("@group", x.BuyerGroup),
             ("@identity", x.IdentityNumber), ("@zalo", x.Zalo), ("@bank", x.BankName), ("@bankNo", x.BankAccountNumber), ("@bankName", x.BankAccountName));
-        try { await cmd.ExecuteNonQueryAsync(); return true; }
+        Guid buyerId;
+        try
+        {
+            if (x.Id == Guid.Empty) buyerId = (Guid)(await cmd.ExecuteScalarAsync())!;
+            else if (await cmd.ExecuteNonQueryAsync() == 1) buyerId = x.Id;
+            else return true;
+        }
         catch (SqlException ex) when (ex.Number is 2601 or 2627) { return false; }
+        // Operator 2026-12-03: T.A's own buyers are kept in step with T.A Portal's customers (no-op for other sellers).
+        await TAPortal.Shared.TaCustomerSync.TryBuyerChangedAsync(configuration, customerId, buyerId, actor);
+        return true;
     }
 
     public async Task SetContactActiveAsync(Guid customerId, Guid id, bool active, Guid actor)

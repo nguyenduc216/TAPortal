@@ -74,6 +74,6 @@ public sealed class CustomerEditVm
 public sealed record PortalUser(Guid Id, string Username, string DisplayName, string? Email, string? Phone, string Status, bool IsActive);
 public sealed record PortalRole(Guid Id, string Code, string Name, string? Description, bool IsSystem, bool IsActive);
 public sealed record PortalMenu(Guid Id, Guid? ParentId, string Code, string Name, string? Icon, string? Route, int SortOrder, bool IsVisible, bool IsActive);
-public sealed record CustomerRow(Guid Id, string Code, string Name, string? TaxCode, string? Email, string? Phone, string Status, bool IsActive = true);
+public sealed record CustomerRow(Guid Id, string Code, string Name, string? TaxCode, string? Email, string? Phone, string Status, bool IsActive = true, bool UsesInvoice = false);
 public sealed record DashboardPageVm(TAPortal.Web.Services.DashboardSnapshot? Data, bool RequireDurableAudit, int LoginAccountLimit, int LoginIpLimit, TimeSpan LoginWindow);
 public sealed record ErrorVm(string? RequestId);

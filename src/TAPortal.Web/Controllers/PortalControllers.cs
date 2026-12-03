@@ -262,7 +262,15 @@ public sealed class UsersController(PortalDb db, PasswordService passwords, IUse
 [Authorize(Policy = AdminPermissions.Policy.CustomersView)]
 public sealed partial class CustomersController(PortalDb db, ICustomerAdminStore customers, ICustomerPortalAccounts portal, PasswordService passwords, ILogger<CustomersController> logger) : Controller
 {
-    public async Task<IActionResult> Index() => View(await db.GetCustomersAsync());
+    // filter=invoice: only the companies using Hóa đơn tự động (operator 2026-12-03).
+    public async Task<IActionResult> Index(string? filter)
+    {
+        var all = await db.GetCustomersAsync();
+        ViewData["CustomerFilter"] = filter == "invoice" ? "invoice" : "all";
+        ViewData["CustomerTotal"] = all.Count;
+        ViewData["CustomerInvoiceTotal"] = all.Count(x => x.UsesInvoice);
+        return View(filter == "invoice" ? all.Where(x => x.UsesInvoice).ToList() : all);
+    }
 
     // Customers → tab "Tài khoản Portal": every membership of every customer (replaces the old standalone page).
     // Read-only overview; each row opens the customer's workspace tab where the membership is managed.

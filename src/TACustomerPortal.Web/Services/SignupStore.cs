@@ -87,6 +87,8 @@ public sealed class SqlSignupStore(IConfiguration configuration) : ISignupStore
             await AuditSql.WriteOrThrowAsync(cn, tx, AuditPolicy.RequireDurable(configuration), userId, AuditAction, "dbo.Customers", customerId.ToString(),
                 "{}", AuditSql.Json(("code", code), ("customerType", x.CustomerType), ("userId", userId), ("role", "OWNER"), ("via", "CUSTOMER_PORTAL"), ("termsAccepted", x.TermsVersion)), x.Ip);
             await tx.CommitAsync();
+            // Operator 2026-12-03: a company using Hóa đơn tự động is also T.A's customer (T.A's buyer list).
+            await TaCustomerSync.TryCustomerChangedAsync(configuration, customerId, userId);
             return new(SignupOutcome.Created, userId, customerId, code, username);
         }
         catch (AuditUnavailableException) { await tx.RollbackAsync(); return new(SignupOutcome.AuditUnavailable); }

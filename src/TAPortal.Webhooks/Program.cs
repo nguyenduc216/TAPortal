@@ -41,6 +41,8 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["Database:ConnectionString"
     builder.Services.AddScoped<TAPortal.Webhooks.IPackageSaleMessenger, TAPortal.Webhooks.ZaloPackageSaleMessenger>();
     builder.Services.AddScoped<TAPortal.Webhooks.PackageSaleActivator>();
     builder.Services.AddHostedService<TAPortal.Webhooks.PackageSaleWorker>();
+    // Operator 2026-12-03: T.A Portal's customers and the buyers of T.A's account on Hóa đơn tự động, linked both ways.
+    builder.Services.AddHostedService<TAPortal.Webhooks.TaCustomerSyncWorker>();
 }
 builder.Services.AddTingee(builder.Configuration);
 

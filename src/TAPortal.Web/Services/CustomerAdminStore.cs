@@ -131,6 +131,8 @@ public sealed class SqlCustomerAdminStore(IConfiguration configuration, AdminAud
             await AuditSql.WriteOrThrowAsync(cn, tx, audit.RequireDurableAudit, actorId, isNew ? "CUSTOMER_CREATED" : "CUSTOMER_UPDATED", "dbo.Customers", vm.Id.ToString(),
                 State(before, currentTax), State(vm, tax), null);
             await tx.CommitAsync();
+            // Operator 2026-12-03: kept in step with the "Khách hàng" of T.A's account on Hóa đơn tự động.
+            await TaCustomerSync.TryCustomerChangedAsync(configuration, vm.Id, actorId);
             return new(CustomerChangeOutcome.Saved);
         }
         catch (AuditUnavailableException)

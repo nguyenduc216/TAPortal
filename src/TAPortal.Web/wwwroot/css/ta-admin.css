@@ -520,3 +520,9 @@
 /* Hóa đơn cổng thuế: CAPTCHA image of hoadondientu.gdt.gov.vn (SVG, dark strokes on transparent) on a white tile. */
 .ta-captcha { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .ta-captcha__img { height: 52px; width: auto; min-width: 160px; background: #fff; border: 1px solid var(--tblr-border-color, #dce1e7); border-radius: 6px; padding: 2px 6px; }
+
+/* Customers list: "Tất cả" / "Dùng Hóa đơn tự động" (operator 2026-12-03). */
+.ta-filter-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ta-filter-chips .ta-chip { text-decoration: none; padding: 4px 12px; }
+.ta-filter-chips .ta-chip > span { color: var(--ta-text-muted, #64748b); font-weight: 600; }
+.ta-filter-chips .ta-chip.is-active { border-color: var(--ta-blue-strong, #1d4ed8); background: var(--ta-blue-soft, #e8f1fe); color: var(--ta-blue-strong, #1d4ed8); }
