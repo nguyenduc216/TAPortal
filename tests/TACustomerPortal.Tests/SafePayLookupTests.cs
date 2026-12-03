@@ -67,6 +67,8 @@ public sealed class SafePayLookupTests
         var viewer = File.ReadAllText(Path.Combine(web, "Views", "PayLookup", "Viewer.cshtml"));
         Assert.Contains("~/lib/pdfjs/pdf.min.js", viewer);
         Assert.Contains("data-cp-inv-pages", viewer);
+        Assert.Contains("getDocument({ data })", viewer);     // no PDF request for a download manager to grab
+        Assert.DoesNotContain("data-src=", viewer);
         Assert.Contains("?download=true", viewer);
     }
 }

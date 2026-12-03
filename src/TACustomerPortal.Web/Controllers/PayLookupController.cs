@@ -53,7 +53,9 @@ public sealed class PayLookupController(IOrderPageStore pages, IPaymentStore sto
         // that the captcha was answered, and the viewer's "Tải" link reuses it.
         var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
         cache.Set(ViewerCacheKey(key), new ViewerPdf(pdf, name), ViewerLifetime);
-        return View("Viewer", new PayLookupViewerVm(key, hit.OrderNo));
+        // The PDF rides inside the page (base64): download managers (IDM, Chrome's "download PDFs") grab any PDF response,
+        // even the viewer's own request, which left the viewer stuck (operator 2026-12-04: "vẫn lỗi").
+        return View("Viewer", new PayLookupViewerVm(key, hit.OrderNo, Convert.ToBase64String(pdf)));
     }
 
     public static readonly TimeSpan ViewerLifetime = TimeSpan.FromMinutes(10);

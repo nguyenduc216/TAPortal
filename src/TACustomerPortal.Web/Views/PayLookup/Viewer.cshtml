@@ -31,7 +31,8 @@
             <a class="cp-btn cp-btn--ghost cp-btn--block" href="/pay">@UiIcon.Render("search")<span>Tra cứu hóa đơn khác</span></a>
         </div>
         <div class="cp-hint" aria-live="polite" data-cp-inv-status>Đang tải hóa đơn…</div>
-        <div class="cp-pay__inv-pages" data-cp-inv-pages data-src="@pdf"></div>
+        <div class="cp-pay__inv-pages" data-cp-inv-pages></div>
+        <script type="application/octet-stream" id="cpInvoicePdf">@Model.PdfBase64</script>
         <footer class="cp-pay__foot">@UiIcon.Render("shield-check")<span>Dịch vụ do Hóa đơn tự động cung cấp.</span></footer>
     </article>
     <p class="cp-pay__maker"><a class="cp-maker" href="https://tuvangiaiphapta.vn" target="_blank" rel="noopener" data-ta-hard>Sản phẩm của Tư vấn giải pháp T.A</a></p>
@@ -42,7 +43,11 @@
         const status = document.querySelector("[data-cp-inv-status]"), pages = document.querySelector("[data-cp-inv-pages]");
         try {
             pdfjsLib.GlobalWorkerOptions.workerSrc = "/lib/pdfjs/pdf.worker.min.js";
-            const pdf = await pdfjsLib.getDocument(pages.dataset.src).promise;
+            // The PDF is in the page itself, so no PDF response reaches the browser (download managers cannot grab it).
+            const raw = atob(document.getElementById("cpInvoicePdf").textContent.trim());
+            const data = new Uint8Array(raw.length);
+            for (let i = 0; i < raw.length; i++) data[i] = raw.charCodeAt(i);
+            const pdf = await pdfjsLib.getDocument({ data }).promise;
             const width = Math.min(pages.clientWidth || 340, 960) * Math.min(window.devicePixelRatio || 1, 2.5);
             for (let n = 1; n <= pdf.numPages; n++) {
                 const page = await pdf.getPage(n);
