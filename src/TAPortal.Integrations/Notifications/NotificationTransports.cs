@@ -43,6 +43,14 @@ public interface INotificationTransport
         Task.FromResult(new SendResult(false, "Chưa hỗ trợ nhắn tin Zalo OA."));
 
     /// <summary>
+    /// Operator 2026-12-03: the same chat message with buttons the user taps to open a link (Zalo "oa.open.url", at most 5).
+    /// No buttons: the plain message above.
+    /// </summary>
+    Task<SendResult> SendZaloChatAsync(NotificationChannel channel, IReadOnlyDictionary<string, string> secrets, string userId, string text, string? imageUrl,
+        IReadOnlyList<ZaloOaButton> buttons, CancellationToken ct) =>
+        SendZaloChatAsync(channel, secrets, userId, text, imageUrl, ct);
+
+    /// <summary>
     /// Sends Zalo's "request user info" card (message/cs, template request_user_info): the user taps it to share the phone of
     /// their Zalo account, which Zalo reports with the user_submit_info webhook event. Same rules and result as SendZaloChatAsync.
     /// </summary>
@@ -184,6 +192,16 @@ public sealed class NotificationTransport(IHttpClientFactory http) : INotificati
         ChatAsync(c, secrets, userId, imageUrl is null
             ? new { text }
             : new { text, attachment = new { type = "template", payload = new { template_type = "media", elements = new[] { new { media_type = "image", url = imageUrl } } } } }, ct);
+
+    public Task<SendResult> SendZaloChatAsync(NotificationChannel c, IReadOnlyDictionary<string, string> secrets, string userId, string text, string? imageUrl,
+        IReadOnlyList<ZaloOaButton> buttons, CancellationToken ct)
+    {
+        if (buttons.Count == 0) return SendZaloChatAsync(c, secrets, userId, text, imageUrl, ct);
+        var b = buttons.Take(ZaloOaButton.Max).Select(x => new { title = x.Title, type = "oa.open.url", payload = new { url = x.Url } }).ToArray();
+        return ChatAsync(c, secrets, userId, imageUrl is null
+            ? new { text, attachment = new { type = "template", payload = new { buttons = b } } }
+            : new { text, attachment = new { type = "template", payload = new { template_type = "media", elements = new[] { new { media_type = "image", url = imageUrl } }, buttons = b } } }, ct);
+    }
 
     public Task<SendResult> RequestZaloUserInfoAsync(NotificationChannel c, IReadOnlyDictionary<string, string> secrets, string userId, string title, string subtitle, string imageUrl, CancellationToken ct) =>
         ChatAsync(c, secrets, userId, new

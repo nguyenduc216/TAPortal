@@ -24,7 +24,7 @@ public sealed class ProductsController(ICurrentCustomerContext customer, IProduc
         if (!CanManage(m)) return Forbid();
         // "Đơn giá đã gồm VAT" starts as Cài đặt thanh toán says (operator 2026-12-01).
         var input = new ProductInput { PriceIncludesTax = (await payments.SettingsAsync(m.CustomerId)).PricesIncludeTaxDefault };
-        ViewData["SharesOa"] = await SharesOaAsync(m);
+        await SetOaAsync(m);
         return View("Edit", new ProductEditVm(input, null, []));
     }
 
@@ -35,8 +35,8 @@ public sealed class ProductsController(ICurrentCustomerContext customer, IProduc
         if (!CanManage(m)) return Forbid();
         if (await products.ProductAsync(m.CustomerId, id) is not { } p) return NotFound();
         var input = new ProductInput { Id = p.Id, Name = p.Name, UnitName = p.UnitName, Price = p.Price, PriceIncludesTax = p.PriceIncludesTax, TaxRate = p.TaxRateCode, IsActive = p.IsActive,
-            Description = p.Description, SalePageOn = p.SalePageOn };
-        ViewData["SharesOa"] = await SharesOaAsync(m);
+            Description = p.Description, SalePageOn = p.SalePageOn, ServicePackageId = p.ServicePackageId };
+        await SetOaAsync(m);
         return View(new ProductEditVm(input, Version(p), await products.ProductPricesAsync(m.CustomerId, id), p.SalePageOn ? await SaleUrlAsync(m.CustomerId, id) : null));
     }
 
@@ -59,13 +59,13 @@ public sealed class ProductsController(ICurrentCustomerContext customer, IProduc
         if (!ModelState.IsValid)
         {
             Response.StatusCode = StatusCodes.Status400BadRequest;
-            ViewData["SharesOa"] = await SharesOaAsync(m);
+            await SetOaAsync(m);
             return View("Edit", new ProductEditVm(input, existing is null ? null : Version(existing), existing is null ? [] : await products.ProductPricesAsync(m.CustomerId, existing.Id),
                 existing is { SalePageOn: true } ? await SaleUrlAsync(m.CustomerId, existing.Id) : null));
         }
         var product = new Product(input.Id, input.Name.Trim(), string.IsNullOrWhiteSpace(input.UnitName) ? null : input.UnitName.Trim(), input.Price!.Value, input.TaxRate, input.IsActive, null,
             PriceIncludesTax: input.PriceIncludesTax, Description: string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim(),
-            SalePageOn: input.SalePageOn);
+            SalePageOn: input.SalePageOn, ServicePackageId: await PackageAsync(m, input.ServicePackageId));
         var id = await products.SaveProductAsync(m.CustomerId, product, picture, removeImage, Actor);
         // Ticking "QR và trang bán hàng" makes the link and QR at once and comes back to them (operator 2026-12-03).
         if (product.SalePageOn && id != Guid.Empty)
@@ -111,6 +111,22 @@ public sealed class ProductsController(ICurrentCustomerContext customer, IProduc
     private static string? Version(Product p) => p.ImageAt is DateTime at ? LogoImage.Version(at) : null;
 
     /// <summary>Whether this company shares the system Zalo OA (T.A itself): its products with the sale page on are the OA's step-2 choices.</summary>
+    /// <summary>T.A's form also offers the service package a product sells (operator 2026-12-03).</summary>
+    private async Task SetOaAsync(CustomerMembership m)
+    {
+        var shares = await SharesOaAsync(m);
+        ViewData["SharesOa"] = shares;
+        if (shares && HttpContext.RequestServices.GetService<TAPortal.Shared.IServicePackageStore>() is { } packages)
+            ViewData["Packages"] = await packages.PackagesAsync(activeOnly: true);
+    }
+
+    /// <summary>The package a product sells: only T.A's (sharing the system OA) and only an active package.</summary>
+    private async Task<Guid?> PackageAsync(CustomerMembership m, Guid? id)
+    {
+        if (id is not Guid pkg || !await SharesOaAsync(m) || HttpContext.RequestServices.GetService<TAPortal.Shared.IServicePackageStore>() is not { } packages) return null;
+        return await packages.PackageAsync(pkg) is { IsActive: true } ? pkg : null;
+    }
+
     private async Task<bool> SharesOaAsync(CustomerMembership m)
     {
         if (m.TaxCode is null || HttpContext.RequestServices.GetService<TAPortal.Integrations.Notifications.NotificationSettings>() is not { } settings) return false;
