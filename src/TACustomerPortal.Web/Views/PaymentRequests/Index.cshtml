@@ -1,0 +1,102 @@
+@model PaymentRequestsVm
+@using TACustomerPortal.Web.Services
+@{
+    ViewData["Title"] = "Mẫu phiếu đề nghị thanh toán";
+    ViewData["Eyebrow"] = "Thanh toán";
+    ViewData["Subtitle"] = "Phiếu in kèm mã QR gửi khách hàng: chọn mẫu trong thư viện hoặc tải mẫu riêng của doanh nghiệp.";
+    string Tone(PaymentRequestTemplate t) => t.Status switch { "READY" => "cp-badge--green", "FAILED" => "cp-badge--red", _ => "cp-badge--gold" };
+}
+
+<div class="cp-section"><h2>Mẫu của doanh nghiệp</h2><p>Mẫu mặc định dùng cho link thanh toán gửi khách. Khi in phiếu từ đơn hàng hoặc phiếu thu gộp, bạn chọn được mẫu khác.</p></div>
+<section class="cp-card" style="padding:16px 18px" data-prq-templates>
+    @if (Model.Templates.Count == 0)
+    {
+        <div class="cp-empty" data-prq-empty>@UiIcon.Render("file-text")<p>Chưa có mẫu riêng. Phiếu đang dùng <b>Mẫu chuẩn</b> của thư viện với thông tin doanh nghiệp của bạn.</p></div>
+    }
+    else
+    {
+        <div class="cp-table-wrap">
+            <table class="cp-table">
+                <thead><tr><th>Tên mẫu</th><th>Loại</th><th>Trạng thái</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var t in Model.Templates)
+                {
+                    <tr data-prq-template="@t.Id">
+                        <td><b>@t.Name</b>@if (t.IsDefault) {<span class="cp-badge cp-badge--blue" style="margin-left:6px" data-prq-default>Mặc định</span>}</td>
+                        <td>@(t.IsCustom ? "Mẫu riêng" + (t.SourceFileName is null ? "" : " · " + t.SourceFileName) : "Thư viện · " + (t.Library?.Name ?? t.LibraryCode))</td>
+                        <td><span class="cp-badge @Tone(t)">@PaymentRequestStatus.Label(t.Status)</span></td>
+                        <td class="cp-actions" style="white-space:nowrap">
+                            <a class="cp-btn cp-btn--ghost cp-btn--sm" asp-action="Preview" asp-route-id="@t.Id" target="_blank" rel="noopener">@UiIcon.Render("eye")<span>Xem thử</span></a>
+                            @if (Model.CanManage)
+                            {
+                                <a class="cp-btn cp-btn--ghost cp-btn--sm" asp-action="Edit" asp-route-id="@t.Id">@UiIcon.Render("pencil")<span>Sửa</span></a>
+                                @if (t.IsReady && !t.IsDefault)
+                                {
+                                    <form method="post" asp-action="SetDefault" asp-route-id="@t.Id" style="display:inline"><button class="cp-btn cp-btn--ghost cp-btn--sm" type="submit" data-prq-set-default>@UiIcon.Render("check")<span>Đặt mặc định</span></button></form>
+                                }
+                                <form method="post" asp-action="Delete" asp-route-id="@t.Id" style="display:inline"><button class="cp-btn cp-btn--ghost cp-btn--sm cp-danger" type="submit" data-cp-confirm="Xóa mẫu @t.Name?">@UiIcon.Render("trash")<span>Xóa</span></button></form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<div class="cp-section"><h2>Thư viện mẫu</h2><p>Mẫu soạn sẵn; sau khi chọn, bạn đổi tiêu đề, màu chủ đạo, lời văn và người ký. Logo lấy từ hồ sơ doanh nghiệp.</p></div>
+<div class="cp-grid" data-prq-library>
+    @foreach (var item in PaymentRequestLibrary.Items)
+    {
+        <section class="cp-card" style="padding:14px 16px" data-prq-library-item="@item.Code">
+            <div style="display:flex;align-items:center;gap:8px"><span style="width:14px;height:14px;border-radius:4px;background:@item.Accent;display:inline-block"></span><h3 style="margin:0;font-size:15px">@item.Name</h3></div>
+            <p class="cp-muted" style="margin:6px 0 12px">@item.Description</p>
+            <div class="cp-card__foot" style="display:flex;gap:8px;flex-wrap:wrap">
+                <a class="cp-btn cp-btn--ghost cp-btn--sm" asp-action="Preview" asp-route-library="@item.Code" target="_blank" rel="noopener">@UiIcon.Render("eye")<span>Xem thử</span></a>
+                @if (Model.CanManage)
+                {
+                    <form method="post" asp-action="UseLibrary" asp-route-code="@item.Code"><button class="cp-btn cp-btn--primary cp-btn--sm" type="submit">@UiIcon.Render("plus")<span>Dùng mẫu này</span></button></form>
+                }
+            </div>
+        </section>
+    }
+</div>
+
+<div class="cp-section"><h2>Mẫu riêng</h2><p>Tải phiếu đề nghị thanh toán doanh nghiệp đang dùng (Word, Excel hoặc PDF, tối đa 5 MB). Hệ thống nhận ra chỗ ghi tên khách hàng, mã số thuế, số tiền, nội dung, hạn thanh toán và đặt mã QR, rồi dựng thành mẫu để bạn xem thử và duyệt. Gói hiện tại: <b data-prq-quota>@Model.CustomUsed / @Model.LimitText</b> mẫu riêng.</p></div>
+<section class="cp-card" style="padding:16px 18px" data-prq-upload>
+    @if (!Model.CanManage)
+    {
+        <p class="cp-muted">Chủ tài khoản hoặc quản trị workspace tải mẫu riêng.</p>
+    }
+    else if (Model.CustomLimit == 0)
+    {
+        <div class="cp-empty" data-prq-upload-locked>@UiIcon.Render("upload")<p>Gói hiện tại chỉ dùng thư viện mẫu. Nâng gói ở mục <a asp-controller="ServicePackages" asp-action="Index">Gói dịch vụ</a> để tải mẫu riêng.</p></div>
+    }
+    else if (!Model.CanUpload)
+    {
+        <div class="cp-empty" data-prq-upload-full>@UiIcon.Render("upload")<p>Đã dùng hết @Model.LimitText mẫu riêng của gói. Xóa bớt mẫu riêng hoặc nâng gói ở mục <a asp-controller="ServicePackages" asp-action="Index">Gói dịch vụ</a>.</p></div>
+    }
+    else
+    {
+        <form method="post" asp-action="Upload" enctype="multipart/form-data" class="cp-form-grid" data-prq-upload-form onsubmit="var b=this.querySelector('button[type=submit]');b.disabled=true;b.querySelector('span').textContent='Đang phân tích, có thể mất tới 1 phút...';">
+            <div class="cp-field"><label class="cp-label" for="prq-name">Tên mẫu</label><div class="cp-input-wrap">@UiIcon.Render("file-text")<input class="cp-input" id="prq-name" name="name" maxlength="120" placeholder="Ví dụ: Phiếu đề nghị của phòng kế toán" /></div></div>
+            <div class="cp-field"><label class="cp-label is-required" for="prq-file">File mẫu</label><div class="cp-input-wrap">@UiIcon.Render("upload")<input class="cp-input" id="prq-file" name="file" type="file" required accept=".docx,.xlsx,.pdf" /></div></div>
+            <div><button class="cp-btn cp-btn--primary" type="submit">@UiIcon.Render("upload")<span>Tải lên và phân tích</span></button></div>
+        </form>
+        @if (!Model.AiReady)
+        {
+            <p class="cp-muted" style="margin-top:10px" data-prq-manual>Mẹo: gõ sẵn các mã như <span class="cp-code">{{TenKhachHang}}</span>, <span class="cp-code">{{SoTien}}</span>, <span class="cp-code">{{QR}}</span> vào đúng chỗ trong file Word/Excel, hệ thống dùng ngay mà không cần nhận diện.</p>
+        }
+    }
+</section>
+
+<div class="cp-section"><h2>Các trường dữ liệu</h2><p>Mã dùng trong mẫu riêng. Bọc một dòng trong <span class="cp-code">{{#MaSoThue}}…{{/MaSoThue}}</span> để dòng đó ẩn khi khách hàng không có mã số thuế.</p></div>
+<section class="cp-card" style="padding:12px 16px" data-prq-fields>
+    <div class="cp-table-wrap"><table class="cp-table"><tbody>
+        @foreach (var f in PaymentRequestFields.All)
+        {
+            <tr><td style="width:40%"><span class="cp-code">{{@f.Key}}</span></td><td>@f.Label</td></tr>
+        }
+    </tbody></table></div>
+</section>

@@ -1,0 +1,65 @@
+@model PaymentRequestEditVm
+@using TACustomerPortal.Web.Services
+@{
+    var t = Model.Template;
+    var i = Model.Input;
+    ViewData["Title"] = t.Name;
+    ViewData["Eyebrow"] = "Mẫu phiếu đề nghị thanh toán";
+    ViewData["Subtitle"] = t.IsCustom ? "Mẫu riêng dựng từ file của doanh nghiệp. Kiểm tra bản xem thử rồi duyệt để dùng." : "Mẫu thư viện: đổi tiêu đề, màu, lời văn và người ký.";
+}
+<p><a asp-action="Index" class="cp-btn cp-btn--ghost cp-btn--sm">@UiIcon.Render("arrow-left")<span>Danh sách mẫu</span></a></p>
+
+@if (t.IsCustom)
+{
+    <section class="cp-card" style="padding:14px 18px;margin-bottom:14px" data-prq-analysis>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <span class="cp-badge @(t.Status == "READY" ? "cp-badge--green" : t.Status == "FAILED" ? "cp-badge--red" : "cp-badge--gold")" data-prq-status="@t.Status">@PaymentRequestStatus.Label(t.Status)</span>
+            @if (t.SourceFileName is not null) {<a asp-action="Source" asp-route-id="@t.Id">@UiIcon.Render("download")<span>@t.SourceFileName</span></a>}
+            <form method="post" asp-action="Reanalyse" asp-route-id="@t.Id" style="margin-left:auto" onsubmit="var b=this.querySelector('button');b.disabled=true;b.querySelector('span').textContent='Đang phân tích...';"><button class="cp-btn cp-btn--ghost cp-btn--sm" type="submit" data-prq-reanalyse>@UiIcon.Render("refresh")<span>Phân tích lại</span></button></form>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(t.AnalysisNote)) {<p style="margin:10px 0 0" data-prq-note>@t.AnalysisNote</p>}
+        @if (Model.Problems.Count > 0)
+        {
+            <ul class="cp-muted" style="margin:8px 0 0 18px" data-prq-problems>@foreach (var p in Model.Problems) {<li>@p</li>}</ul>
+        }
+    </section>
+}
+
+<div class="cp-grid cp-grid--2">
+    <section class="cp-card" style="padding:16px 18px">
+        <form method="post" asp-action="Edit" asp-route-id="@t.Id" class="cp-form-grid" data-prq-form>
+            <div asp-validation-summary="ModelOnly" class="cp-error"></div>
+            <div class="cp-field cp-span"><label class="cp-label is-required" for="Name">Tên mẫu</label><div class="cp-input-wrap">@UiIcon.Render("file-text")<input class="cp-input" id="Name" name="Name" maxlength="120" required value="@i.Name" /></div><span class="cp-error">@Html.ValidationMessage("Name")</span></div>
+            @if (!t.IsCustom)
+            {
+                <div class="cp-field"><label class="cp-label" for="LibraryCode">Kiểu mẫu</label><div class="cp-input-wrap">@UiIcon.Render("list-tree")<select class="cp-input" id="LibraryCode" name="LibraryCode">@foreach (var item in PaymentRequestLibrary.Items) {<option value="@item.Code" selected="@(item.Code == i.LibraryCode)">@item.Name</option>}</select></div><span class="cp-error">@Html.ValidationMessage("LibraryCode")</span></div>
+            }
+            <div class="cp-field"><label class="cp-label" for="AccentColor">Màu chủ đạo</label><div class="cp-input-wrap">@UiIcon.Render("photo")<input class="cp-input" id="AccentColor" name="AccentColor" type="color" value="@(i.AccentColor ?? t.EffectiveAccent)" style="height:40px" /></div><span class="cp-error">@Html.ValidationMessage("AccentColor")</span></div>
+            <div class="cp-field cp-span"><label class="cp-label" for="Title">Tiêu đề phiếu</label><div class="cp-input-wrap">@UiIcon.Render("file-text")<input class="cp-input" id="Title" name="Title" maxlength="150" value="@i.Title" placeholder="@PaymentRequestLibrary.DefaultTitle" /></div><span class="cp-error">@Html.ValidationMessage("Title")</span></div>
+            <div class="cp-field cp-span"><label class="cp-label" for="Intro">Lời mở đầu</label><div class="cp-input-wrap cp-input-wrap--top">@UiIcon.Render("file-text")<textarea class="cp-input" id="Intro" name="Intro" rows="2" maxlength="1000" placeholder="@PaymentRequestLibrary.DefaultIntro">@i.Intro</textarea></div><span class="cp-error">@Html.ValidationMessage("Intro")</span></div>
+            <div class="cp-field cp-span"><label class="cp-label" for="Footer">Ghi chú cuối phiếu</label><div class="cp-input-wrap cp-input-wrap--top">@UiIcon.Render("file-text")<textarea class="cp-input" id="Footer" name="Footer" rows="2" maxlength="1000" placeholder="@PaymentRequestLibrary.DefaultFooter">@i.Footer</textarea></div><span class="cp-error">@Html.ValidationMessage("Footer")</span></div>
+            <div class="cp-field"><label class="cp-label" for="SignerTitle">Chức danh người ký</label><div class="cp-input-wrap">@UiIcon.Render("user")<input class="cp-input" id="SignerTitle" name="SignerTitle" maxlength="150" value="@i.SignerTitle" placeholder="@PaymentRequestLibrary.DefaultSignerTitle" /></div></div>
+            <div class="cp-field"><label class="cp-label" for="SignerName">Tên người ký</label><div class="cp-input-wrap">@UiIcon.Render("user")<input class="cp-input" id="SignerName" name="SignerName" maxlength="150" value="@i.SignerName" /></div></div>
+            <label class="cp-check cp-span"><input type="checkbox" name="ShowLines" value="true" checked="@i.ShowLines" /> Hiện bảng chi tiết hàng hóa / các đơn</label>
+            @if (t.IsCustom)
+            {
+                <div class="cp-field cp-span"><label class="cp-label" for="Html">Nội dung mẫu (HTML có mã trường)</label><div class="cp-input-wrap cp-input-wrap--top">@UiIcon.Render("file-text")<textarea class="cp-input" id="Html" name="Html" rows="16" spellcheck="false" style="font-family:ui-monospace,Consolas,monospace;font-size:12px" data-prq-html>@i.Html</textarea></div><span class="cp-error">@Html.ValidationMessage("Html")</span>
+                    <small class="cp-muted">Chỉ cần sửa khi bản xem thử đặt sai chỗ. Danh sách mã trường ở trang <a asp-action="Index">Mẫu phiếu</a>.</small></div>
+            }
+            <input type="hidden" name="ShowLines" value="false" />
+            <div class="cp-span" style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="cp-btn @(t.IsCustom && !t.IsReady ? "cp-btn--ghost" : "cp-btn--primary")" type="submit">@UiIcon.Render("device-floppy")<span>Lưu</span></button>
+                @if (t.IsCustom && !t.IsReady)
+                {
+                    <button class="cp-btn cp-btn--primary" type="submit" name="approve" value="true" data-prq-approve>@UiIcon.Render("check")<span>Duyệt và dùng mẫu này</span></button>
+                }
+            </div>
+        </form>
+    </section>
+    <section class="cp-card" style="padding:12px" data-prq-preview>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px"><b>Xem thử (dữ liệu mẫu)</b><a asp-action="Preview" asp-route-id="@t.Id" target="_blank" rel="noopener" class="cp-btn cp-btn--ghost cp-btn--sm">@UiIcon.Render("external-link")<span>Mở lớn</span></a></div>
+        @* Sandboxed (no scripts, own origin): the template HTML cannot reach the portal page. *@
+        <iframe sandbox="" srcdoc="@("<!doctype html><meta charset=utf-8><body style=\"margin:16px;background:#fff\">" + Model.PreviewHtml + "</body>")" title="Xem thử mẫu phiếu" style="width:100%;height:760px;border:1px solid var(--cp-border,#e4e7ec);border-radius:8px;background:#fff" data-prq-frame></iframe>
+        <p class="cp-muted" style="margin-top:6px">Bản xem thử hiện nội dung đã lưu; bấm Lưu để cập nhật.</p>
+    </section>
+</div>

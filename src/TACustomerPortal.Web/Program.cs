@@ -48,6 +48,12 @@ builder.Services.AddScoped<IServicePackageStore, SqlServicePackageStore>();
 builder.Services.AddScoped<IServiceUsageStore, SqlServiceUsageStore>();
 builder.Services.AddScoped<IServiceBillingStore, SqlServiceBillingStore>();
 builder.Services.AddScoped<TACustomerPortal.Web.Services.ITeamStore, TACustomerPortal.Web.Services.SqlTeamStore>();
+// SERVICE-PACKAGES phase 7: payment request templates; the analysis of uploaded forms calls the Claude API when a key is set.
+builder.Services.AddScoped<TACustomerPortal.Web.Services.IPaymentRequestTemplateStore, TACustomerPortal.Web.Services.SqlPaymentRequestTemplateStore>();
+builder.Services.AddScoped<TACustomerPortal.Web.Services.PaymentRequestPrinter>();
+builder.Services.AddSingleton<TACustomerPortal.Web.Services.PaymentRequestAnalysisQuota>();
+builder.Services.AddSingleton(sp => TACustomerPortal.Web.Services.PaymentRequestAiOptions.From(sp.GetRequiredService<IConfiguration>()));
+builder.Services.AddSingleton<TACustomerPortal.Web.Services.IPaymentRequestAnalyzer, TACustomerPortal.Web.Services.AnthropicPaymentRequestAnalyzer>();
 builder.Services.AddScoped<TACustomerPortal.Web.Services.IApiKeyStore, TACustomerPortal.Web.Services.SqlApiKeyStore>();
 builder.Services.AddScoped<TAPortal.Integrations.Billing.ICustomerWebhookStore, TAPortal.Integrations.Billing.SqlCustomerWebhookStore>();
 builder.Services.AddScoped<TAPortal.Integrations.Billing.IServiceSyncStore, TAPortal.Integrations.Billing.SqlServiceSyncStore>();

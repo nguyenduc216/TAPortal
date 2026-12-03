@@ -106,6 +106,8 @@
                     <div class="cp-muted cp-pay__until">Hết hạn lúc @PaymentText.VietnamTime(expires)</div>
                 }
                 <button class="cp-btn cp-btn--ghost cp-pay__qr-save" type="button" data-cp-save-qr>@downloadIcon<span>Tải ảnh mã QR</span></button>
+                @* SERVICE-PACKAGES phase 7: the printable payment request in the company's default template. *@
+                <a class="cp-btn cp-btn--ghost cp-pay__qr-save" href="@(pay)/phieu" target="_blank" rel="noopener" data-prq-public>@downloadIcon<span>Phiếu đề nghị thanh toán</span></a>
                 <script type="application/json" data-cp-qr-info>@Html.Raw(System.Text.Json.JsonSerializer.Serialize(new
                 {
                     file = "QR-" + c.CollectionNo + ".png",

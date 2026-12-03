@@ -59,6 +59,22 @@ public sealed class CollectionPayController(IPaymentCollectionStore collections,
         return await logos.LogoAsync(page.CustomerId, buyer) is { } logo ? PayController.LogoFile(this, logo) : NotFound();
     }
 
+    /// <summary>SERVICE-PACKAGES phase 7: the collection's payment request in the company's default template (as Pay.PaymentRequest).</summary>
+    [HttpGet("phieu")]
+    public async Task<IActionResult> PaymentRequest(string token, [FromServices] PaymentRequestPrinter printer)
+    {
+        if (await Find(token) is not { } page || await collections.CollectionAsync(page.CustomerId, page.CollectionId) is not { } c) return NotFound();
+        c = await payments.EnsureLiveQrAsync(page.CustomerId, c, QrLiveness.SystemActor);
+        var status = CollectionMath.EffectiveStatus(c, clock.GetUtcNow().UtcDateTime);
+        var contact = c.ContactId is Guid ct ? await store.ContactAsync(page.CustomerId, ct) : null;
+        var bank = c.BankAccountId is Guid b ? await store.BankAccountAsync(page.CustomerId, b) : null;
+        var template = PaymentRequestPrinter.Pick(await printer.ChoicesAsync(page.CustomerId), null);
+        var payUrl = TAPortal.Integrations.Notifications.PublicPayLinks.Url(HttpContext.RequestServices.GetService<IConfiguration>(), "/pay/c/" + token);
+        var data = PaymentRequestData.FromCollection(c, status, contact, bank, await printer.SellerAsync(page.CustomerId, page.SellerName), await printer.LogoAsync(page.CustomerId), payUrl);
+        return View("~/Views/PaymentRequests/Print.cshtml", new PaymentRequestPrintVm($"Phiếu đề nghị thanh toán {c.CollectionNo}", PaymentRequestRenderer.Render(template, data),
+            null, null, "/pay/c/" + token, Public: true));
+    }
+
     private Task<PayPageCollection?> Find(string token) =>
         token.Length is >= 20 and <= 40 && token.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ? collections.FindAsync(token) : Task.FromResult<PayPageCollection?>(null);
 }

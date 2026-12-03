@@ -151,6 +151,25 @@ public sealed class PayController(IOrderPageStore pages, ILogoStore logos, IPaym
     private async Task<bool> BuyerMayEdit(PayPageOrder page, Order order) =>
         order.ContactId is not Guid c || (await store.ContactAsync(page.CustomerId, c))?.TaxCode is null;
 
+    /// <summary>
+    /// SERVICE-PACKAGES phase 7: the order's payment request ("phiếu đề nghị thanh toán") in the company's default template, to
+    /// print or save as PDF. Same token rule as the page; the template HTML is sanitised and every value encoded.
+    /// </summary>
+    [HttpGet("phieu")]
+    public async Task<IActionResult> PaymentRequest(string token, [FromServices] PaymentRequestPrinter printer)
+    {
+        if (await Find(token) is not { } page || await store.OrderAsync(page.CustomerId, page.OrderId) is not { } order) return NotFound();
+        order = await payments.EnsureLiveQrAsync(page.CustomerId, order, QrLiveness.SystemActor);
+        var status = OrderMath.EffectiveStatus(order, clock.GetUtcNow().UtcDateTime);
+        var contact = order.ContactId is Guid c ? await store.ContactAsync(page.CustomerId, c) : null;
+        var bank = order.BankAccountId is Guid b ? await store.BankAccountAsync(page.CustomerId, b) : null;
+        var template = PaymentRequestPrinter.Pick(await printer.ChoicesAsync(page.CustomerId), null);
+        var payUrl = TAPortal.Integrations.Notifications.PublicPayLinks.Url(HttpContext.RequestServices.GetService<IConfiguration>(), "/pay/" + token);
+        var data = PaymentRequestData.FromOrder(order, status, contact, bank, await printer.SellerAsync(page.CustomerId, page.SellerName), await printer.LogoAsync(page.CustomerId), payUrl);
+        return View("~/Views/PaymentRequests/Print.cshtml", new PaymentRequestPrintVm($"Phiếu đề nghị thanh toán {order.OrderNo}", PaymentRequestRenderer.Render(template, data),
+            null, null, "/pay/" + token, Public: true));
+    }
+
     private Task<PayPageOrder?> Find(string token) =>
         token.Length is >= 20 and <= 40 && token.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ? pages.FindAsync(token) : Task.FromResult<PayPageOrder?>(null);
 

@@ -164,6 +164,8 @@
                 }
                 @* "Tải mã QR" (operator 2026-11-10): one PNG with the QR and the transfer details under it, drawn in the browser. *@
                 <button class="cp-btn cp-btn--ghost cp-pay__qr-save" type="button" data-cp-save-qr>@downloadIcon<span>Tải ảnh mã QR</span></button>
+                @* SERVICE-PACKAGES phase 7: the printable payment request in the company's default template. *@
+                <a class="cp-btn cp-btn--ghost cp-pay__qr-save" href="@(pay)/phieu" target="_blank" rel="noopener" data-prq-public>@downloadIcon<span>Phiếu đề nghị thanh toán</span></a>
                 <script type="application/json" data-cp-qr-info>@Html.Raw(QrPictureInfo.From(Model).Json())</script>
                 <dialog class="cp-pay__apps cp-pay__qr-image" id="qrImage" aria-labelledby="qrImageTitle">
                     <div class="cp-pay__apps-head">

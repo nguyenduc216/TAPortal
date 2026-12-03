@@ -33,6 +33,7 @@
             </div>
             <div class="cp-card__foot">
                 <a class="cp-btn cp-btn--ghost" asp-action="Index">@UiIcon.Render("arrow-left")<span>Danh sách phiếu thu</span></a>
+                <a class="cp-btn cp-btn--ghost" asp-controller="PaymentRequests" asp-action="Collection" asp-route-id="@c.Id" target="_blank" rel="noopener" data-ta-hard data-prq-collection>@UiIcon.Render("file-text")<span>Phiếu đề nghị thanh toán</span></a>
                 @if (Model.CanManage && open) {<form method="post" asp-action="Cancel" asp-route-id="@c.Id" style="margin-left:auto" onsubmit="return confirm('Hủy phiếu thu @c.CollectionNo? Mã QR sẽ không còn dùng được; tiền đã thu vẫn giữ trên các đơn.')"><button class="cp-btn cp-btn--danger" type="submit">@UiIcon.Render("ban")<span>Hủy phiếu thu</span></button></form>}
             </div>
         </section>

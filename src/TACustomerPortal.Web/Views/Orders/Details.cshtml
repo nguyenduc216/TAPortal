@@ -91,6 +91,8 @@
                 <a class="cp-btn cp-btn--ghost" asp-action="Index">@UiIcon.Render("arrow-left")<span>Danh sách đơn</span></a>
                 @if (TACustomerPortal.Web.Controllers.CustomerAreaController.CanSell(Model.Customer) && o.IsEditable && Model.InCollection is null) {<a class="cp-btn cp-btn--primary" asp-action="Edit" asp-route-id="@o.Id" data-cp-edit-order>@UiIcon.Render("pencil")<span>Sửa đơn</span></a>}
                 @if (open || Model.Status is OrderStatus.Expired or OrderStatus.ExpiredPaid) {<form method="post" asp-action="Refresh" asp-route-id="@o.Id"><button class="cp-btn cp-btn--ghost" type="submit">@UiIcon.Render("refresh")<span>Kiểm tra thanh toán</span></button></form>}
+                @* SERVICE-PACKAGES phase 7: the payment request to print or save as PDF (every member). *@
+                <a class="cp-btn cp-btn--ghost" asp-controller="PaymentRequests" asp-action="Order" asp-route-id="@o.Id" target="_blank" rel="noopener" data-ta-hard data-prq-order>@UiIcon.Render("file-text")<span>Phiếu đề nghị thanh toán</span></a>
                 @if (issued) {<a class="cp-btn cp-btn--ghost" asp-action="InvoicePdf" asp-route-id="@o.Id" target="_blank" rel="noopener">@UiIcon.Render("file-text")<span>Xem hóa đơn PDF</span></a>}
                 @if (draft) {<button type="button" class="cp-btn cp-btn--ghost" data-cp-show-dialog="draftDialog">@UiIcon.Render("file-text")<span>Xem bản nháp PDF</span></button>}
                 @if (signDraft) {<button type="button" class="cp-btn cp-btn--primary" data-cp-show-dialog="draftDialog" data-cp-sign-draft-open>@UiIcon.Render("send")<span>Phát hành hóa đơn</span></button>}
