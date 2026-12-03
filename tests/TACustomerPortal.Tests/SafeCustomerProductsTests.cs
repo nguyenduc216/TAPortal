@@ -300,6 +300,7 @@ public sealed class SafeCustomerProductsTests
         Assert.Contains("899.000", page);
         Assert.Contains("2.000 giao dịch tiền về", page);
         Assert.Contains("Tiến hành mua hàng", page);
+        Assert.DoesNotContain("data-cp-sale-account", page);                   // not a Hóa đơn tự động package
         var token = await Token(anon, path);
 
         var noPhone = await Post(anon, path, token, new() { ["Quantity"] = "1" });
@@ -335,6 +336,49 @@ public sealed class SafeCustomerProductsTests
         Assert.Equal(HttpStatusCode.NotFound, (await anon.GetAsync(path)).StatusCode);
     }
 
+    private sealed class TakenSignups : ISignupStore
+    {
+        public HashSet<string> Taken { get; } = [];
+        public Dictionary<string, string> Owners { get; } = [];
+        public Task<SignupResult> RegisterAsync(SignupRequest request) => throw new InvalidOperationException("not here");
+        public Task<bool> UsernameTakenAsync(string username) => Task.FromResult(Taken.Contains(username));
+        public Task<string?> OwnerUsernameByPhoneAsync(string phone) => Task.FromResult(Owners.GetValueOrDefault(phone));
+    }
+
+    [Fact]
+    public async Task APackageSalePageAsksForTheSignInNameAndKeepsItWithTheOrder()
+    {
+        // Operator 2026-12-03: only a product selling a Hóa đơn tự động package (set in T.A Portal) asks for the sign-in name.
+        using var plain = Factory("OWNER", out var store, out _);
+        Ready(store);
+        var signups = new TakenSignups { Taken = { "dathu" } };
+        using var f = plain.WithWebHostBuilder(b => Microsoft.AspNetCore.TestHost.WebHostBuilderExtensions.ConfigureTestServices(b, s =>
+        {
+            Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.RemoveAll<ISignupStore>(s);
+            s.AddSingleton<ISignupStore>(signups);
+        }));
+        var products = Store(f);
+        var product = products.Add(A, "Gói Cơ bản", 50_000m, "8") with { SalePageOn = true, ServicePackageId = Guid.NewGuid() };
+        products.Products[^1] = (A, product);
+        var path = "/sp/" + await products.SaleTokenAsync(A, product.Id);
+        var anon = Client(f);
+        var page = WebUtility.HtmlDecode(await anon.GetStringAsync(path));
+        Assert.Contains("Tài khoản Hóa đơn tự động", page);
+        Assert.Contains("name=\"Username\"", page);
+        Assert.Contains("data-cp-username-phone", page);
+
+        var token = await Token(anon, path);
+        var taken = await Post(anon, path, token, new() { ["Phone"] = "0912345678", ["Username"] = "dathu", ["Quantity"] = "1" });
+        Assert.Equal(HttpStatusCode.BadRequest, taken.StatusCode);
+        Assert.Contains("đã có người dùng", WebUtility.HtmlDecode(await taken.Content.ReadAsStringAsync()));
+        Assert.Empty(store.Orders);
+
+        var ok = await Post(anon, path, token, new() { ["Phone"] = "0912345678", ["Username"] = "AnhTuan.TA", ["Quantity"] = "1" });
+        Assert.Equal(HttpStatusCode.Redirect, ok.StatusCode);
+        var order = Assert.Single(store.Orders, x => x.Customer == A).Order;
+        Assert.Equal("anhtuan.ta", products.SaleUsernames[order.Id]);
+    }
+
     // ---- helpers -----------------------------------------------------------------------------------------
     private static MemoryProductStore Store(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> f) => (MemoryProductStore)f.Services.GetRequiredService<IProductStore>();
 
@@ -368,6 +412,8 @@ public sealed class SafeCustomerProductsTests
         public Dictionary<Guid, LogoImage> Images { get; } = [];
         public Dictionary<(Guid Buyer, Guid Product), decimal> Prices { get; } = [];
         public Dictionary<Guid, string> SaleTokens { get; } = [];
+        public Dictionary<Guid, string> SaleUsernames { get; } = [];
+        public Task SaveSaleUsernameAsync(Guid orderId, string username) { SaleUsernames[orderId] = username; return Task.CompletedTask; }
         public Task<string?> SaleTokenAsync(Guid customerId, Guid productId)
         {
             if (!Products.Any(p => p.Customer == customerId && p.Product.Id == productId)) return Task.FromResult<string?>(null);

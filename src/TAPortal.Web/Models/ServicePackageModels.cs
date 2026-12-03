@@ -7,7 +7,8 @@ namespace TAPortal.Web.Models;
 // StoreError is set when the tables of migration 018 cannot be read (missing or no permission).
 public sealed record ServicePackagesVm(IReadOnlyList<ServicePackage> Packages, string? StoreError);
 
-public sealed record ServicePackageEditVm(Guid? Id, ServicePackageInput Input);
+/// <summary>SaleProducts: operator 2026-12-03, T.A's Hóa đơn tự động products that can sell this package (Zalo OA sale pages).</summary>
+public sealed record ServicePackageEditVm(Guid? Id, ServicePackageInput Input, IReadOnlyList<PackageSaleProduct>? SaleProducts = null);
 
 public sealed record ServicePurchasesVm(IReadOnlyList<ServicePurchase> Purchases, string? Status, string? Query, DateTime NowUtc, string? StoreError);
 

@@ -43,7 +43,7 @@
             @if (Model.PhoneVerified) {<p class="cp-hint" style="margin-top:-4px" data-cp-sale-verified>Số điện thoại đã xác thực qua Zalo. Kiểm tra lại thông tin bên dưới rồi bấm mua.</p>}
             <div class="cp-field">
                 <label class="cp-label is-required" for="Phone">Số điện thoại Zalo</label>
-                <div class="cp-input-wrap">@UiIcon.Render("phone")<input class="cp-input" id="Phone" name="Phone" value="@i.Phone" inputmode="tel" maxlength="12" autocomplete="tel" required placeholder="0912345678" data-cp-zalo-phone="@Url.Action("ZaloCheck", "Account")" readonly="@Model.PhoneVerified" />
+                <div class="cp-input-wrap">@UiIcon.Render("phone")<input class="cp-input" id="Phone" name="Phone" value="@i.Phone" inputmode="tel" maxlength="12" autocomplete="tel" required placeholder="0912345678" data-cp-username-phone data-cp-zalo-phone="@Url.Action("ZaloCheck", "Account")" readonly="@Model.PhoneVerified" />
                     <button type="button" class="cp-toggle cp-zalo-tick" hidden data-cp-zalo-tick title="Số này đã kết nối Zalo" aria-label="Số này đã kết nối Zalo">@UiIcon.Render("circle-check")</button></div>
                 <div class="cp-zalo-note" hidden data-cp-zalo-note>@UiIcon.Render("circle-check")<span>Số đã kết nối Zalo: mã QR thanh toán sẽ được gửi vào Zalo của bạn.</span></div>
                 @if (Model.FieldError("Phone") is string e1) {<span class="cp-error">@e1</span>}
@@ -70,6 +70,25 @@
                 <div class="cp-input-wrap">@UiIcon.Render("mail")<input class="cp-input" id="Email" name="Email" value="@i.Email" type="email" maxlength="100" autocomplete="email" placeholder="Không bắt buộc" /></div>
                 @if (Model.FieldError("Email") is string e3) {<span class="cp-error">@e3</span>}
             </div>
+            @if (Model.SellsPackage)
+            {
+                @* Operator 2026-12-03: a Hóa đơn tự động package: the account it goes to (made after payment). *@
+                <div class="cp-pay__section-title" style="margin-top:6px" data-cp-sale-account>@UiIcon.Render("user-circle")Tài khoản Hóa đơn tự động</div>
+                @if (Model.ExistingUsername is string existing)
+                {
+                    <p class="cp-hint" style="margin-top:-4px">Số điện thoại này đã có tài khoản <strong>@existing</strong>. Sau khi thanh toán, gói được cộng vào tài khoản này.</p>
+                }
+                else
+                {
+                    <div class="cp-field">
+                        <label class="cp-label is-required" for="Username">Tên đăng nhập</label>
+                        <div class="cp-input-wrap">@UiIcon.Render("user-circle")<input class="cp-input" id="Username" name="Username" value="@i.Username" maxlength="@TAPortal.Shared.UsernameRules.MaxLength" required autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9._]{3,100}" placeholder="Mặc định là số điện thoại" data-cp-username data-cp-username-check="@Url.Action("UsernameCheck", "Account")" /></div>
+                        <div class="cp-lookup-msg" aria-live="polite" data-cp-username-msg></div>
+                        @if (Model.FieldError("Username") is string eu) {<span class="cp-error">@eu</span>}
+                    </div>
+                    <p class="cp-hint" style="margin-top:-2px">Tài khoản được tạo và kích hoạt gói ngay sau khi thanh toán; tên đăng nhập và mật khẩu tạm được gửi qua Zalo. Nếu mã số thuế ở trên đã có tài khoản, gói được cộng vào tài khoản đó.</p>
+                }
+            }
             <div class="cp-field">
                 <label class="cp-label" for="Quantity">Số lượng</label>
                 <div class="cp-input-wrap">@UiIcon.Render("list-tree")<input class="cp-input" id="Quantity" name="Quantity" type="number" min="1" max="@ProductSales.MaxQuantity" step="1" value="@(i.Quantity < 1 ? 1 : i.Quantity)" inputmode="numeric" required data-cp-sale-qty /></div>

@@ -37,7 +37,34 @@ public sealed class ServicePackagesController(IServicePackageStore store, TimePr
     public async Task<IActionResult> Edit(Guid id)
     {
         var package = await store.PackageAsync(id);
-        return package is null ? NotFound() : View(new ServicePackageEditVm(id, ServicePackageInput.From(package)));
+        return package is null ? NotFound() : View(new ServicePackageEditVm(id, ServicePackageInput.From(package), await SaleProductsAsync()));
+    }
+
+    /// <summary>T.A's products (companies sharing the system Zalo OA) that can sell a package; empty when unreadable.</summary>
+    private async Task<IReadOnlyList<PackageSaleProduct>> SaleProductsAsync()
+    {
+        try { return await store.SaleProductsAsync(await SellersAsync()); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "SERVICE_PACKAGE_SALE_PRODUCTS_UNAVAILABLE"); return []; }
+    }
+
+    private async Task<IReadOnlySet<string>> SellersAsync() =>
+        HttpContext.RequestServices.GetService<TAPortal.Integrations.Notifications.NotificationSettings>() is { } s ? await s.SharedTaxCodesAsync(HttpContext.RequestAborted) : new HashSet<string>();
+
+    /// <summary>
+    /// Operator 2026-12-03: the product of T.A's Hóa đơn tự động catalogue that sells this package. Once its order is paid,
+    /// the buyer's account gets the package, and its sale page asks for the sign-in name. Set here, not on the shared site.
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Policy = AdminPermissions.Policy.PackagesManage)]
+    public async Task<IActionResult> SetSaleProduct(Guid id, Guid? productId)
+    {
+        if (UsersController.ActorId(User) is not Guid actor) return Forbid();
+        if (await store.PackageAsync(id) is null) return NotFound();
+        var ok = await store.SetSaleProductAsync(id, productId, await SellersAsync(), actor);
+        if (ok) TempData["Success"] = productId is null ? "Đã bỏ sản phẩm bán gói này." : "Đã gắn sản phẩm bán gói này.";
+        else TempData["Error"] = "Chưa lưu được: sản phẩm không thuộc danh mục của T.A, hoặc chưa ghi được nhật ký hệ thống.";
+        return RedirectToAction(nameof(Edit), new { id });
     }
 
     [HttpPost]

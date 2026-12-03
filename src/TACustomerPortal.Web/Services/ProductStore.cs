@@ -32,6 +32,8 @@ public interface IProductStore
     Task<string?> SaleTokenAsync(Guid customerId, Guid productId) => Task.FromResult<string?>(null);
     /// <summary>An active product with its sale page on, of an active company, by its sale page token; null otherwise.</summary>
     Task<SaleProduct?> SaleProductAsync(string token) => Task.FromResult<SaleProduct?>(null);
+    /// <summary>Operator 2026-12-03: the sign-in name a buyer chose on a package's sale page, kept with the order (migration 100).</summary>
+    Task SaveSaleUsernameAsync(Guid orderId, string username) => Task.CompletedTask;
 
     Task<IReadOnlyList<Product>> ProductsAsync(Guid customerId);
     Task<Product?> ProductAsync(Guid customerId, Guid id);
@@ -89,6 +91,19 @@ SELECT SaleToken FROM dbo.CustomerProducts WHERE CustomerId=@c AND Id=@id;
         return await cmd.ExecuteScalarAsync() as string;
     }
 
+    public async Task SaveSaleUsernameAsync(Guid orderId, string username)
+    {
+        await using var cn = await Open();
+        await using var cmd = new SqlCommand("""
+IF OBJECT_ID(N'dbo.PackageSaleRequests', N'U') IS NOT NULL
+EXEC sp_executesql N'UPDATE dbo.PackageSaleRequests SET Username=@u WHERE OrderId=@o;
+IF @@ROWCOUNT = 0 INSERT dbo.PackageSaleRequests(OrderId,Username) VALUES(@o,@u);', N'@o uniqueidentifier, @u varchar(100)', @o=@o, @u=@u
+""", cn);
+        cmd.Parameters.Add("@o", SqlDbType.UniqueIdentifier).Value = orderId;
+        cmd.Parameters.Add("@u", SqlDbType.VarChar, 100).Value = username;
+        await cmd.ExecuteNonQueryAsync();
+    }
+
     public async Task<SaleProduct?> SaleProductAsync(string token)
     {
         if (string.IsNullOrWhiteSpace(token) || token.Length > 40) return null;
@@ -136,11 +151,11 @@ WHERE p.SaleToken=@t AND p.IsActive=1 AND p.SalePageOn=1 AND c.IsDeleted=0 AND c
         var imageSet = image is not null ? ",ImageType=@it,Image=@img,ImageUpdatedAt=SYSUTCDATETIME()" : removeImage ? ",ImageType=NULL,Image=NULL,ImageUpdatedAt=NULL" : "";
         await using var cmd = Command(cn, p.Id == Guid.Empty
             ? $"""
-INSERT dbo.CustomerProducts(CustomerId,Name,UnitName,Price,PriceIncludesTax,TaxRateCode,IsActive,ImageType,Image,ImageUpdatedAt,UpdatedBy,Description,SalePageOn,ServicePackageId)
-OUTPUT inserted.Id VALUES(@c,@name,@unit,@price,@incl,@tax,@active,@it,@img,{(image is null ? "NULL" : "SYSUTCDATETIME()")},@a,@desc,@sale,@pkg)
+INSERT dbo.CustomerProducts(CustomerId,Name,UnitName,Price,PriceIncludesTax,TaxRateCode,IsActive,ImageType,Image,ImageUpdatedAt,UpdatedBy,Description,SalePageOn)
+OUTPUT inserted.Id VALUES(@c,@name,@unit,@price,@incl,@tax,@active,@it,@img,{(image is null ? "NULL" : "SYSUTCDATETIME()")},@a,@desc,@sale)
 """
             : $"""
-UPDATE dbo.CustomerProducts SET Name=@name,UnitName=@unit,Price=@price,PriceIncludesTax=@incl,TaxRateCode=@tax,IsActive=@active,Description=@desc,SalePageOn=@sale,ServicePackageId=@pkg,UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@a{imageSet}
+UPDATE dbo.CustomerProducts SET Name=@name,UnitName=@unit,Price=@price,PriceIncludesTax=@incl,TaxRateCode=@tax,IsActive=@active,Description=@desc,SalePageOn=@sale,UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@a{imageSet}
 OUTPUT inserted.Id WHERE CustomerId=@c AND Id=@id
 """, customerId);
         cmd.Parameters.Add("@id", SqlDbType.UniqueIdentifier).Value = p.Id;
@@ -156,7 +171,6 @@ OUTPUT inserted.Id WHERE CustomerId=@c AND Id=@id
         cmd.Parameters.Add("@a", SqlDbType.UniqueIdentifier).Value = actor;
         cmd.Parameters.Add("@desc", SqlDbType.NVarChar, 2000).Value = (object?)p.Description ?? DBNull.Value;
         cmd.Parameters.Add("@sale", SqlDbType.Bit).Value = p.SalePageOn;
-        cmd.Parameters.Add("@pkg", SqlDbType.UniqueIdentifier).Value = (object?)p.ServicePackageId ?? DBNull.Value;
         return await cmd.ExecuteScalarAsync() is Guid id ? id : Guid.Empty;
     }
 

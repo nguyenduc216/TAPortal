@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using QRCoder;
 using TACustomerPortal.Web.Services;
 using TAPortal.Integrations.Notifications;
+using TAPortal.Shared;
 
 namespace TACustomerPortal.Web.Controllers;
 
@@ -14,7 +15,7 @@ namespace TACustomerPortal.Web.Controllers;
 /// </summary>
 [AllowAnonymous, Route("sp/{token}"), PaymentsDataUnavailable]
 [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
-public sealed class SaleController(IProductStore products, ProductSales sales, IOrderPageStore pages) : Controller
+public sealed class SaleController(IProductStore products, ProductSales sales, IOrderPageStore pages, ISignupStore signups) : Controller
 {
     /// <summary>
     /// z: a step-2 link of the Zalo OA (operator 2026-12-03) carries the verified phone; the seller's own customer with that phone
@@ -25,13 +26,16 @@ public sealed class SaleController(IProductStore products, ProductSales sales, I
     {
         if (await products.SaleProductAsync(token) is not { } sale) return NotFound();
         var input = new SaleInput();
+        string? existing = null;
         if (await pages.InvitePhoneAsync(z) is string phone)
         {
             input.Phone = phone;
             if (await sales.KnownBuyerAsync(sale.CustomerId, phone) is { } known)
                 (input.Name, input.TaxCode, input.Address, input.Email) = (known.Name, known.TaxCode, known.Address, known.Email);
+            if (SellsPackage(sale)) existing = await signups.OwnerUsernameByPhoneAsync(phone);
         }
-        return View(new SalePageVm(token, sale, input, null, null, input.Phone is not null ? z : null, input.Phone is not null));
+        if (SellsPackage(sale) && existing is null) input.Username = input.Phone;
+        return View(new SalePageVm(token, sale, input, null, null, input.Phone is not null ? z : null, input.Phone is not null, SellsPackage(sale), existing));
     }
 
     [HttpPost(""), EnableRateLimiting("lookup")]
@@ -40,19 +44,38 @@ public sealed class SaleController(IProductStore products, ProductSales sales, I
         if (await products.SaleProductAsync(token) is not { } sale) return NotFound();
         var invited = await pages.InvitePhoneAsync(z);
         if (invited is not null) input.Phone = invited;
+        // Operator 2026-12-03: a package product asks for the sign-in name of the account made after payment, unless the
+        // verified phone already owns an account (the package goes there).
+        var existing = SellsPackage(sale) && invited is not null ? await signups.OwnerUsernameByPhoneAsync(invited) : null;
+        string? username = null;
+        if (SellsPackage(sale) && existing is null)
+        {
+            username = string.IsNullOrWhiteSpace(input.Username) ? ProductSales.Phone(input.Phone) : input.Username.Trim().ToLowerInvariant();
+            input.Username = username;
+            string? error = username is null ? "Nhập tên đăng nhập." : !UsernameRules.IsValid(username) ? UsernameRules.Error
+                : await signups.UsernameTakenAsync(username) ? "Tên đăng nhập này đã có người dùng. Vui lòng chọn tên khác." : null;
+            if (error is not null)
+            {
+                Response.StatusCode = StatusCodes.Status400BadRequest;
+                return View("Index", new SalePageVm(token, sale, input, null, new Dictionary<string, string> { [nameof(SaleInput.Username)] = error }, invited is null ? null : z, invited is not null, true, null));
+            }
+        }
         var result = await sales.BuyAsync(sale, input, HttpContext.RequestAborted);
         if (result.PayToken is string pay)
         {
+            if (username is not null && result.OrderId is Guid orderId) await products.SaveSaleUsernameAsync(orderId, username);
             TempData["Success"] = result.ZaloSent
                 ? $"Đã tạo đơn {result.OrderNo}. Mã QR thanh toán đã được gửi vào Zalo của bạn; bạn cũng có thể quét mã ngay bên dưới."
                 : $"Đã tạo đơn {result.OrderNo}. Quét mã QR bên dưới bằng ứng dụng ngân hàng để thanh toán.";
             return Redirect(Url.Action("Index", "Pay", new { token = pay }) ?? "/");
         }
         Response.StatusCode = StatusCodes.Status400BadRequest;
-        return View("Index", new SalePageVm(token, sale, input, result.Error, result.FieldErrors, invited is null ? null : z, invited is not null));
+        return View("Index", new SalePageVm(token, sale, input, result.Error, result.FieldErrors, invited is null ? null : z, invited is not null, SellsPackage(sale), existing));
     }
 
     /// <summary>The QR of this sale page (seller's "Tải ảnh QR"); always the public address so it works on any printout.</summary>
+    private static bool SellsPackage(SaleProduct sale) => sale.Product.ServicePackageId is not null;
+
     [HttpGet("qr.png"), EnableRateLimiting("pay")]
     public async Task<IActionResult> QrPng(string token, bool download = false)
     {
@@ -72,8 +95,9 @@ public sealed class SaleController(IProductStore products, ProductSales sales, I
     }
 }
 
+/// <summary>SellsPackage: the product sells a Hóa đơn tự động package (set in T.A Portal); ExistingUsername: the verified phone's account.</summary>
 public sealed record SalePageVm(string Token, SaleProduct Sale, SaleInput Input, string? Error, IReadOnlyDictionary<string, string>? FieldErrors, string? Invite = null,
-    bool PhoneVerified = false)
+    bool PhoneVerified = false, bool SellsPackage = false, string? ExistingUsername = null)
 {
     public string? FieldError(string name) => FieldErrors is not null && FieldErrors.TryGetValue(name, out var e) ? e : null;
 }

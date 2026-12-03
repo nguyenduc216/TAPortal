@@ -47,6 +47,11 @@ Operator 2026-12-03: tự kích hoạt gói, gửi thông tin mật khẩu kèm 
 - OA bước 2: bỏ dòng "Đăng ký" (mua gói là tự có tài khoản); tiêu đề "CHỌN GÓI DỊCH VỤ BẠN QUAN TÂM"; 2 nhóm, mỗi nhóm 1 tin kèm nút: "Gói sử dụng Hóa đơn tự động" (sản phẩm gắn gói dịch vụ) và "Gói tư vấn kế toán - thuế" (sản phẩm còn lại); đánh số liên tục.
 - One-off 994 (verify 994, rollback 995): 3 sản phẩm tư vấn của T.A (Kiểm tra nhanh - phát hiện rủi ro 700.000; Tư vấn chuyên sâu - giải quyết rủi ro 1.500.000; Đồng hành thuế 03 tháng 5.900.000; giá gồm VAT 8%, bật trang bán hàng); không commit.
 
+## Bổ sung: switch, gắn gói ở T.A Portal, tài khoản trên trang mua (operator 2026-12-03)
+- Form sản phẩm (Hóa đơn tự động, dùng chung): ô bật trang bán hàng thành switch ở góc phải tiêu đề; bỏ ô chọn gói dịch vụ (lưu sản phẩm không còn ghi ServicePackageId).
+- T.A Portal → Gói dịch vụ → Sửa gói: khung "Bán qua Zalo OA của T.A" chọn sản phẩm (danh mục T.A) bán gói đó; IServicePackageStore.SaleProductsAsync/SetSaleProductAsync, có audit SERVICE_PACKAGE_SALE_PRODUCT_SET.
+- Trang mua (/sp) chỉ với sản phẩm bán gói: khung "Tài khoản Hóa đơn tự động": tên đăng nhập mặc định SĐT, sửa được, kiểm tra trùng khi gõ và khi gửi; SĐT đã xác thực có tài khoản thì báo cộng gói vào tài khoản đó. Tên chọn lưu theo đơn (migration 100, dbo.PackageSaleRequests, verify 185, rollback 186); kích hoạt dùng tên này nếu còn trống, không thì SĐT.
+
 ## Rủi ro, quyết định và việc còn lại
 - Deploy 2766cf9 (gộp main có SERVICE-PACKAGES giai đoạn 5): invoice, webhooks, portal DEPLOYED 2026-12-03T01:09Z, health 200; main = 2766cf9.
 - One-off dữ liệu 990 (verify 990, rollback 991; dùng số 9xx để không trùng phiên khác): gắn 3 sản phẩm gói của T.A với gói CO-BAN/TIEU-CHUAN/DOANH-NGHIEP; EXECUTED 2026-12-03T01:11:42Z, không commit.

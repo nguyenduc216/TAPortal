@@ -17,10 +17,12 @@ public sealed class SaleInput
     public string? Address { get; set; }
     public string? Phone { get; set; }
     public string? Email { get; set; }
+    /// <summary>Operator 2026-12-03: a package product only: the sign-in name of the Hóa đơn tự động account made after payment.</summary>
+    public string? Username { get; set; }
 }
 
 /// <summary>The order made for a buyer: its payment page token, and whether the QR picture reached the buyer's Zalo.</summary>
-public sealed record SaleResult(string? PayToken, string? OrderNo, bool ZaloSent, string? Error, IReadOnlyDictionary<string, string>? FieldErrors = null);
+public sealed record SaleResult(string? PayToken, string? OrderNo, bool ZaloSent, string? Error, IReadOnlyDictionary<string, string>? FieldErrors = null, Guid? OrderId = null);
 
 /// <summary>
 /// A product's sale page (operator 2026-12-03): the buyer gives at least the Zalo phone; the seller's own customer with that
@@ -102,7 +104,7 @@ public sealed partial class ProductSales(IPaymentStore store, IOrderPageStore pa
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "SALE_PAGE_ZALO_FAILED order {OrderNo}", order.OrderNo); }
         }
-        return new(token, order.OrderNo, zaloSent, null);
+        return new(token, order.OrderNo, zaloSent, null, null, order.Id);
     }
 
     /// <summary>The seller's own active customer with this phone (as phone or Zalo), to fill the form from a verified OA link.</summary>

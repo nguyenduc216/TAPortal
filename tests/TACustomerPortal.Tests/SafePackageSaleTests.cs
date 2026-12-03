@@ -118,6 +118,15 @@ public sealed class SafePackageSaleTests
     }
 
     [Fact]
+    public async Task TheSignInNameChosenOnTheSalePageIsPassedOn()
+    {
+        var (activator, store, messenger, _, basic) = Make();
+        store.Paid.Add(Paid(basic.Id) with { Username = "anhtuan.ta" });
+        await activator.RunOnceAsync();
+        Assert.Equal("anhtuan.ta", Assert.Single(store.Signups).Username);
+    }
+
+    [Fact]
     public async Task AnExistingAccountGetsThePackageWithoutANewPassword()
     {
         var (activator, store, messenger, packages, basic) = Make();

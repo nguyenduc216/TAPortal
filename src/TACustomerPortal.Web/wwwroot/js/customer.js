@@ -1422,7 +1422,7 @@ document.addEventListener("submit", event => {
     });
     document.addEventListener("change", event => { if (event.target.matches("[data-cp-username-source], [data-cp-username-phone]")) fill(event.target.form); });
     // A sign-up shown again with errors keeps what the user typed; a phone filled from the Zalo OA link is suggested at once.
-    const init = () => document.querySelectorAll("[data-cp-username]").forEach(u => { if (u.value.trim()) u.dataset.touched = "1"; else fill(u.form); });
+    const init = () => document.querySelectorAll("[data-cp-username]").forEach(u => { if (u.value.trim()) { u.dataset.touched = "1"; check(u); } else fill(u.form); });
     document.addEventListener("ta:load", init);
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 }

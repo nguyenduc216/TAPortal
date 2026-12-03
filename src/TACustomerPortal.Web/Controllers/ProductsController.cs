@@ -35,7 +35,7 @@ public sealed class ProductsController(ICurrentCustomerContext customer, IProduc
         if (!CanManage(m)) return Forbid();
         if (await products.ProductAsync(m.CustomerId, id) is not { } p) return NotFound();
         var input = new ProductInput { Id = p.Id, Name = p.Name, UnitName = p.UnitName, Price = p.Price, PriceIncludesTax = p.PriceIncludesTax, TaxRate = p.TaxRateCode, IsActive = p.IsActive,
-            Description = p.Description, SalePageOn = p.SalePageOn, ServicePackageId = p.ServicePackageId };
+            Description = p.Description, SalePageOn = p.SalePageOn };
         await SetOaAsync(m);
         return View(new ProductEditVm(input, Version(p), await products.ProductPricesAsync(m.CustomerId, id), p.SalePageOn ? await SaleUrlAsync(m.CustomerId, id) : null));
     }
@@ -65,7 +65,7 @@ public sealed class ProductsController(ICurrentCustomerContext customer, IProduc
         }
         var product = new Product(input.Id, input.Name.Trim(), string.IsNullOrWhiteSpace(input.UnitName) ? null : input.UnitName.Trim(), input.Price!.Value, input.TaxRate, input.IsActive, null,
             PriceIncludesTax: input.PriceIncludesTax, Description: string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim(),
-            SalePageOn: input.SalePageOn, ServicePackageId: await PackageAsync(m, input.ServicePackageId));
+            SalePageOn: input.SalePageOn);
         var id = await products.SaveProductAsync(m.CustomerId, product, picture, removeImage, Actor);
         // Ticking "QR và trang bán hàng" makes the link and QR at once and comes back to them (operator 2026-12-03).
         if (product.SalePageOn && id != Guid.Empty)
@@ -111,21 +111,7 @@ public sealed class ProductsController(ICurrentCustomerContext customer, IProduc
     private static string? Version(Product p) => p.ImageAt is DateTime at ? LogoImage.Version(at) : null;
 
     /// <summary>Whether this company shares the system Zalo OA (T.A itself): its products with the sale page on are the OA's step-2 choices.</summary>
-    /// <summary>T.A's form also offers the service package a product sells (operator 2026-12-03).</summary>
-    private async Task SetOaAsync(CustomerMembership m)
-    {
-        var shares = await SharesOaAsync(m);
-        ViewData["SharesOa"] = shares;
-        if (shares && HttpContext.RequestServices.GetService<TAPortal.Shared.IServicePackageStore>() is { } packages)
-            ViewData["Packages"] = await packages.PackagesAsync(activeOnly: true);
-    }
-
-    /// <summary>The package a product sells: only T.A's (sharing the system OA) and only an active package.</summary>
-    private async Task<Guid?> PackageAsync(CustomerMembership m, Guid? id)
-    {
-        if (id is not Guid pkg || !await SharesOaAsync(m) || HttpContext.RequestServices.GetService<TAPortal.Shared.IServicePackageStore>() is not { } packages) return null;
-        return await packages.PackageAsync(pkg) is { IsActive: true } ? pkg : null;
-    }
+    private async Task SetOaAsync(CustomerMembership m) => ViewData["SharesOa"] = await SharesOaAsync(m);
 
     private async Task<bool> SharesOaAsync(CustomerMembership m)
     {

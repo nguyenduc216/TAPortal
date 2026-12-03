@@ -122,3 +122,25 @@
         <button class="btn btn-primary" type="submit">@UiIcon.Render("device-floppy")<span>@(isNew ? "Tạo gói" : "Lưu gói")</span></button>
     </div>
 </form>
+@if (!isNew && Model.SaleProducts is { } saleProducts)
+{
+    @* Operator 2026-12-03: the product of T.A's Hóa đơn tự động catalogue that sells this package through the Zalo OA. *@
+    var current = saleProducts.FirstOrDefault(p => p.PackageId == Model.Id);
+    <form class="card mt-3" method="post" asp-action="SetSaleProduct" asp-route-id="@Model.Id" data-sp-sale-product>
+        <div class="card-header"><h2 class="card-title">@UiIcon.Render("send")Bán qua Zalo OA của T.A</h2></div>
+        <div class="card-body">
+            <label class="form-label" for="productId">Sản phẩm bán gói này (danh mục Hóa đơn tự động của T.A)</label>
+            <select class="form-select" id="productId" name="productId" style="max-width:560px">
+                <option value="">Không bán qua trang bán hàng</option>
+                @foreach (var p in saleProducts)
+                {
+                    var taken = p.PackageId is not null && p.PackageId != Model.Id ? " · đang bán gói khác" : "";
+                    var state = !p.IsActive ? " · ngừng bán" : !p.SalePageOn ? " · chưa bật trang bán hàng" : "";
+                    <option value="@p.Id" selected="@(p.Id == current?.Id)">@p.Name · @ServicePackageRules.Money(p.Price)@(p.PriceIncludesTax ? "" : " (chưa VAT)")@state@taken</option>
+                }
+            </select>
+            <div class="form-hint mt-2">Khách mua sản phẩm này qua trang bán hàng hoặc Zalo OA: trang mua hỏi thêm tên đăng nhập; thanh toán xong, hệ thống tìm tài khoản theo mã số thuế hoặc số điện thoại (chưa có thì tạo mới), kích hoạt gói và gửi thông tin đăng nhập, link hóa đơn qua Zalo. Mỗi sản phẩm bán một gói.</div>
+        </div>
+        <div class="card-footer d-flex justify-content-end"><button class="btn btn-primary" type="submit">@UiIcon.Render("device-floppy")<span>Lưu sản phẩm bán</span></button></div>
+    </form>
+}

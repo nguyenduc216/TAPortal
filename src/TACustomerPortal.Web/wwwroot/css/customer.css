@@ -1333,9 +1333,14 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-sale__desc { white-space: pre-wrap; color: var(--cp-ink-2); font-size: 14px; line-height: 1.55; padding: 12px 14px; border-radius: 12px; background: var(--cp-surface-2); }
 .cp-sale__total { display: flex; justify-content: space-between; align-items: baseline; margin: 4px 0 12px; padding-top: 10px; border-top: 1px dashed var(--cp-line); }
 .cp-sale__total strong { font-size: 20px; }
-/* Product form (operator 2026-12-03): the tick that turns on the product's QR and sale page sits in the card header. */
-.cp-sale-switch { display: flex; align-items: center; gap: 10px; margin: 0; cursor: pointer; }
-.cp-sale-switch h2 { margin: 0; }
+/* On/off switch (operator 2026-12-03: the product's QR and sale page, at the right of the card header). */
+.cp-switch { position: relative; display: inline-flex; flex: 0 0 auto; cursor: pointer; }
+.cp-switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.cp-switch__track { width: 44px; height: 24px; border-radius: 999px; background: #C7CED9; transition: background .18s ease; position: relative; }
+.cp-switch__track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(16,24,40,.25); transition: transform .18s ease; }
+.cp-switch input:checked + .cp-switch__track { background: var(--cp-green-500); }
+.cp-switch input:checked + .cp-switch__track::after { transform: translateX(20px); }
+.cp-switch input:focus-visible + .cp-switch__track { outline: 2px solid var(--cp-blue-500, #3B82F6); outline-offset: 2px; }
 
 /* SERVICE-PACKAGES phase 5: "Người dùng & workspace". */
 .cp-form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }

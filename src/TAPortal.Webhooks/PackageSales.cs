@@ -17,13 +17,16 @@ public sealed record PackageSaleLine(Guid PackageId, decimal Quantity, decimal A
 
 /// <summary>A paid order of T.A with package lines, and its buyer as T.A's customer record holds it.</summary>
 public sealed record PackageSaleOrder(Guid OrderId, Guid SellerCustomerId, string OrderNo, string? Token, string? BuyerName, string? BuyerLegalName,
-    string? BuyerTaxCode, string? BuyerPhone, string? BuyerZalo, string? BuyerEmail, string? BuyerAddress, string? BuyerType, IReadOnlyList<PackageSaleLine> Lines);
+    string? BuyerTaxCode, string? BuyerPhone, string? BuyerZalo, string? BuyerEmail, string? BuyerAddress, string? BuyerType, IReadOnlyList<PackageSaleLine> Lines,
+    string? Username = null);
 
 /// <summary>A Hóa đơn tự động account: the company and its owner user.</summary>
 public sealed record PackageSaleAccount(Guid CustomerId, Guid UserId, string Username, string CompanyName);
 
 /// <summary>What a new account is made from (the buyer details of the order).</summary>
-public sealed record PackageSaleSignup(string? TaxCode, string CompanyName, string CustomerType, string? Address, string ContactName, string? Email, string? Phone, string PasswordHash);
+/// <summary>Username: the sign-in name the buyer chose on the sale page (used when still free; else the phone).</summary>
+public sealed record PackageSaleSignup(string? TaxCode, string CompanyName, string CustomerType, string? Address, string ContactName, string? Email, string? Phone, string PasswordHash,
+    string? Username = null);
 
 public interface IPackageSaleStore
 {
@@ -125,7 +128,8 @@ public sealed class PackageSaleActivator(IPackageSaleStore store, IServicePackag
             password = PasswordPolicy.GenerateTemporary();
             var name = (tax is not null ? order.BuyerLegalName : null) ?? order.BuyerName ?? ("Khách " + phone);
             var (created, error) = await store.CreateAccountAsync(new PackageSaleSignup(tax, name, PackageSaleText.CustomerType(order.BuyerType, tax), order.BuyerAddress,
-                order.BuyerName ?? name, order.BuyerEmail, phone, new PasswordService().Hash(password)), ct);
+                order.BuyerName ?? name, order.BuyerEmail, phone, new PasswordService().Hash(password),
+                order.Username is { } u && UsernameRules.IsValid(u) ? u : null), ct);
             if (created is null) return await FailAsync(order, null, false, "Không tạo được tài khoản: " + error, ct);
             account = created;
         }
@@ -222,16 +226,20 @@ public sealed class SqlPackageSaleStore(IConfiguration configuration) : IPackage
         // Before migration 097 there is nothing to do rather than an error every half minute.
         await using (var check = Command(cn, "SELECT CASE WHEN OBJECT_ID(N'dbo.PackageSaleActivations', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.CustomerProducts', N'ServicePackageId') IS NOT NULL THEN 1 ELSE 0 END", null))
             if (Convert.ToInt32(await check.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) != 1) return [];
+        bool requests;
+        await using (var probe = Command(cn, "SELECT CASE WHEN OBJECT_ID(N'dbo.PackageSaleRequests', N'U') IS NULL THEN 0 ELSE 1 END", null))
+            requests = Convert.ToInt32(await probe.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) == 1;
         var args = new List<(string, object?)> { ("@since", sinceUtc) };
         var names = sellerTaxCodes.Select((code, i) => { args.Add(("@tax" + i, code)); return "@tax" + i; }).ToList();
         await using var cmd = Command(cn, $"""
 SELECT o.Id,o.CustomerId,o.OrderNo,o.PublicToken,b.Name,b.LegalName,b.TaxCode,b.Phone,b.Zalo,b.Email,b.Address,b.BuyerType,
- l.Quantity,l.AmountBeforeTax+l.TaxAmount,p.ServicePackageId
+ l.Quantity,l.AmountBeforeTax+l.TaxAmount,p.ServicePackageId,{(requests ? "r.Username" : "CAST(NULL AS varchar(100))")}
 FROM dbo.CustomerOrders o
 JOIN dbo.Customers c ON c.Id=o.CustomerId AND c.IsDeleted=0
 JOIN dbo.CustomerOrderLines l ON l.OrderId=o.Id
 JOIN dbo.CustomerProducts p ON p.Id=l.ProductId AND p.CustomerId=o.CustomerId AND p.ServicePackageId IS NOT NULL
 LEFT JOIN dbo.CustomerBuyers b ON b.Id=o.ContactId AND b.CustomerId=o.CustomerId
+{(requests ? "LEFT JOIN dbo.PackageSaleRequests r ON r.OrderId=o.Id" : "")}
 WHERE o.Status='PAID' AND o.PaidAt>=@since AND c.TaxCode IN ({string.Join(",", names)})
   AND NOT EXISTS (SELECT 1 FROM dbo.PackageSaleActivations a WHERE a.OrderId=o.Id)
 ORDER BY o.PaidAt, o.Id, l.LineNumber
@@ -244,7 +252,7 @@ ORDER BY o.PaidAt, o.Id, l.LineNumber
             var line = new PackageSaleLine(r.GetGuid(14), r.GetDecimal(12), r.GetDecimal(13));
             var id = r.GetGuid(0);
             if (orders.Count > 0 && orders[^1].OrderId == id) { orders[^1] = orders[^1] with { Lines = [.. orders[^1].Lines, line] }; continue; }
-            orders.Add(new(id, r.GetGuid(1), r.GetString(2), S(3), S(4), S(5), S(6), S(7), S(8), S(9), S(10), S(11), [line]));
+            orders.Add(new(id, r.GetGuid(1), r.GetString(2), S(3), S(4), S(5), S(6), S(7), S(8), S(9), S(10), S(11), [line], S(15)));
         }
         return orders;
     }
@@ -296,7 +304,9 @@ WHERE c.IsDeleted=0 AND
                 do code = "CN" + System.Security.Cryptography.RandomNumberGenerator.GetInt32(10_000_000, 100_000_000).ToString(CultureInfo.InvariantCulture);
                 while (await Exists("SELECT 1 FROM dbo.Customers WITH (UPDLOCK, HOLDLOCK) WHERE Code=@v AND IsDeleted=0", code));
             // The sign-in name is the Zalo phone (else the tax code): easy to remember; a number is added when it is taken.
-            var baseName = x.Phone ?? x.TaxCode ?? "user";
+            // Operator 2026-12-03: the name chosen on the sale page first (when still free).
+            var baseName = x.Username is { } chosen && !await Exists("SELECT 1 FROM dbo.Users WITH (UPDLOCK, HOLDLOCK) WHERE (NormalizedUsername=@v OR NormalizedEmail=@v) AND IsDeleted=0", chosen.ToUpperInvariant())
+                ? chosen : x.Phone ?? x.TaxCode ?? "user";
             var username = baseName;
             for (var n = 2; await Exists("SELECT 1 FROM dbo.Users WITH (UPDLOCK, HOLDLOCK) WHERE (NormalizedUsername=@v OR NormalizedEmail=@v) AND IsDeleted=0", username.ToUpperInvariant()); n++)
                 username = baseName + "_" + n.ToString(CultureInfo.InvariantCulture);

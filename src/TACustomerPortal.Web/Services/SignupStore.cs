@@ -15,6 +15,8 @@ public interface ISignupStore
     Task<SignupResult> RegisterAsync(SignupRequest request);
     /// <summary>Operator 2026-12-03: whether a sign-in name is taken (as a username or another account's email), for the live check.</summary>
     Task<bool> UsernameTakenAsync(string username) => Task.FromResult(false);
+    /// <summary>Operator 2026-12-03: the sign-in name of the account owned by this phone (a verified Zalo phone only), if any.</summary>
+    Task<string?> OwnerUsernameByPhoneAsync(string phone) => Task.FromResult<string?>(null);
 }
 
 /// <summary>
@@ -92,6 +94,21 @@ public sealed class SqlSignupStore(IConfiguration configuration) : ISignupStore
             await tx.RollbackAsync();
             return new(ex.Message.Contains("Users", StringComparison.OrdinalIgnoreCase) ? SignupOutcome.EmailTaken : SignupOutcome.TaxCodeTaken);
         }
+    }
+
+    public async Task<string?> OwnerUsernameByPhoneAsync(string phone)
+    {
+        await using var cn = new SqlConnection(configuration["Database:ConnectionString"] ?? throw new InvalidOperationException("Configure Database__ConnectionString"));
+        await cn.OpenAsync();
+        await using var cmd = new SqlCommand("""
+SELECT TOP (1) u.Username FROM dbo.Users u
+JOIN dbo.CustomerPortalMemberships m ON m.UserId=u.Id AND m.IsActive=1 AND m.PortalRole='OWNER'
+JOIN dbo.Customers c ON c.Id=m.CustomerId AND c.IsDeleted=0
+WHERE u.IsDeleted=0 AND u.IsActive=1 AND u.Phone IN (@p,@p84) ORDER BY m.CreatedAt
+""", cn);
+        cmd.Parameters.AddWithValue("@p", phone);
+        cmd.Parameters.AddWithValue("@p84", phone.Length == 10 ? "84" + phone[1..] : phone);
+        return await cmd.ExecuteScalarAsync() as string;
     }
 
     public async Task<bool> UsernameTakenAsync(string username)

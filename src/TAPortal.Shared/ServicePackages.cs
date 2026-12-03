@@ -240,6 +240,12 @@ public static class ServicePackageRules
     public static string Local(DateTime? utc, string format = "dd/MM/yyyy HH:mm") => utc is DateTime d ? d.AddHours(7).ToString(format, CultureInfo.InvariantCulture) : "—";
 }
 
+/// <summary>
+/// Operator 2026-12-03: a product of T.A's Hóa đơn tự động catalogue (the company sharing the system Zalo OA) that can sell a
+/// package; <see cref="PackageId"/> is the package it sells now, if any.
+/// </summary>
+public sealed record PackageSaleProduct(Guid Id, string SellerName, string Name, decimal Price, bool PriceIncludesTax, bool SalePageOn, bool IsActive, Guid? PackageId);
+
 public enum ServicePackageSaveOutcome { Saved, NotFound, CodeTaken, AuditUnavailable }
 public enum ServicePurchaseOutcome { Done, NotFound, NotPending, PackageUnavailable, AuditUnavailable }
 
@@ -270,6 +276,11 @@ public interface IServicePackageStore
     /// The counting and stopping of SERVICE-PACKAGES phases 2-4 check this.
     /// </summary>
     Task<bool> IsUnlimitedAsync(Guid customerId) => Task.FromResult(false);
+
+    /// <summary>Operator 2026-12-03 (T.A Portal only): the products of these sellers that can sell a package (migration 098).</summary>
+    Task<IReadOnlyList<PackageSaleProduct>> SaleProductsAsync(IReadOnlySet<string> sellerTaxCodes) => Task.FromResult<IReadOnlyList<PackageSaleProduct>>([]);
+    /// <summary>The product (of these sellers) that sells the package; null: none. Audited.</summary>
+    Task<bool> SetSaleProductAsync(Guid packageId, Guid? productId, IReadOnlySet<string> sellerTaxCodes, Guid actor) => Task.FromResult(false);
     /// <summary>The service account (workspace holding the shared packages) of a workspace; itself by default.</summary>
     Task<Guid> AccountOfAsync(Guid customerId) => Task.FromResult(customerId);
     Task SetUnlimitedAsync(Guid customerId, bool unlimited, Guid actor) => Task.CompletedTask;
@@ -558,6 +569,54 @@ WHERE Id=@id AND Status='PENDING'
             return ServicePurchaseOutcome.Done;
         }
         catch (AuditUnavailableException) { await tx.RollbackAsync(); return ServicePurchaseOutcome.AuditUnavailable; }
+    }
+
+    public async Task<IReadOnlyList<PackageSaleProduct>> SaleProductsAsync(IReadOnlySet<string> sellerTaxCodes)
+    {
+        if (sellerTaxCodes.Count == 0) return [];
+        await using var cn = Connection();
+        await cn.OpenAsync();
+        await using var cmd = new SqlCommand("", cn);
+        var names = sellerTaxCodes.Select((code, i) => { cmd.Parameters.AddWithValue("@t" + i, code); return "@t" + i; }).ToList();
+        cmd.CommandText = $"""
+IF COL_LENGTH(N'dbo.CustomerProducts', N'ServicePackageId') IS NOT NULL
+EXEC sp_executesql N'SELECT p.Id,c.Name,p.Name,p.Price,p.PriceIncludesTax,p.SalePageOn,p.IsActive,p.ServicePackageId
+FROM dbo.CustomerProducts p JOIN dbo.Customers c ON c.Id=p.CustomerId AND c.IsDeleted=0
+WHERE c.TaxCode IN ({string.Join(",", names)}) ORDER BY p.IsActive DESC, p.Name', N'{string.Join(",", names.Select(n => n + " varchar(20)"))}', {string.Join(",", names.Select(n => n + "=" + n))}
+""";
+        var list = new List<PackageSaleProduct>();
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+            list.Add(new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetDecimal(3), r.GetBoolean(4), r.GetBoolean(5), r.GetBoolean(6), r.IsDBNull(7) ? null : r.GetGuid(7)));
+        return list;
+    }
+
+    public async Task<bool> SetSaleProductAsync(Guid packageId, Guid? productId, IReadOnlySet<string> sellerTaxCodes, Guid actor)
+    {
+        if (sellerTaxCodes.Count == 0) return false;
+        if (productId is Guid chosen && !(await SaleProductsAsync(sellerTaxCodes)).Any(p => p.Id == chosen)) return false;
+        await using var cn = Connection();
+        await cn.OpenAsync();
+        await using var tx = (SqlTransaction)await cn.BeginTransactionAsync();
+        try
+        {
+            await using (var cmd = new SqlCommand("""
+EXEC sp_executesql N'UPDATE dbo.CustomerProducts SET ServicePackageId=NULL WHERE ServicePackageId=@pkg;
+IF @product IS NOT NULL UPDATE dbo.CustomerProducts SET ServicePackageId=@pkg,UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@actor WHERE Id=@product;',
+ N'@pkg uniqueidentifier, @product uniqueidentifier, @actor uniqueidentifier', @pkg=@pkg, @product=@product, @actor=@actor
+""", cn, tx))
+            {
+                cmd.Parameters.AddWithValue("@pkg", packageId);
+                cmd.Parameters.AddWithValue("@product", (object?)productId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@actor", actor);
+                await cmd.ExecuteNonQueryAsync();
+            }
+            await AuditSql.WriteOrThrowAsync(cn, tx, RequireAudit, actor, "SERVICE_PACKAGE_SALE_PRODUCT_SET", "dbo.ServicePackages", packageId.ToString(), "{}",
+                AuditSql.Json(("productId", productId)), null);
+            await tx.CommitAsync();
+            return true;
+        }
+        catch (AuditUnavailableException) { await tx.RollbackAsync(); return false; }
     }
 
     public async Task<ServicePurchaseOutcome> CancelAsync(Guid id, Guid? customerId, string? reason, Guid actor)
