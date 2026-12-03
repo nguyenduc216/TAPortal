@@ -48,3 +48,7 @@ Operator 2026-12-04: "Chỉnh sửa trang này cho phép xem hóa đơn online b
 - File: ADD Views/PayLookup/Viewer.cshtml; MODIFY Controllers/PayLookupController.cs, Models/PaymentModels.cs,
   tests SafePayLookupTests.cs, SafeReleaseRegressionTests.cs (thêm PayLookup.ViewerPdfFile:GET vào danh sách route công khai).
 - Build 0 lỗi; Safe* 1118/1118 đạt.
+- Deploy invoice eff5934 (2026-12-04): DEPLOYED. Artifact 46486b185a814fa8cbaf493a73fa84da8c39253d10f16a843ec73f262070fd47,
+  package 392D524669EE97E0DFE322E65F7488936C46AD2F3B73D609275E30F429ACE43E.
+- Kiểm tra trang thật: /pay còn 2 nút view/download; /pay/xem/<khóa 48 hex không có>.pdf → 404; khóa sai định dạng không khớp
+  route (chuyển đăng nhập); /lib/pdfjs/pdf.min.js và pdf.worker.min.js → 200. Xem một hóa đơn thật cần operator nhập captcha.
