@@ -39,3 +39,7 @@ Operator 2026-12-03: tự kích hoạt gói, gửi thông tin mật khẩu kèm 
 - Merge SHA:
 
 ## Rủi ro, quyết định và việc còn lại
+- Deploy 2766cf9 (gộp main có SERVICE-PACKAGES giai đoạn 5): invoice, webhooks, portal DEPLOYED 2026-12-03T01:09Z, health 200; main = 2766cf9.
+- One-off dữ liệu 990 (verify 990, rollback 991; dùng số 9xx để không trùng phiên khác): gắn 3 sản phẩm gói của T.A với gói CO-BAN/TIEU-CHUAN/DOANH-NGHIEP; EXECUTED 2026-12-03T01:11:42Z, không commit.
+- Chưa kiểm chứng trên Zalo thật: định dạng tin có nút (oa.open.url) của Zalo; nếu Zalo từ chối, hệ thống tự gửi lại dạng chữ kèm link.
+- Đơn kích hoạt lỗi (FAILED) không tự chạy lại để tránh cấp gói hai lần; T.A cấp tay trong Portal.
