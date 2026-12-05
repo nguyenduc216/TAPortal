@@ -89,7 +89,7 @@ public sealed partial class ProductSales(IPaymentStore store, IOrderPageStore pa
         if (order is null)
         {
             var settings = await store.SettingsAsync(customerId);
-            var line = OrderMath.LineWithTax(1, product.Name, product.UnitName, input.Quantity, product.PriceWithTax, product.TaxRateCode) with { ProductId = product.Id };
+            var line = OrderMath.LineWithTax(1, product.Name, product.UnitName, input.Quantity, product.SalePriceWithTax, product.TaxRateCode) with { ProductId = product.Id };
             var created = await store.CreateOrderAsync(customerId, new NewOrder(contact.Id, bank.Id, product.Name, settings.DefaultQrExpireMinutes, true, [line],
                 PricesIncludeTax: true, InvoiceIssueMode: mode), Actor);
             await store.AddOrderEventAsync(new OrderEvent(customerId, created.Id, OrderEventKinds.SalePage, Actor: "Khách tự đặt qua trang bán hàng",

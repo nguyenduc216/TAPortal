@@ -15,7 +15,12 @@
             @* Operator 2026-12-01: the box shows 200.000 (thousands dots); the hidden input carries the plain number. *@
             <div class="cp-field"><label class="cp-label" for="Price" data-cp-product-price-label>@(i.PriceIncludesTax ? "Đơn giá gồm VAT (₫)" : "Đơn giá chưa VAT (₫)")</label><div class="cp-input-wrap">@UiIcon.Render("report-money")<input class="cp-input cp-num" id="Price" value="@i.Price?.ToString("#,0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))" type="text" inputmode="numeric" autocomplete="off" required data-cp-price-view /><input type="hidden" name="Price" value="@i.Price?.ToString("0", System.Globalization.CultureInfo.InvariantCulture)" data-cp-price /></div><span class="cp-error">@Html.ValidationMessage("Price")</span><label class="cp-check" style="margin-top:6px"><input type="checkbox" name="PriceIncludesTax" value="true" checked="@i.PriceIncludesTax" data-cp-product-includes-tax /><span>Đơn giá đã gồm VAT</span></label><input type="hidden" name="PriceIncludesTax" value="false" /></div>
             <div class="cp-field"><label class="cp-label" for="TaxRate">Thuế suất</label><select class="cp-input cp-input--plain" id="TaxRate" name="TaxRate">@foreach (var (code, label) in OrderMath.TaxRates) {<option value="@code" selected="@(code == i.TaxRate)">@label</option>}</select><span class="cp-error">@Html.ValidationMessage("TaxRate")</span></div>
-            <div class="cp-field"><span class="cp-label">Trạng thái</span><label class="cp-check"><input type="checkbox" name="IsActive" value="true" checked="@i.IsActive" /><span>Đang bán (hiện khi chọn sản phẩm cho đơn hàng)</span></label><input type="hidden" name="IsActive" value="false" /></div>
+            <div class="cp-field"><span class="cp-label">Trạng thái</span><label class="cp-check"><input type="checkbox" name="IsActive" value="true" checked="@i.IsActive" /><span>Đang bán (hiện khi chọn sản phẩm cho đơn hàng)</span></label><input type="hidden" name="IsActive" value="false" />
+                @* Operator 2026-12-05: listed on the company's storefront; it links to the product's sale page, which this turns on. *@
+                <label class="cp-check" style="margin-top:6px"><input type="checkbox" name="ShowInStore" value="true" checked="@i.ShowInStore" data-cp-product-store /><span>Hiện trên <a asp-action="Store">trang gian hàng</a> (tự bật trang bán hàng)</span></label><input type="hidden" name="ShowInStore" value="false" /></div>
+            @* Operator 2026-12-05: a promotion - a lower price on the same VAT basis, with an optional short label. *@
+            <div class="cp-field"><label class="cp-label" for="PromoPriceView">Giá khuyến mãi (₫)</label><div class="cp-input-wrap">@UiIcon.Render("discount")<input class="cp-input cp-num" id="PromoPriceView" value="@i.PromoPrice?.ToString("#,0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))" type="text" inputmode="numeric" autocomplete="off" placeholder="Để trống nếu không khuyến mãi" data-cp-price-view /><input type="hidden" name="PromoPrice" value="@i.PromoPrice?.ToString("0", System.Globalization.CultureInfo.InvariantCulture)" data-cp-price /></div><div class="cp-hint">Thấp hơn đơn giá, cùng cách tính VAT. Trang bán hàng và gian hàng bán theo giá này, giá gốc hiện gạch ngang.</div><span class="cp-error">@Html.ValidationMessage("PromoPrice")</span></div>
+            <div class="cp-field"><label class="cp-label" for="PromoLabel">Nhãn khuyến mãi</label><div class="cp-input-wrap">@UiIcon.Render("discount")<input class="cp-input" id="PromoLabel" name="PromoLabel" value="@i.PromoLabel" maxlength="100" placeholder="Ví dụ: Giảm 20% đến hết tháng, Mua 2 tặng 1" /></div><span class="cp-error">@Html.ValidationMessage("PromoLabel")</span></div>
             @* Operator 2026-12-03: the details shown on the product's sale page. *@
             <div class="cp-field cp-span"><label class="cp-label" for="Description">Mô tả sản phẩm</label><div class="cp-input-wrap cp-input-wrap--top">@UiIcon.Render("file-text")<textarea class="cp-input" id="Description" name="Description" rows="4" maxlength="2000" placeholder="Chi tiết sản phẩm, quyền lợi, thời hạn... hiện trên trang bán hàng">@i.Description</textarea></div><span class="cp-error">@Html.ValidationMessage("Description")</span></div>
 
@@ -28,11 +33,37 @@
                     </span>
                     <div class="cp-logo-picker__body">
                         <input type="file" name="image" accept="@LogoUpload.Accept" aria-label="Chọn ảnh sản phẩm" data-cp-logo-input />
-                        <div class="cp-hint">Hiện khi chọn sản phẩm cho đơn hàng. PNG, JPG hoặc WEBP, tối đa 1 MB.</div>
+                        <div class="cp-hint">Ảnh chính: hiện khi chọn sản phẩm cho đơn hàng và là ảnh đầu tiên trên trang bán hàng. PNG, JPG hoặc WEBP, tối đa 1 MB.</div>
                         @if (Model.ImageVersion is not null) {<label class="cp-check"><input type="checkbox" name="removeImage" value="true" /> <span>Xóa ảnh hiện tại</span></label>}
                         <span class="cp-error">@Html.ValidationMessage("Image")</span>
                     </div>
                 </div>
+            </div>
+            @{ var pictures = Model.Pictures ?? []; }
+            @* Operator 2026-12-05: more pictures of the product; the sale page shows them all as a slide after the main one. *@
+            <div class="cp-field cp-span" data-cp-product-pictures>
+                <span class="cp-label">Ảnh phụ (@pictures.Count / @ProductEditVm.MaxPictures)</span>
+                @if (pictures.Count > 0)
+                {
+                    <div class="cp-pictures">
+                        @foreach (var pic in pictures)
+                        {
+                            <label class="cp-pictures__item" title="Tích để xóa ảnh này">
+                                <img src="@Url.Action("Picture", new { id = i.Id, pictureId = pic.Id })" alt="Ảnh phụ" loading="lazy" data-cp-product-picture />
+                                <span class="cp-check"><input type="checkbox" name="removePictures" value="@pic.Id" /><span>Xóa</span></span>
+                            </label>
+                        }
+                    </div>
+                }
+                @if (pictures.Count < ProductEditVm.MaxPictures)
+                {
+                    <label class="cp-upload" for="productPictures">
+                        <input id="productPictures" class="cp-upload__input" type="file" name="pictures" multiple accept="@LogoUpload.Accept" data-cp-product-pictures-input />
+                        <span class="cp-upload__icon">@UiIcon.Render("upload")</span>
+                        <span class="cp-upload__text"><strong>Thêm ảnh phụ</strong><small>Chọn một hoặc nhiều ảnh, mỗi ảnh tối đa 1 MB</small></span>
+                    </label>
+                }
+                <span class="cp-error">@Html.ValidationMessage("Pictures")</span>
             </div>
         </div>
     </div>

@@ -979,7 +979,10 @@ public sealed class SafeCustomerPaymentsTests
                 services.RemoveAll<IPaymentStore>();
                 services.AddSingleton<IPaymentStore>(s);
                 services.RemoveAll<IProductStore>();
-                services.AddSingleton<IProductStore>(new SafeCustomerProductsTests.MemoryProductStore(s));
+                var productStore = new SafeCustomerProductsTests.MemoryProductStore(s);
+                services.AddSingleton<IProductStore>(productStore);
+                services.RemoveAll<IStorefrontStore>();
+                services.AddSingleton<IStorefrontStore>(new SafeStorefrontTests.MemoryStorefrontStore(productStore));
                 var pages = new MemoryOrderPageStore(s);
                 services.AddSingleton(pages);
                 services.RemoveAll<TAPortal.Integrations.Branding.ILogoStore>();

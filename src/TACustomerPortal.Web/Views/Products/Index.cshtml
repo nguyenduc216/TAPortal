@@ -4,6 +4,25 @@
     ViewData["Eyebrow"] = "Thanh toán";
     ViewData["Subtitle"] = "Danh mục sản phẩm, dịch vụ để chọn nhanh khi tạo đơn hàng. Đơn giá là giá tham khảo đã gồm VAT; giá riêng của từng khách được lưu khi tạo đơn.";
 }
+@{
+    var listed = Model.Products.Count(p => p.IsActive && p.ShowInStore);
+}
+@* Operator 2026-12-05: the company's public storefront, set up from here. *@
+<section class="cp-card cp-store-strip" style="margin-bottom:14px" data-cp-store-card>
+    <span class="cp-blob cp-blob--blue">@UiIcon.Render("building-store")</span>
+    <div class="cp-store-strip__text">
+        <strong>Trang gian hàng</strong>
+        @if (Model.StoreUrl is string storeUrl)
+        {
+            <span class="cp-muted">Đang mở · @listed sản phẩm · <a href="@storeUrl" target="_blank" rel="noopener" data-ta-hard data-cp-store-open>@storeUrl.Replace("https://", "")</a></span>
+        }
+        else
+        {
+            <span class="cp-muted">Một trang công khai như trang Facebook của doanh nghiệp: ảnh bìa, logo, hotline và danh sách sản phẩm để khách tìm, xem giá và đặt mua.</span>
+        }
+    </div>
+    <a class="cp-btn @(Model.StoreUrl is null ? "cp-btn--primary" : "cp-btn--ghost")" asp-action="Store">@UiIcon.Render(Model.StoreUrl is null ? "plus" : "settings")<span>@(Model.StoreUrl is null ? "Tạo trang gian hàng" : "Thiết lập gian hàng")</span></a>
+</section>
 <section class="cp-card">
     <div class="cp-toolbar">
         <div class="cp-search">@UiIcon.Render("search")<input class="cp-input" type="search" aria-label="Tìm sản phẩm" placeholder="Tìm theo tên, đơn vị tính..." oninput="taFilterRows(this.value,'productsTable')" /></div>
@@ -24,10 +43,10 @@
                     <tr data-ta-row>
                         <td><div class="cp-party">@if (p.ImageAt is DateTime at) {<img class="cp-product-thumb" src="@Url.Action("Image", new { id = p.Id })?v=@LogoImage.Version(at)" alt="" loading="lazy" />} else {<span class="cp-product-thumb cp-product-thumb--empty" aria-hidden="true">@UiIcon.Render("photo")</span>}<strong>@p.Name</strong></div></td>
                         <td>@(p.UnitName ?? "—")</td>
-                        <td class="cp-num">@PaymentText.Money(p.Price)<small class="cp-muted" style="display:block">@(p.PriceIncludesTax ? "gồm VAT" : "chưa VAT")</small></td>
+                        <td class="cp-num">@if (p.HasPromo) {<span data-cp-product-promo>@PaymentText.Money(p.PromoPrice!.Value)</span><s class="cp-muted" style="display:block;font-size:12px">@PaymentText.Money(p.Price)</s>} else {@PaymentText.Money(p.Price)}<small class="cp-muted" style="display:block">@(p.PriceIncludesTax ? "gồm VAT" : "chưa VAT")</small></td>
                         <td>@OrderMath.TaxRates.FirstOrDefault(t => t.Code == p.TaxRateCode).Label</td>
                         <td>@(p.CustomPrices > 0 ? $"{p.CustomPrices} khách" : "—")</td>
-                        <td><span class="cp-badge @(p.IsActive ? "cp-badge--green" : "cp-badge--soft")">@(p.IsActive ? "Đang bán" : "Ngừng bán")</span></td>
+                        <td><span class="cp-badge @(p.IsActive ? "cp-badge--green" : "cp-badge--soft")">@(p.IsActive ? "Đang bán" : "Ngừng bán")</span>@if (p.ShowInStore && p.IsActive) {<span class="cp-badge cp-badge--soft" style="margin-left:4px" data-cp-product-in-store>Gian hàng</span>}</td>
                         <td class="cp-actions">
                             @if (Model.CanManage)
                             {

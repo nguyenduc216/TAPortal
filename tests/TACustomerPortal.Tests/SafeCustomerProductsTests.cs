@@ -490,7 +490,21 @@ public sealed class SafeCustomerProductsTests
             return p;
         }
 
-        private Product With(Product p) => p with { ImageAt = Images.TryGetValue(p.Id, out var i) ? i.UpdatedAt : null, CustomPrices = Prices.Keys.Count(k => k.Product == p.Id) };
+        private Product With(Product p) => p with { ImageAt = Images.TryGetValue(p.Id, out var i) ? i.UpdatedAt : null, CustomPrices = Prices.Keys.Count(k => k.Product == p.Id),
+            SaleToken = SaleTokens.TryGetValue(p.Id, out var t) ? t : null };
+
+        public List<(Guid Customer, Guid Product, ProductPicture Picture, LogoImage Image)> Pictures { get; } = [];
+        public Task<IReadOnlyList<ProductPicture>> PicturesAsync(Guid customerId, Guid productId) =>
+            Task.FromResult<IReadOnlyList<ProductPicture>>(Pictures.Where(x => x.Customer == customerId && x.Product == productId).Select(x => x.Picture).ToList());
+        public Task<LogoImage?> PictureAsync(Guid customerId, Guid productId, Guid pictureId) =>
+            Task.FromResult(Pictures.Where(x => x.Customer == customerId && x.Product == productId && x.Picture.Id == pictureId).Select(x => x.Image).FirstOrDefault());
+        public Task SavePicturesAsync(Guid customerId, Guid productId, IReadOnlyList<LogoImage> add, IReadOnlyCollection<Guid> remove, Guid actor)
+        {
+            if (!Products.Any(p => p.Customer == customerId && p.Product.Id == productId)) return Task.CompletedTask;
+            Pictures.RemoveAll(x => x.Customer == customerId && x.Product == productId && remove.Contains(x.Picture.Id));
+            foreach (var image in add) Pictures.Add((customerId, productId, new ProductPicture(Guid.NewGuid(), DateTime.UtcNow), image));
+            return Task.CompletedTask;
+        }
 
         public Task<IReadOnlyList<Product>> ProductsAsync(Guid customerId) =>
             Task.FromResult<IReadOnlyList<Product>>(Products.Where(p => p.Customer == customerId).Select(p => With(p.Product)).ToList());

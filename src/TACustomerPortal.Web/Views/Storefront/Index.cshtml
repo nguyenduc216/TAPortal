@@ -1,0 +1,111 @@
+@model TACustomerPortal.Web.Controllers.StorefrontPageVm
+@{
+    // Public storefront (operator 2026-12-05): laid out like a Facebook page - cover, round logo, name and the public details -
+    // then the listed products with picture, name, price and promotion, searchable by name. Its own shell like /sp and /pay.
+    Layout = null;
+    var s = Model.Store;
+    var self = "/gian-hang/" + Model.Slug;
+    var accent = BankStandee.Color(s.Store.AccentColor, BankStandee.DefaultAccent);
+    var onAccent = BankStandee.TextOn(accent);
+    var initial = s.Name.Trim() is { Length: > 0 } n ? n[..1].ToUpperInvariant() : "?";
+    var hotlineDial = s.Hotline is { } h ? new string(h.Where(c => char.IsDigit(c) || c == '+').ToArray()) : null;
+}
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" type="image/png" href="~/images/favicon-32x32.png" />
+    <meta name="theme-color" content="@accent" />
+    <title>@s.Name · Gian hàng</title>
+    <meta name="description" content="@(s.Store.Tagline ?? $"Sản phẩm của {s.Name}")" />
+    <meta property="og:title" content="@s.Name" />
+    <meta property="og:description" content="@(s.Store.Tagline ?? $"{s.Products.Count} sản phẩm · đặt mua và thanh toán bằng mã QR")" />
+    @if (s.Store.BannerAt is not null) {<meta property="og:image" content="@(ViewData["Self"])/banner" />}
+    <link rel="stylesheet" href="~/css/customer.css" asp-append-version="true" />
+</head>
+<body class="cp cp-store-body">
+<main class="cp-store" style="--st-accent:@accent;--st-on:@onAccent" data-cp-store>
+    <header class="cp-store__hero">
+        <div class="cp-store__cover @(s.Store.BannerAt is null ? "is-empty" : null)">
+            @if (s.Store.BannerAt is DateTime bannerAt) {<img src="@self/banner?v=@LogoImage.Version(bannerAt)" alt="Ảnh bìa @s.Name" data-cp-store-banner />}
+        </div>
+        <div class="cp-store__identity">
+            <span class="cp-store__avatar">@if (Model.LogoVersion is string logo) {<img src="@self/logo?v=@logo" alt="Logo @s.Name" />} else {<span>@initial</span>}</span>
+            <div class="cp-store__title">
+                <h1 data-cp-store-name>@s.Name</h1>
+                @if (s.Store.Tagline is { Length: > 0 } tagline) {<p class="cp-store__tagline">@tagline</p>}
+                <p class="cp-store__meta">@UiIcon.Render("building-store")<span>Gian hàng · @s.Products.Count sản phẩm</span></p>
+            </div>
+            @if (hotlineDial is { Length: > 0 }) {<a class="cp-store__call" href="tel:@hotlineDial" data-ta-hard>@UiIcon.Render("phone")<span>Gọi @s.Hotline</span></a>}
+        </div>
+    </header>
+
+    <div class="cp-store__body">
+        <aside class="cp-store__about" aria-label="Thông tin">
+            <h2>Giới thiệu</h2>
+            @if (s.Store.Intro is { Length: > 0 } intro) {<p class="cp-store__intro">@intro</p>}
+            <ul class="cp-store__facts">
+                @if (s.Hotline is { Length: > 0 } hotline) {<li data-cp-store-hotline>@UiIcon.Render("phone")<span>Hotline: <a href="tel:@hotlineDial" data-ta-hard><strong>@hotline</strong></a></span></li>}
+                @if (s.Address is { Length: > 0 } address) {<li>@UiIcon.Render("map-pin")<span>@address</span></li>}
+                @if (s.Email is { Length: > 0 } email) {<li>@UiIcon.Render("mail")<span><a href="mailto:@email" data-ta-hard>@email</a></span></li>}
+                @if (s.Store.Website is { Length: > 0 } web) {<li>@UiIcon.Render("world")<span><a href="@web" target="_blank" rel="noopener nofollow" data-ta-hard>@web.Replace("https://", "").Replace("http://", "").TrimEnd('/')</a></span></li>}
+                @if (s.Store.Facebook is { Length: > 0 } fb) {<li>@UiIcon.Render("brand-facebook")<span><a href="@fb" target="_blank" rel="noopener nofollow" data-ta-hard>Facebook</a></span></li>}
+                @if (s.Seller.TaxCode is { Length: > 0 } tax) {<li>@UiIcon.Render("receipt-tax")<span>MST: @tax</span></li>}
+            </ul>
+        </aside>
+
+        <section class="cp-store__products" aria-labelledby="storeProducts">
+            <div class="cp-store__bar">
+                <h2 id="storeProducts">Sản phẩm</h2>
+                <label class="cp-store__search">@UiIcon.Render("search")<input type="search" placeholder="Tìm sản phẩm theo tên..." aria-label="Tìm sản phẩm theo tên" autocomplete="off" data-cp-store-search /></label>
+            </div>
+            @if (s.Products.Count == 0)
+            {
+                <div class="cp-store__empty">@UiIcon.Render("package")<p>Gian hàng chưa có sản phẩm.</p></div>
+            }
+            else
+            {
+                <div class="cp-store__grid" data-cp-store-grid>
+                    @foreach (var p in s.Products)
+                    {
+                        <a class="cp-store-card" href="/sp/@p.SaleToken" data-cp-store-item data-name="@p.Name.ToLowerInvariant()" data-ta-hard>
+                            <span class="cp-store-card__img">
+                                @if (p.ImageAt is DateTime at) {<img src="/sp/@p.SaleToken/image?v=@LogoImage.Version(at)" alt="@p.Name" loading="lazy" />} else {<span aria-hidden="true">@UiIcon.Render("photo")</span>}
+                                @if (p.HasPromo) {<em class="cp-store-card__badge">−@(p.PromoPercent)%</em>}
+                            </span>
+                            <span class="cp-store-card__body">
+                                <strong class="cp-store-card__name">@p.Name</strong>
+                                @if (p.HasPromo && p.PromoLabel is { Length: > 0 } label) {<span class="cp-store-card__promo">@UiIcon.Render("discount")@label</span>}
+                                <span class="cp-store-card__price"><b>@PaymentText.Money(p.SalePriceWithTax)</b>@if (p.UnitName is { Length: > 0 } unit) {<small>/@unit</small>}</span>
+                                @if (p.HasPromo) {<s class="cp-store-card__was">@PaymentText.Money(p.PriceWithTax)</s>}
+                                <span class="cp-store-card__buy">@UiIcon.Render("qrcode")Đặt mua</span>
+                            </span>
+                        </a>
+                    }
+                </div>
+                <div class="cp-store__empty" hidden data-cp-store-none>@UiIcon.Render("search-off")<p>Không tìm thấy sản phẩm phù hợp.</p></div>
+            }
+            <p class="cp-store__note">Giá đã gồm VAT. Bấm vào sản phẩm để đặt mua và thanh toán bằng mã QR ngân hàng.</p>
+        </section>
+    </div>
+    <p class="cp-pay__maker"><a class="cp-maker" href="https://hoadontudong.vn" target="_blank" rel="noopener" data-ta-hard>Thiết kế bởi hệ thống hoadontudong.vn</a></p>
+</main>
+<script>
+    // Search by name, accents ignored ("ca phe" finds "Cà phê").
+    (() => {
+        const plain = v => (v || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").trim();
+        const input = document.querySelector("[data-cp-store-search]"), items = [...document.querySelectorAll("[data-cp-store-item]")];
+        const none = document.querySelector("[data-cp-store-none]");
+        items.forEach(i => i.dataset.key = plain(i.dataset.name));
+        input?.addEventListener("input", () => {
+            const q = plain(input.value);
+            let shown = 0;
+            items.forEach(i => { const hit = !q || i.dataset.key.includes(q); i.hidden = !hit; if (hit) shown++; });
+            if (none) none.hidden = shown > 0;
+        });
+    })();
+</script>
+</body>
+</html>

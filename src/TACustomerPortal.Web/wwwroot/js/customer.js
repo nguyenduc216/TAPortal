@@ -1551,3 +1551,33 @@ document.addEventListener("submit", event => {
         clear(el.matches("label, .cp-input-wrap") ? el.querySelector("input, textarea, select") ?? el : el);
     });
 }
+
+// Trang gian hàng settings (operator 2026-12-05): the preview follows the name, tagline, colour and banner as they change;
+// delegated, so it works after a soft page swap.
+(() => {
+    const preview = () => document.querySelector("[data-cp-store-preview]");
+    const setColor = v => {
+        const color = document.querySelector("[data-cp-store-color]"), hex = document.querySelector("[data-cp-store-hex]"), pv = preview();
+        if (!color || !pv) return;
+        color.value = v; if (hex) hex.textContent = v.toUpperCase(); pv.style.setProperty("--st-accent", v);
+        document.querySelectorAll("[data-cp-store-preset]").forEach(b => b.classList.toggle("is-active", b.dataset.accent === v));
+    };
+    document.addEventListener("click", e => { const b = e.target.closest?.("[data-cp-store-preset]"); if (b) setColor(b.dataset.accent); });
+    document.addEventListener("input", e => {
+        const t = e.target;
+        if (t.matches?.("[data-cp-store-color]")) setColor(t.value);
+        else if (t.matches?.("[data-cp-store-slug]")) { const v = document.querySelector("[data-cp-store-slug-view]"); if (v) v.textContent = t.value.trim().toLowerCase(); }
+        else if (t.matches?.("[data-cp-store-input]")) {
+            const target = preview()?.querySelector(`[data-cp-store-pv="${t.dataset.cpStoreInput}"]`); if (!target) return;
+            const v = t.value.trim() || t.dataset.default || ""; target.textContent = v; target.hidden = !v;
+        }
+    });
+    document.addEventListener("change", e => {
+        const input = e.target;
+        if (!input.matches?.("[data-cp-store-banner-input]")) return;
+        const file = input.files?.[0], cover = preview()?.querySelector("[data-cp-store-cover]"); if (!file || !cover) return;
+        const name = document.querySelector("[data-cp-store-banner-name]"); if (name) name.textContent = file.name;
+        cover.classList.remove("is-empty"); cover.innerHTML = "";
+        const img = document.createElement("img"); img.src = URL.createObjectURL(file); img.alt = ""; cover.append(img);
+    });
+})();

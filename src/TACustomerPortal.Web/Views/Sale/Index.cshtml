@@ -5,7 +5,13 @@
     var p = Model.Sale.Product;
     var i = Model.Input;
     var self = "/sp/" + Model.Token;
-    var price = p.PriceWithTax;
+    // Operator 2026-12-05: the buyer pays the promotion when there is one; the full price is shown struck through.
+    var price = p.SalePriceWithTax;
+    var pictures = ViewData["Pictures"] as IReadOnlyList<ProductPicture> ?? [];
+    var slides = new List<string>();
+    if (p.ImageAt is not null) slides.Add(self + "/image");
+    slides.AddRange(pictures.Select(x => $"{self}/image/{x.Id}"));
+    var storeSlug = ViewData["StoreSlug"] as string;
 }
 <!doctype html>
 <html lang="vi">
@@ -25,12 +31,38 @@
 <main class="cp-pay">
     <article class="cp-pay__card" aria-labelledby="saleTitle" data-cp-sale>
         <section class="cp-pay__head">
-            <div class="cp-eyebrow">@Model.Sale.SellerName</div>
+            @if (storeSlug is not null)
+            {
+                <a class="cp-sale__back" href="/gian-hang/@storeSlug" data-cp-sale-store data-ta-hard>@UiIcon.Render("arrow-left")<span>Gian hàng @Model.Sale.SellerName</span></a>
+            }
+            else
+            {
+                <div class="cp-eyebrow">@Model.Sale.SellerName</div>
+            }
             <h1 id="saleTitle">@p.Name</h1>
         </section>
         <section class="cp-sale__product">
-            @if (p.ImageAt is not null) {<img class="cp-sale__img" src="@self/image" alt="@p.Name" />}
-            <div class="cp-sale__price"><strong data-cp-sale-price="@price.ToString(System.Globalization.CultureInfo.InvariantCulture)">@PaymentText.Money(price)</strong>@if (p.UnitName is { Length: > 0 } unit) {<span> / @unit</span>}<small>Giá đã gồm VAT</small></div>
+            @if (slides.Count == 1)
+            {
+                <img class="cp-sale__img" src="@slides[0]" alt="@p.Name" />
+            }
+            else if (slides.Count > 1)
+            {
+                @* Operator 2026-12-05: several pictures as a slide (swipe, arrows, dots). *@
+                <div class="cp-slider" data-cp-slider aria-roledescription="carousel" aria-label="Ảnh @p.Name">
+                    <div class="cp-slider__track" data-cp-slider-track>
+                        @for (var n = 0; n < slides.Count; n++)
+                        {
+                            <img class="cp-slider__slide" src="@slides[n]" alt="@p.Name - ảnh @(n + 1)" loading="@(n == 0 ? "eager" : "lazy")" data-cp-sale-picture />
+                        }
+                    </div>
+                    <button type="button" class="cp-slider__nav cp-slider__nav--prev" aria-label="Ảnh trước" data-cp-slider-prev>@UiIcon.Render("chevron-left")</button>
+                    <button type="button" class="cp-slider__nav cp-slider__nav--next" aria-label="Ảnh sau" data-cp-slider-next>@UiIcon.Render("chevron-right")</button>
+                    <div class="cp-slider__dots">@for (var n = 0; n < slides.Count; n++) {<button type="button" aria-label="Ảnh @(n + 1)" class="@(n == 0 ? "is-active" : null)" data-cp-slider-dot="@n"></button>}</div>
+                </div>
+            }
+            @if (p.HasPromo && p.PromoLabel is { Length: > 0 } promoLabel) {<div class="cp-sale__promo" data-cp-sale-promo>@UiIcon.Render("discount")<span>@promoLabel</span></div>}
+            <div class="cp-sale__price"><strong data-cp-sale-price="@price.ToString(System.Globalization.CultureInfo.InvariantCulture)">@PaymentText.Money(price)</strong>@if (p.UnitName is { Length: > 0 } unit) {<span> / @unit</span>}@if (p.HasPromo) {<s class="cp-sale__was" data-cp-sale-was>@PaymentText.Money(p.PriceWithTax)</s><em class="cp-sale__off">−@(p.PromoPercent)%</em>}<small>Giá đã gồm VAT</small></div>
             @if (p.Description is { Length: > 0 } description) {<div class="cp-sale__desc" data-cp-sale-desc>@description</div>}
         </section>
 
@@ -155,6 +187,18 @@
     </script>
 }
 <script src="~/js/customer.js" asp-append-version="true"></script>
+<script>
+    // Operator 2026-12-05: the picture slide - native horizontal scroll (swipe), arrows and dots follow it.
+    document.querySelectorAll("[data-cp-slider]").forEach(slider => {
+        const track = slider.querySelector("[data-cp-slider-track]"), dots = [...slider.querySelectorAll("[data-cp-slider-dot]")];
+        const index = () => Math.round(track.scrollLeft / track.clientWidth);
+        const go = n => track.scrollTo({ left: Math.max(0, Math.min(dots.length - 1, n)) * track.clientWidth, behavior: "smooth" });
+        slider.querySelector("[data-cp-slider-prev]")?.addEventListener("click", () => go(index() - 1));
+        slider.querySelector("[data-cp-slider-next]")?.addEventListener("click", () => go(index() + 1));
+        dots.forEach((d, n) => d.addEventListener("click", () => go(n)));
+        track.addEventListener("scroll", () => { const i = index(); dots.forEach((d, n) => d.classList.toggle("is-active", n === i)); }, { passive: true });
+    });
+</script>
 <script>
     // The total follows the quantity.
     (() => {
