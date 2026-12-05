@@ -145,6 +145,71 @@
         </li>
     </ol>
 
+    @* Operator 2026-12-05: the company's own OA answers followers - XM + phone check, then the storefront link. *@
+    <section class="cp-card" id="tu-tra-loi" style="margin-top:14px" data-cp-zalo-chat-guide>
+        <div class="cp-card__head"><span class="cp-blob">@UiIcon.Render("send")</span><h2>Zalo OA tự trả lời khách và mở gian hàng</h2></div>
+        <div class="cp-card__body">
+            <p>Cài thêm phần này thì khi khách bấm <strong>Quan tâm</strong> Zalo OA của bạn, OA tự mời khách xác minh số điện thoại, rồi gửi đường link <strong>gian hàng</strong> của doanh nghiệp để khách đặt mua và thanh toán bằng mã QR.</p>
+            <p style="margin:12px 0"><a class="cp-btn cp-btn--primary cp-btn--sm" href="https://hoadontudong.vn/huong-dan/#cai-zalo-oa" target="_blank" rel="noopener" data-cp-zalo-video>@UiIcon.Render("movie")<span>Xem video hướng dẫn</span></a></p>
+        </div>
+    </section>
+
+    <ol class="cp-guide__steps" start="8">
+        <li class="cp-card">
+            <div class="cp-card__head"><span class="cp-guide__num">8</span><h2>Điền ba ô cho chức năng tự trả lời</h2></div>
+            <div class="cp-card__body">
+                <p>Trên thẻ <strong>Zalo OA (tin ZNS)</strong> ở <a class="cp-link" asp-action="Index">Cài đặt thông báo</a>, ngoài App ID, Secret key và Refresh token ở bước 6:</p>
+                <div class="cp-table-wrap">
+                    <table class="cp-table">
+                        <thead><tr><th>Ô nhập</th><th>Lấy ở đâu</th></tr></thead>
+                        <tbody>
+                            <tr><td>OA Secret Key (webhook)</td><td>developers.zalo.me → ứng dụng của bạn → <strong>Webhook</strong>, mục OA Secret Key (xem bước 9). Dùng để hệ thống nhận tin nhắn khách gửi vào OA.</td></tr>
+                            <tr><td>Mã mẫu ZNS OTP</td><td>Không bắt buộc. Mẫu "Template xác thực" của OA bạn đã được Zalo duyệt, tham số tên <span class="cp-code">otp</span>. Để trống thì mã xác minh được gửi bằng Zalo OA của Hóa đơn tự động.</td></tr>
+                            <tr><td>Mã xác thực domain Zalo</td><td>Mã Zalo cấp khi xác thực domain webhook.hoadontudong.vn cho ứng dụng (bước 9).</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </li>
+
+        <li class="cp-card">
+            <div class="cp-card__head"><span class="cp-guide__num">9</span><h2>Cài Webhook bên Zalo</h2></div>
+            <div class="cp-card__body">
+                <ul class="cp-guide__list">
+                    <li>Vào <a class="cp-link" href="https://developers.zalo.me" target="_blank" rel="noopener">developers.zalo.me</a>, mở ứng dụng đã liên kết OA (bước 2), chọn mục <strong>Webhook</strong>.</li>
+                    <li>Đặt <strong>Webhook URL</strong>: <span class="cp-code" data-cp-zalo-webhook>https://webhook.hoadontudong.vn/zalo/oa</span></li>
+                    <li>Zalo yêu cầu xác thực domain: nhập mã xác thực Zalo cấp vào ô <strong>Mã xác thực domain Zalo</strong>, bấm <strong>Lưu kênh</strong>, rồi quay lại Zalo bấm xác thực.</li>
+                    <li>Bật hai sự kiện: <strong>Người dùng quan tâm OA</strong> (follow) và <strong>Người dùng gửi tin nhắn</strong> (user_send_text).</li>
+                    <li>Sao chép <strong>OA Secret Key</strong> trên trang Webhook, dán vào ô OA Secret Key trong Hóa đơn tự động, bấm <strong>Lưu kênh</strong> và tích <strong>Bật kênh này</strong>.</li>
+                </ul>
+            </div>
+        </li>
+
+        <li class="cp-card">
+            <div class="cp-card__head"><span class="cp-guide__num">10</span><h2>Bật gian hàng</h2></div>
+            <div class="cp-card__body">
+                <ul class="cp-guide__list">
+                    <li>Mở <a class="cp-link" asp-controller="Products" asp-action="Store">Trang gian hàng</a> (mục Sản phẩm), bật gian hàng và điền giới thiệu doanh nghiệp.</li>
+                    <li>Ở danh sách sản phẩm, tích <strong>Hiện trên gian hàng</strong> cho các sản phẩm muốn bán qua Zalo.</li>
+                    <li>Chưa bật gian hàng thì sau khi xác minh, OA gửi danh sách sản phẩm thay cho link gian hàng.</li>
+                </ul>
+            </div>
+        </li>
+
+        <li class="cp-card">
+            <div class="cp-card__head"><span class="cp-guide__num">11</span><h2>Khách dùng thế nào</h2></div>
+            <div class="cp-card__body">
+                <ul class="cp-guide__list">
+                    <li>Khách bấm <strong>Quan tâm</strong> OA và nhận lời chào kèm hướng dẫn.</li>
+                    <li>Khách nhắn <strong>XM</strong> liền với số điện thoại Zalo, ví dụ <span class="cp-code">XM0912345678</span>.</li>
+                    <li>Khách nhận mã 6 số qua Zalo và nhắn lại đúng mã đó.</li>
+                    <li>Xác minh xong, OA gửi nút <strong>Xem gian hàng</strong>. Khách chọn sản phẩm, đặt mua và thanh toán bằng mã QR như bình thường; số điện thoại đã xác minh được điền sẵn.</li>
+                </ul>
+                <div class="cp-note" style="margin:12px 0 0">@UiIcon.Render("info-circle")<div>Thử ngay: dùng một tài khoản Zalo khác bấm quan tâm OA của bạn và làm theo các bước trên. Không nhận được lời chào thì kiểm tra lại Webhook URL, hai sự kiện đã bật và OA Secret Key.</div></div>
+            </div>
+        </li>
+    </ol>
+
     <section class="cp-card" style="margin-top:14px">
         <div class="cp-card__head"><span class="cp-blob cp-blob--gold">@UiIcon.Render("alert-circle")</span><h2>Lỗi thường gặp</h2></div>
         <div class="cp-table-wrap">

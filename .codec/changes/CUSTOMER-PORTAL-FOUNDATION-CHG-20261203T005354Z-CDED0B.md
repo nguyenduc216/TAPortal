@@ -90,3 +90,4 @@ Operator 2026-12-03: tự kích hoạt gói, gửi thông tin mật khẩu kèm 
 - One-off dữ liệu 990 (verify 990, rollback 991; dùng số 9xx để không trùng phiên khác): gắn 3 sản phẩm gói của T.A với gói CO-BAN/TIEU-CHUAN/DOANH-NGHIEP; EXECUTED 2026-12-03T01:11:42Z, không commit.
 - Chưa kiểm chứng trên Zalo thật: định dạng tin có nút (oa.open.url) của Zalo; nếu Zalo từ chối, hệ thống tự gửi lại dạng chữ kèm link.
 - Đơn kích hoạt lỗi (FAILED) không tự chạy lại để tránh cấp gói hai lần; T.A cấp tay trong Portal.
+- 2026-12-05: trang Hướng dẫn kết nối Zalo OA thêm bước 8-11 (OA tự trả lời: OA Secret Key, mẫu OTP, xác thực domain, Webhook https://webhook.hoadontudong.vn/zalo/oa, bật gian hàng, khách nhắn XM + SĐT); thẻ Zalo OA có link hướng dẫn và video hoadontudong.vn/huong-dan/#cai-zalo-oa.

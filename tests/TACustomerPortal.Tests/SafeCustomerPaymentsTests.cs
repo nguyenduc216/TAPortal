@@ -1159,6 +1159,14 @@ public sealed class SafeCustomerPaymentsTests
         var guide = WebUtility.HtmlDecode(await c.GetStringAsync("/notifications/zaloguide"));
         Assert.Contains("data-cp-zalo-guide", guide);
         Assert.Contains("Hướng dẫn kết nối Zalo OA", guide);
+        // Operator 2026-12-05: the guide also explains the OA's own auto-reply (XM + phone, storefront link), with the video.
+        Assert.Contains("data-cp-zalo-chat-link", settings);
+        Assert.Contains("href=\"https://hoadontudong.vn/huong-dan/#cai-zalo-oa\"", settings);
+        Assert.Contains("id=\"tu-tra-loi\"", guide);
+        Assert.Contains("https://webhook.hoadontudong.vn/zalo/oa", guide);
+        Assert.Contains("XM0912345678", guide);
+        Assert.Contains("href=\"/Products/Store\"", guide);
+        Assert.Contains("data-cp-zalo-video", guide);
         // The sample JSON must be valid for the channel and every {code} in the guide must be one the planner fills.
         var json = Regex.Match(guide, "<pre class=\"cp-guide__code\" data-cp-zalo-json>(.*?)</pre>", RegexOptions.Singleline).Groups[1].Value;
         Assert.NotNull(TAPortal.Integrations.Notifications.NotificationCatalog.TemplateData(json));
