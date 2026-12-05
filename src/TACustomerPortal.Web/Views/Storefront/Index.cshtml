@@ -77,9 +77,9 @@
                             </span>
                             <span class="cp-store-card__body">
                                 <strong class="cp-store-card__name">@p.Name</strong>
-                                @if (p.HasPromo && p.PromoLabel is { Length: > 0 } label) {<span class="cp-store-card__promo">@UiIcon.Render("discount")@label</span>}
-                                <span class="cp-store-card__price"><b>@PaymentText.Money(p.SalePriceWithTax)</b>@if (p.UnitName is { Length: > 0 } unit) {<small>/@unit</small>}</span>
-                                @if (p.HasPromo) {<s class="cp-store-card__was">@PaymentText.Money(p.PriceWithTax)</s>}
+                                @* Operator 2026-12-05: every card has the same rows (label, price) so the buttons line up. *@
+                                <span class="cp-store-card__promo">@if (p.HasPromo && p.PromoLabel is { Length: > 0 } label) {@UiIcon.Render("discount")<span>@label</span>}</span>
+                                <span class="cp-store-card__price"><b>@PaymentText.Money(p.SalePriceWithTax)</b>@if (p.UnitName is { Length: > 0 } unit) {<small>/@unit</small>}@if (p.HasPromo) {<s class="cp-store-card__was">@PaymentText.Money(p.PriceWithTax)</s>}</span>
                                 <span class="cp-store-card__buy">@UiIcon.Render("qrcode")Đặt mua</span>
                             </span>
                         </a>
