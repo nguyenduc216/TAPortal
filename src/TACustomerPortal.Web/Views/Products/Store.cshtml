@@ -1,0 +1,117 @@
+@model StorefrontVm
+@using TACustomerPortal.Web.Services
+@{
+    // Operator 2026-12-05: the company's public storefront, set up here; the preview on the right is the live page's look.
+    ViewData["Title"] = "Trang gian hàng";
+    ViewData["Eyebrow"] = "Sản phẩm";
+    ViewData["Subtitle"] = "Trang công khai giới thiệu doanh nghiệp và các sản phẩm bạn tích \"Hiện trên gian hàng\". Khách xem, tìm sản phẩm, bấm vào để đặt mua và thanh toán bằng mã QR.";
+    var i = Model.Input;
+    var c = Model.Customer;
+    var accent = BankStandee.Color(i.AccentColor, BankStandee.DefaultAccent);
+    var bannerUrl = Model.BannerAt is DateTime bat ? Url.Action("StoreBanner") + "?v=" + TAPortal.Integrations.Branding.LogoImage.Version(bat) : null;
+    var logoUrl = Model.LogoVersion is string lv ? Url.Action("CompanyLogo", "Profile") + "?v=" + lv : null;
+    var name = string.IsNullOrWhiteSpace(i.DisplayName) ? c.Name : i.DisplayName;
+    var baseUrl = Model.StoreUrl is string su ? su[..(su.LastIndexOf('/') + 1)] : "https://app.hoadontudong.vn/gian-hang/";
+}
+<div class="cp-standee-page" data-cp-store-settings>
+    <section class="cp-card cp-standee-editor">
+        @if (Model.CanManage)
+        {
+            <form method="post" asp-action="Store" enctype="multipart/form-data" data-cp-store-form>
+                <div asp-validation-summary="All" class="cp-error"></div>
+                <h3 class="cp-standee-editor__title">1. Mở gian hàng</h3>
+                <label class="cp-check" style="margin-bottom:10px"><input type="checkbox" name="IsOn" value="true" checked="@i.IsOn" data-cp-store-on /><span><strong>Mở trang gian hàng công khai</strong><span class="cp-muted" style="display:block">Tắt thì link gian hàng không mở được; trang bán hàng của từng sản phẩm vẫn hoạt động.</span></span></label>
+                <input type="hidden" name="IsOn" value="false" />
+                <div class="cp-field">
+                    <label class="cp-label is-required" for="Slug">Đường dẫn gian hàng</label>
+                    <div class="cp-input-wrap">@UiIcon.Render("link")<input class="cp-input" id="Slug" name="Slug" value="@i.Slug" maxlength="@StoreSlug.MaxLength" required autocapitalize="none" spellcheck="false" pattern="[a-z0-9][a-z0-9\-]{1,58}[a-z0-9]" data-cp-store-slug /></div>
+                    <div class="cp-hint">@baseUrl<strong data-cp-store-slug-view>@i.Slug</strong> · chữ thường không dấu, số và dấu gạch ngang.</div>
+                    <span class="cp-error">@Html.ValidationMessage("Slug")</span>
+                </div>
+
+                <h3 class="cp-standee-editor__title">2. Ảnh bìa</h3>
+                <div class="cp-field">
+                    <label class="cp-upload" for="storeBanner">
+                        <input id="storeBanner" class="cp-upload__input" type="file" name="banner" accept="@TAPortal.Integrations.Branding.LogoUpload.Accept" data-cp-store-banner-input />
+                        <span class="cp-upload__icon">@UiIcon.Render("upload")</span>
+                        <span class="cp-upload__text"><strong data-cp-store-banner-name>@(bannerUrl is null ? "Tải ảnh bìa lên" : "Đổi ảnh bìa")</strong><small>Bấm để chọn ảnh từ máy</small></span>
+                    </label>
+                    <div class="cp-hint">Đề nghị @StandeeBanner.Width × @StandeeBanner.Height px (tỉ lệ 3:1), PNG / JPG / WEBP, tối đa 2 MB. Không có ảnh bìa: nền màu chủ đạo.</div>
+                    @if (bannerUrl is not null) {<label class="cp-check"><input type="checkbox" name="removeBanner" value="true" /><span>Gỡ ảnh bìa hiện tại</span></label>}
+                    <span class="cp-error">@Html.ValidationMessage("banner")</span>
+                </div>
+                <div class="cp-hint">Logo (ảnh đại diện tròn) lấy từ <a asp-controller="Profile" asp-action="Index">Hồ sơ doanh nghiệp</a>@(Model.LogoVersion is null ? ": chưa có logo, gian hàng hiện chữ cái đầu của tên." : ".")</div>
+
+                <h3 class="cp-standee-editor__title">3. Thông tin công khai</h3>
+                <p class="cp-hint" style="margin-top:-6px">Để trống thì lấy theo hồ sơ doanh nghiệp.</p>
+                <div class="cp-field"><label class="cp-label" for="DisplayName">Tên gian hàng</label><div class="cp-input-wrap">@UiIcon.Render("building-store")<input class="cp-input" id="DisplayName" name="DisplayName" value="@i.DisplayName" placeholder="@c.Name" maxlength="200" data-cp-store-input="name" data-default="@c.Name" /></div></div>
+                <div class="cp-field"><label class="cp-label" for="Tagline">Khẩu hiệu</label><div class="cp-input-wrap">@UiIcon.Render("discount")<input class="cp-input" id="Tagline" name="Tagline" value="@i.Tagline" placeholder="Ví dụ: Cà phê rang xay nguyên chất" maxlength="200" data-cp-store-input="tagline" /></div></div>
+                <div class="cp-field"><label class="cp-label" for="Hotline">Hotline</label><div class="cp-input-wrap">@UiIcon.Render("phone")<input class="cp-input" id="Hotline" name="Hotline" value="@i.Hotline" placeholder="@c.Phone" maxlength="60" /></div></div>
+                <div class="cp-field"><label class="cp-label" for="Address">Địa chỉ</label><div class="cp-input-wrap">@UiIcon.Render("map-pin")<input class="cp-input" id="Address" name="Address" value="@i.Address" placeholder="@c.Address" maxlength="300" /></div></div>
+                <div class="cp-field"><label class="cp-label" for="Email">Email</label><div class="cp-input-wrap">@UiIcon.Render("mail")<input class="cp-input" id="Email" name="Email" type="email" value="@i.Email" placeholder="@c.Email" maxlength="100" /></div><span class="cp-error">@Html.ValidationMessage("Email")</span></div>
+                <div class="cp-field"><label class="cp-label" for="Website">Website</label><div class="cp-input-wrap">@UiIcon.Render("world")<input class="cp-input" id="Website" name="Website" value="@i.Website" placeholder="www.tencongty.vn" maxlength="300" /></div></div>
+                <div class="cp-field"><label class="cp-label" for="Facebook">Trang Facebook</label><div class="cp-input-wrap">@UiIcon.Render("brand-facebook")<input class="cp-input" id="Facebook" name="Facebook" value="@i.Facebook" placeholder="facebook.com/tencuahang" maxlength="300" /></div></div>
+                <div class="cp-field"><label class="cp-label" for="Intro">Giới thiệu</label><div class="cp-input-wrap cp-input-wrap--top">@UiIcon.Render("file-text")<textarea class="cp-input" id="Intro" name="Intro" rows="4" maxlength="2000" placeholder="Vài dòng về doanh nghiệp, giờ mở cửa, chính sách giao hàng...">@i.Intro</textarea></div></div>
+
+                <h3 class="cp-standee-editor__title">4. Màu chủ đạo</h3>
+                <div class="cp-standee-presets" role="group" aria-label="Màu có sẵn">
+                    @foreach (var p in BankStandee.Presets)
+                    {
+                        <button type="button" class="cp-standee-preset@(p.Accent == accent ? " is-active" : "")" data-cp-store-preset data-accent="@p.Accent" title="@p.Name" aria-label="Màu @p.Name" style="--sd-accent:@p.Accent;--sd-bg:#ffffff"></button>
+                    }
+                </div>
+                <label class="cp-color" for="AccentColor"><input class="cp-color__input" type="color" id="AccentColor" name="AccentColor" value="@accent" data-cp-store-color /><span><span class="cp-color__label">Màu chủ đạo</span><code data-cp-store-hex>@accent.ToUpperInvariant()</code></span></label>
+                <div class="cp-standee-editor__actions">
+                    <button class="cp-btn cp-btn--primary" type="submit">@UiIcon.Render("device-floppy")<span>Lưu gian hàng</span></button>
+                    <a class="cp-btn cp-btn--ghost" asp-action="Index">@UiIcon.Render("arrow-left")<span>Danh sách sản phẩm</span></a>
+                </div>
+            </form>
+        }
+        else
+        {
+            <p class="cp-muted">Chủ doanh nghiệp hoặc quản trị viên chỉnh được trang gian hàng.</p>
+        }
+    </section>
+
+    <div style="display:grid;gap:14px;align-content:start">
+        <section class="cp-card" data-cp-store-link>
+            <div class="cp-card__head"><span class="cp-blob cp-blob--blue">@UiIcon.Render("qrcode")</span><h2>Link và mã QR gian hàng</h2></div>
+            <div class="cp-card__body">
+                @if (Model.StoreUrl is string url)
+                {
+                    <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
+                        <img src="/gian-hang/@i.Slug/qr.png" alt="Mã QR gian hàng" width="160" height="160" style="border:1px solid var(--cp-line);border-radius:12px;padding:6px;background:#fff" data-cp-store-qr />
+                        <div style="flex:1 1 240px;min-width:0;display:grid;gap:10px">
+                            <div class="cp-input-wrap">@UiIcon.Render("link")<input class="cp-input" value="@url" readonly onclick="this.select()" aria-label="Link gian hàng" data-cp-store-url /></div>
+                            <div style="display:flex;flex-wrap:wrap;gap:8px">
+                                <a class="cp-btn cp-btn--primary" href="/gian-hang/@i.Slug/qr.png?download=1" download="QR-gian-hang.png" data-ta-hard>@UiIcon.Render("download")<span>Tải ảnh QR</span></a>
+                                <button type="button" class="cp-btn cp-btn--ghost" data-cp-copy-value="@url">@UiIcon.Render("copy")<span>Sao chép link</span></button>
+                                <a class="cp-btn cp-btn--ghost" href="@url" target="_blank" rel="noopener" data-ta-hard>@UiIcon.Render("external-link")<span>Mở gian hàng</span></a>
+                            </div>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <p class="cp-muted" style="margin:0">Tích <strong>Mở trang gian hàng công khai</strong> rồi bấm <strong>Lưu gian hàng</strong> để có link và mã QR.</p>
+                }
+                <p class="cp-hint" style="margin:12px 0 0" data-cp-store-count>Đang hiện <strong>@Model.ListedCount</strong> / @Model.ProductCount sản phẩm đang bán. Chọn sản phẩm bằng ô <strong>Hiện trên gian hàng</strong> khi sửa sản phẩm.</p>
+            </div>
+        </section>
+
+        @* Preview: the top of the public page with what is typed (name, tagline, colour, banner, logo). *@
+        <article class="cp-store cp-store--preview" style="--st-accent:@accent;--st-on:@BankStandee.TextOn(accent)" data-cp-store-preview aria-label="Xem trước">
+            <header class="cp-store__hero">
+                <div class="cp-store__cover @(bannerUrl is null ? "is-empty" : null)" data-cp-store-cover>@if (bannerUrl is not null) {<img src="@bannerUrl" alt="" />}</div>
+                <div class="cp-store__identity">
+                    <span class="cp-store__avatar">@if (logoUrl is not null) {<img src="@logoUrl" alt="" />} else {<span>@(name.Trim() is { Length: > 0 } nm ? nm[..1].ToUpperInvariant() : "?")</span>}</span>
+                    <div class="cp-store__title">
+                        <h1 data-cp-store-pv="name">@name</h1>
+                        <p class="cp-store__tagline" data-cp-store-pv="tagline" hidden="@string.IsNullOrWhiteSpace(i.Tagline)">@i.Tagline</p>
+                        <p class="cp-store__meta">@UiIcon.Render("building-store")<span>Gian hàng · @Model.ListedCount sản phẩm</span></p>
+                    </div>
+                </div>
+            </header>
+        </article>
+    </div>
+</div>

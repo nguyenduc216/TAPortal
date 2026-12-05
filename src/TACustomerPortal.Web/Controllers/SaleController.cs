@@ -15,7 +15,7 @@ namespace TACustomerPortal.Web.Controllers;
 /// </summary>
 [AllowAnonymous, Route("sp/{token}"), PaymentsDataUnavailable]
 [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
-public sealed class SaleController(IProductStore products, ProductSales sales, IOrderPageStore pages, ISignupStore signups) : Controller
+public sealed class SaleController(IProductStore products, ProductSales sales, IOrderPageStore pages, ISignupStore signups, IStorefrontStore stores) : Controller
 {
     /// <summary>
     /// z: a step-2 link of the Zalo OA (operator 2026-12-03) carries the verified phone; the seller's own customer with that phone
@@ -38,6 +38,7 @@ public sealed class SaleController(IProductStore products, ProductSales sales, I
         // Operator 2026-12-03: the sign-in name follows the company name, the phone only without one; the page suggests it as
         // the name or phone is typed (customer.js), and Buy applies the same default when it is left empty.
         ViewData["OaLink"] = await OaLinkAsync();
+        await ExtrasAsync(sale);
         return View(new SalePageVm(token, sale, input, null, null, input.Phone is not null ? z : null, input.Phone is not null, SellsPackage(sale), existing));
     }
 
@@ -45,6 +46,8 @@ public sealed class SaleController(IProductStore products, ProductSales sales, I
     public async Task<IActionResult> Buy(string token, SaleInput input, string? z)
     {
         if (await products.SaleProductAsync(token) is not { } sale) return NotFound();
+        // Operator 2026-12-05: a "Liên hệ báo giá" product (price 0) is not ordered here; its page shows the seller's contact.
+        if (sale.Product.IsQuote) return Redirect(Url.Action(nameof(Index), new { token }) ?? "/");
         var invited = await pages.InvitePhoneAsync(z);
         if (invited is not null) input.Phone = invited;
         // Operator 2026-12-03: a package product asks for the sign-in name of the account made after payment, unless the
@@ -60,6 +63,7 @@ public sealed class SaleController(IProductStore products, ProductSales sales, I
             if (error is not null)
             {
                 Response.StatusCode = StatusCodes.Status400BadRequest;
+                await ExtrasAsync(sale);
                 return View("Index", new SalePageVm(token, sale, input, null, new Dictionary<string, string> { [nameof(SaleInput.Username)] = error }, invited is null ? null : z, invited is not null, true, null));
             }
         }
@@ -84,7 +88,23 @@ public sealed class SaleController(IProductStore products, ProductSales sales, I
             return Redirect(Url.Action(nameof(Index), new { token, z = invited is null ? null : z }) ?? "/");
         }
         Response.StatusCode = StatusCodes.Status400BadRequest;
+        await ExtrasAsync(sale);
         return View("Index", new SalePageVm(token, sale, input, result.Error, result.FieldErrors, invited is null ? null : z, invited is not null, SellsPackage(sale), existing));
+    }
+
+    /// <summary>
+    /// Operator 2026-12-05: the product's extra pictures (the slide with the main one) and, when the product is listed on the
+    /// company's open storefront, the way back to it.
+    /// </summary>
+    private async Task ExtrasAsync(SaleProduct sale)
+    {
+        try
+        {
+            ViewData["Pictures"] = await products.PicturesAsync(sale.CustomerId, sale.Product.Id);
+            if (sale.Product.ShowInStore) ViewData["StoreSlug"] = await stores.OpenSlugAsync(sale.CustomerId);
+            if (sale.Product.IsQuote) ViewData["Contact"] = await stores.ContactAsync(sale.CustomerId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { }   // the page still sells without them
     }
 
     /// <summary>The QR of this sale page (seller's "Tải ảnh QR"); always the public address so it works on any printout.</summary>
@@ -110,6 +130,13 @@ public sealed class SaleController(IProductStore products, ProductSales sales, I
         using var data = generator.CreateQrCode(url, QRCodeGenerator.ECCLevel.M);
         var png = new PngByteQRCode(data).GetGraphic(16, [17, 24, 39], [255, 255, 255], drawQuietZones: true);
         return download ? File(png, "image/png", $"QR-{sale.Product.Name}.png") : File(png, "image/png");
+    }
+
+    [HttpGet("image/{pictureId:guid}"), EnableRateLimiting("pay")]
+    public async Task<IActionResult> Picture(string token, Guid pictureId)
+    {
+        if (await products.SaleProductAsync(token) is not { } sale) return NotFound();
+        return await products.PictureAsync(sale.CustomerId, sale.Product.Id, pictureId) is { } image ? PayController.LogoFile(this, image) : NotFound();
     }
 
     [HttpGet("image"), EnableRateLimiting("pay")]

@@ -118,7 +118,9 @@ public sealed class SafeReleaseRegressionTests
             "PayLookup.ViewerPdfFile:GET", "PayLookup.Viewer:GET",
             // Product sale page (operator 2026-12-03; reviewed: opened only by the product's random 32-character token while it is on
             // sale, rate-limited, antiforgery on the buyer form; it makes one order per buyer and product within 30 minutes).
-            "Sale.Index:GET", "Sale.Buy:POST", "Sale.QrPng:GET", "Sale.Image:GET",
+            "Sale.Index:GET", "Sale.Buy:POST", "Sale.QrPng:GET", "Sale.Image:GET", "Sale.Picture:GET",
+            // Operator 2026-12-05: the public storefront (open only while switched on) and its pictures and QR; read only.
+            "Storefront.Index:GET", "Storefront.Banner:GET", "Storefront.Logo:GET", "Storefront.QrPng:GET",
             // Public payment page of a payment collection (operator 2026-11-27; reviewed: read only, opened only by a random
             // 32-character token, rate-limited; shows the collection's orders and QR, nothing else of the company).
             "CollectionPay.Index:GET", "CollectionPay.Status:GET", "CollectionPay.Logo:GET",

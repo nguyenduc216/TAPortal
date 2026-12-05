@@ -5,7 +5,15 @@
     var p = Model.Sale.Product;
     var i = Model.Input;
     var self = "/sp/" + Model.Token;
-    var price = p.PriceWithTax;
+    // Operator 2026-12-05: the buyer pays the promotion when there is one; the full price is shown struck through.
+    var price = p.SalePriceWithTax;
+    var pictures = ViewData["Pictures"] as IReadOnlyList<ProductPicture> ?? [];
+    var slides = new List<string>();
+    if (p.ImageAt is not null) slides.Add(self + "/image");
+    slides.AddRange(pictures.Select(x => $"{self}/image/{x.Id}"));
+    var storeSlug = ViewData["StoreSlug"] as string;
+    // Operator 2026-12-05: price 0 = "Liên hệ báo giá": the seller's contact instead of the buyer form.
+    var contact = ViewData["Contact"] as StoreContact;
 }
 <!doctype html>
 <html lang="vi">
@@ -18,24 +26,71 @@
     <meta name="theme-color" content="#A16207" />
     <title>@p.Name · @Model.Sale.SellerName</title>
     <meta property="og:title" content="@p.Name · @Model.Sale.SellerName" />
-    <meta property="og:description" content="@PaymentText.Money(price)@(p.Description is { Length: > 0 } d ? " · " + (d.Length > 140 ? d[..140] + "…" : d) : "")" />
+    <meta property="og:description" content="@(p.IsQuote ? "Liên hệ báo giá" : PaymentText.Money(price))@(p.Description is { Length: > 0 } d ? " · " + (d.Length > 140 ? d[..140] + "…" : d) : "")" />
     <link rel="stylesheet" href="~/css/customer.css" asp-append-version="true" />
 </head>
 <body class="cp cp-pay-body">
 <main class="cp-pay">
     <article class="cp-pay__card" aria-labelledby="saleTitle" data-cp-sale>
         <section class="cp-pay__head">
-            <div class="cp-eyebrow">@Model.Sale.SellerName</div>
+            @if (storeSlug is not null)
+            {
+                <a class="cp-sale__back" href="/gian-hang/@storeSlug" data-cp-sale-store data-ta-hard>@UiIcon.Render("arrow-left")<span>Gian hàng @Model.Sale.SellerName</span></a>
+            }
+            else
+            {
+                <div class="cp-eyebrow">@Model.Sale.SellerName</div>
+            }
             <h1 id="saleTitle">@p.Name</h1>
         </section>
         <section class="cp-sale__product">
-            @if (p.ImageAt is not null) {<img class="cp-sale__img" src="@self/image" alt="@p.Name" />}
-            <div class="cp-sale__price"><strong data-cp-sale-price="@price.ToString(System.Globalization.CultureInfo.InvariantCulture)">@PaymentText.Money(price)</strong>@if (p.UnitName is { Length: > 0 } unit) {<span> / @unit</span>}<small>Giá đã gồm VAT</small></div>
+            @if (slides.Count == 1)
+            {
+                <img class="cp-sale__img" src="@slides[0]" alt="@p.Name" />
+            }
+            else if (slides.Count > 1)
+            {
+                @* Operator 2026-12-05: several pictures as a slide (swipe, arrows, dots). *@
+                <div class="cp-slider" data-cp-slider aria-roledescription="carousel" aria-label="Ảnh @p.Name">
+                    <div class="cp-slider__track" data-cp-slider-track>
+                        @for (var n = 0; n < slides.Count; n++)
+                        {
+                            <img class="cp-slider__slide" src="@slides[n]" alt="@p.Name - ảnh @(n + 1)" loading="@(n == 0 ? "eager" : "lazy")" data-cp-sale-picture />
+                        }
+                    </div>
+                    <button type="button" class="cp-slider__nav cp-slider__nav--prev" aria-label="Ảnh trước" data-cp-slider-prev>@UiIcon.Render("chevron-left")</button>
+                    <button type="button" class="cp-slider__nav cp-slider__nav--next" aria-label="Ảnh sau" data-cp-slider-next>@UiIcon.Render("chevron-right")</button>
+                    <div class="cp-slider__dots">@for (var n = 0; n < slides.Count; n++) {<button type="button" aria-label="Ảnh @(n + 1)" class="@(n == 0 ? "is-active" : null)" data-cp-slider-dot="@n"></button>}</div>
+                </div>
+            }
+            @if (p.HasPromo && p.PromoLabel is { Length: > 0 } promoLabel) {<div class="cp-sale__promo" data-cp-sale-promo>@UiIcon.Render("discount")<span>@promoLabel</span></div>}
+@if (p.IsQuote)
+            {
+                <div class="cp-sale__price"><strong data-cp-sale-quote>Liên hệ báo giá</strong><small>Báo giá theo nhu cầu, sau khi trao đổi</small></div>
+            }
+            else
+            {
+                <div class="cp-sale__price"><strong data-cp-sale-price="@price.ToString(System.Globalization.CultureInfo.InvariantCulture)">@PaymentText.Money(price)</strong>@if (p.UnitName is { Length: > 0 } unit) {<span> / @unit</span>}@if (p.HasPromo) {<s class="cp-sale__was" data-cp-sale-was>@PaymentText.Money(p.PriceWithTax)</s><em class="cp-sale__off">−@(p.PromoPercent)%</em>}<small>Giá đã gồm VAT</small></div>
+            }
             @if (p.Description is { Length: > 0 } description) {<div class="cp-sale__desc" data-cp-sale-desc>@description</div>}
         </section>
 
         @if (Model.Error is string error) {<div class="cp-flash cp-flash--error" role="alert">@UiIcon.Render("alert-circle")<div>@error</div></div>}
 
+        @if (p.IsQuote)
+        {
+            <section class="cp-sale__quote" data-cp-sale-contact>
+                <div class="cp-pay__section-title">@UiIcon.Render("phone")Liên hệ tư vấn</div>
+                <p>Dịch vụ được báo giá theo nhu cầu của từng doanh nghiệp. Gọi hoặc nhắn Zalo để được tư vấn và nhận báo giá.</p>
+                <div class="cp-sale__quote-actions">
+                    @if (contact?.Dial is string dial) {<a class="cp-btn cp-btn--primary" href="tel:@dial" data-ta-hard>@UiIcon.Render("phone")<span>Gọi @contact.Hotline</span></a>}
+                    @if (contact?.Zalo is string zalo) {<a class="cp-btn cp-btn--ghost" href="@zalo" target="_blank" rel="noopener" data-ta-hard>@UiIcon.Render("send")<span>Nhắn Zalo</span></a>}
+                    @if (contact?.Email is string mail) {<a class="cp-btn cp-btn--ghost" href="mailto:@mail?subject=@Uri.EscapeDataString("Yêu cầu báo giá: " + p.Name)" data-ta-hard>@UiIcon.Render("mail")<span>Gửi email</span></a>}
+                </div>
+            </section>
+        }
+        else
+        {
         <form method="post" action="@self" class="cp-pay__invoice" data-cp-sale-form>
             @Html.AntiForgeryToken()
             @if (Model.Invite is string invite) {<input type="hidden" name="z" value="@invite" />}
@@ -102,6 +157,7 @@
             <button class="cp-btn cp-btn--primary cp-btn--block" type="submit">@UiIcon.Render("qrcode")<span>Tiến hành mua hàng</span></button>
             <p class="cp-hint" style="margin-top:8px">Hệ thống tạo đơn hàng và mã QR thanh toán, gửi mã vào Zalo của số điện thoại trên. Thông tin người mua dùng để xuất hóa đơn điện tử.</p>
         </form>
+        }
         <footer class="cp-pay__foot">@UiIcon.Render("shield-check")<span>Thanh toán bằng mã QR ngân hàng. Dịch vụ do Hóa đơn tự động cung cấp.</span></footer>
     </article>
     <p class="cp-pay__maker"><a class="cp-maker" href="https://tuvangiaiphapta.vn" target="_blank" rel="noopener" data-ta-hard>Sản phẩm của Tư vấn giải pháp T.A</a></p>
@@ -155,6 +211,18 @@
     </script>
 }
 <script src="~/js/customer.js" asp-append-version="true"></script>
+<script>
+    // Operator 2026-12-05: the picture slide - native horizontal scroll (swipe), arrows and dots follow it.
+    document.querySelectorAll("[data-cp-slider]").forEach(slider => {
+        const track = slider.querySelector("[data-cp-slider-track]"), dots = [...slider.querySelectorAll("[data-cp-slider-dot]")];
+        const index = () => Math.round(track.scrollLeft / track.clientWidth);
+        const go = n => track.scrollTo({ left: Math.max(0, Math.min(dots.length - 1, n)) * track.clientWidth, behavior: "smooth" });
+        slider.querySelector("[data-cp-slider-prev]")?.addEventListener("click", () => go(index() - 1));
+        slider.querySelector("[data-cp-slider-next]")?.addEventListener("click", () => go(index() + 1));
+        dots.forEach((d, n) => d.addEventListener("click", () => go(n)));
+        track.addEventListener("scroll", () => { const i = index(); dots.forEach((d, n) => d.classList.toggle("is-active", n === i)); }, { passive: true });
+    });
+</script>
 <script>
     // The total follows the quantity.
     (() => {
