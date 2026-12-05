@@ -96,6 +96,10 @@ public static class NotificationCatalog
 
     public const string PasswordTemplateHelp = "Mẫu \"Thông tin đăng nhập tài khoản\" đã được Zalo duyệt, tham số customer_name, phone, password, issued_time. Gửi mật khẩu tạm qua Zalo khi đăng ký Hóa đơn tự động và khi T.A đặt lại mật khẩu tài khoản khách hàng.";
 
+    public const string TransferTemplateHelp = "Mẫu \"Yêu cầu chuyển khoản\" đã được Zalo duyệt (tham số customer_name, price, transfer_amount, bank_transfer_note, phone_number, order_code, due_date). Hóa đơn tự động gửi mẫu này cho khách mua của doanh nghiệp dùng chung OA khi khách chưa nhắn tin với OA: lúc khách đặt ở trang bán hàng và khi người bán bấm \"Gửi QR qua Zalo\". Mỗi tin ZNS Zalo tính phí.";
+
+    public const string TransferAccountHelp = "Tài khoản nhận tiền đã khai trong mẫu yêu cầu chuyển khoản (Zalo cố định tài khoản khi duyệt). Chỉ gửi mẫu cho đơn nhận tiền về đúng tài khoản này (tài khoản định danh VA hoặc tài khoản báo biến động của đơn); tiền khách chuyển được khớp vào đơn theo nội dung chuyển khoản.";
+
     public const string SharedTaxCodesHelp = "Mã số thuế các doanh nghiệp trên Hóa đơn tự động được gửi tin ZNS cho khách mua hàng của mình bằng Zalo OA này (cách nhau bởi dấu phẩy), ví dụ tài khoản của chính T.A. Doanh nghiệp đó chỉ cần nhập mã mẫu và tham số mẫu, không nhập khóa OA.";
 
     /// <summary>
@@ -117,6 +121,8 @@ public static class NotificationCatalog
             new("accessToken", "Access token OA (không bắt buộc)", true, false, null, "lock"),
             new("otpTemplateId", "Mã mẫu ZNS OTP", false, false, null, "file-text", OtpTemplateHelp),
             new("passwordTemplateId", "Mã mẫu ZNS mật khẩu tạm", false, false, null, "file-text", PasswordTemplateHelp),
+            new("transferTemplateId", "Mã mẫu ZNS yêu cầu chuyển khoản", false, false, "676990", "file-text", TransferTemplateHelp),
+            new("transferAccount", "Số tài khoản nhận của mẫu yêu cầu chuyển khoản", false, false, "VQRQANIFW1102", "hash", TransferAccountHelp),
             new("templateId", "Mã mẫu ZNS báo thanh toán", false, false, null, "file-text", "Để trống nếu chưa gửi tin báo thanh toán qua Zalo."),
             new("templateData", "Tham số mẫu báo thanh toán (JSON)", false, false, "{\"order_code\":\"{order_no}\",\"amount\":\"{amount}\"}", "list-tree", TemplateHelp),
             new("sharedTaxCodes", "Doanh nghiệp dùng chung OA (mã số thuế)", false, false, "0101234567, 0312345678-001", "building", SharedTaxCodesHelp),
@@ -180,6 +186,9 @@ public static class NotificationCatalog
         }
         if (V("otpTemplateId") is string otpTpl && !TemplateId(otpTpl)) errors.Add("Mã mẫu ZNS OTP chỉ gồm chữ và số.");
         if (V("passwordTemplateId") is string pwdTpl && !TemplateId(pwdTpl)) errors.Add("Mã mẫu ZNS mật khẩu tạm chỉ gồm chữ và số.");
+        if (V("transferTemplateId") is string trTpl && !TemplateId(trTpl)) errors.Add("Mã mẫu ZNS yêu cầu chuyển khoản chỉ gồm chữ và số.");
+        if (V("transferAccount") is string trAcc && !Regex.IsMatch(trAcc, "^[A-Za-z0-9]{4,30}$")) errors.Add("Số tài khoản nhận của mẫu yêu cầu chuyển khoản chỉ gồm chữ và số.");
+        if ((V("transferTemplateId") is null) != (V("transferAccount") is null)) errors.Add("Mẫu yêu cầu chuyển khoản cần cả mã mẫu và số tài khoản nhận của mẫu.");
         if (V("port") is string port && (!int.TryParse(port, out var p) || p is not (25 or 587 or 2525))) errors.Add("Cổng SMTP chỉ nhận 587, 25 hoặc 2525 (STARTTLS).");
         if (V("host") is string host && !Regex.IsMatch(host, @"^(?=.{1,253}$)([a-zA-Z0-9-]{1,63}\.)+[a-zA-Z]{2,63}$")) errors.Add("Máy chủ SMTP phải là tên miền (ví dụ smtp.gmail.com).");
         if (V("fromAddress") is string from && !Mail(from)) errors.Add("Email gửi đi không hợp lệ.");

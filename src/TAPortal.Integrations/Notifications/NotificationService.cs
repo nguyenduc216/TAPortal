@@ -213,6 +213,24 @@ public sealed class NotificationSettings(INotificationStore store, ISecretProtec
         return text;
     }
 
+    /// <summary>
+    /// Admin "Gửi thử yêu cầu chuyển khoản" (operator 2026-12-05): the transfer-request template for a sample order "TEST" of
+    /// 2.000 đ (Zalo's smallest amount), same limit as the other tests. A transfer made from it lands unmatched on the account.
+    /// </summary>
+    public async Task<string> TestTransferAsync(string? recipient, CancellationToken ct = default)
+    {
+        var c = (await store.ChannelsAsync(NotificationScope.System, null, ct)).FirstOrDefault(x => x.Channel == NotificationChannelKind.ZaloOa && x.IsEnabled);
+        if (c?.Settings.GetValueOrDefault("transferTemplateId")?.Trim() is not { Length: > 0 } templateId) return "Chưa có mã mẫu ZNS yêu cầu chuyển khoản (hoặc kênh Zalo OA hệ thống đang tắt).";
+        if (NotificationCatalog.ZaloPhone(recipient) is not string phone) return "Vui lòng nhập số điện thoại di động nhận thử (ví dụ 0912345678).";
+        if (!TryTest(NotificationScope.System, null)) return "Bạn đã gửi thử quá nhiều lần, vui lòng thử lại sau một phút.";
+        var now = clock.GetUtcNow().UtcDateTime;
+        var data = TransferRequestZns.Data(new ZaloOaTransferOrder(Guid.Empty, Guid.Empty, "TEST", null, TransferRequestZns.MinAmount, 0, "Khách hàng thử", phone, null, null, now.AddHours(1)), phone, now);
+        var error = await SendSystemZnsAsync(phone, templateId, data, ct);
+        var text = error is null ? $"Gửi thử yêu cầu chuyển khoản thành công tới {recipient!.Trim()} (đơn mẫu TEST, 2.000 đ; không chuyển khoản theo tin này)." : $"Gửi thử yêu cầu chuyển khoản thất bại: {error}";
+        await store.RecordTestAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, text, ct);
+        return text;
+    }
+
     private bool TryTest(string scope, Guid? customerId)
     {
         var now = clock.GetUtcNow().UtcDateTime;

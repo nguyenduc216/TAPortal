@@ -195,6 +195,10 @@ public static partial class ZaloOaChatText
         _ => "Khách chưa kết nối Zalo. Yêu cầu khách quan tâm Zalo OA của Hóa đơn tự động và xác minh số điện thoại (nhắn số vào OA rồi nhắn lại mã Zalo gửi tới) thì mới gửi được QR qua Zalo.",
     };
 
+    /// <summary>Operator 2026-12-05: the order page note when "Gửi QR qua Zalo" sends the ZNS "Yêu cầu chuyển khoản" instead of a chat message.</summary>
+    public static string TransferZnsNote(string phone) =>
+        $"Khách chưa nhắn tin với Zalo OA của Hóa đơn tự động: hệ thống gửi tin ZNS \"Yêu cầu chuyển khoản\" (mã QR và nút Chuyển khoản ngay) tới Zalo số {phone}.";
+
     public const string AskSubtitle = "Bấm để chia sẻ số điện thoại Zalo của bạn. Các thông báo của Hóa đơn tự động sẽ được gửi tại đây.";
     public const string Linked = "Đã ghi nhận số điện thoại Zalo của bạn. Các thông báo của Hóa đơn tự động sẽ được gửi tại đây.";
 }
@@ -247,6 +251,55 @@ public sealed record ZaloOaOrder(Guid OrderId, Guid CustomerId, string OrderNo, 
 
 /// <summary>A product listed in step 2 of the OA onboarding (operator 2026-12-03); price including VAT.</summary>
 /// <summary>Operator 2026-12-03: a button under an OA chat message that opens <see cref="Url"/> (Zalo allows 5 per message).</summary>
+/// <summary>
+/// An open order as the ZNS "Yêu cầu chuyển khoản" needs it (operator 2026-12-05, template 676990): the seller's tax code, the
+/// buyer, the account the order's bank receives on (VA, or the notified root account) and the QR's end.
+/// </summary>
+public sealed record ZaloOaTransferOrder(Guid OrderId, Guid CustomerId, string OrderNo, string? TaxCode, decimal Amount, decimal PaidAmount,
+    string? BuyerName, string? BuyerPhone, string? BuyerZalo, string? ReceiveAccount, DateTime? ExpiresAtUtc)
+{
+    public decimal Remaining => Math.Max(0, Amount - PaidAmount);
+}
+
+/// <summary>The parameters of the ZNS "Yêu cầu chuyển khoản" template (ZBS "Mẫu yêu cầu chuyển khoản", operator 2026-12-05).</summary>
+public static class TransferRequestZns
+{
+    /// <summary>Zalo's limits for transfer_amount: from 2.000 đ, under 500 million.</summary>
+    public const decimal MinAmount = 2_000, MaxAmount = 500_000_000;
+    /// <summary>A QR with no end date is shown as due this long after sending.</summary>
+    public static readonly TimeSpan DefaultDue = TimeSpan.FromHours(24);
+
+    /// <summary>The transfer content the order's payments are matched by: the order number without "-" (same rule as the QR).</summary>
+    public static string TransferNote(string orderNo)
+    {
+        var note = new string(orderNo.Where(char.IsAsciiLetterOrDigit).ToArray());
+        return note.Length <= 90 ? note : note[..90];
+    }
+
+    public static Dictionary<string, string> Data(ZaloOaTransferOrder o, string phone, DateTime nowUtc)
+    {
+        var who = string.IsNullOrWhiteSpace(o.BuyerName) ? "Quý khách" : o.BuyerName.Trim();
+        if (who.Length > 30) who = who[..30].TrimEnd();
+        var due = o.ExpiresAtUtc is DateTime e && e > nowUtc ? e : nowUtc + DefaultDue;
+        return new()
+        {
+            ["customer_name"] = who,
+            ["price"] = NotificationPlanner.Number(o.Amount),
+            // CURRENCY: whole đồng, digits only (Zalo fills the bank app's amount with it).
+            ["transfer_amount"] = decimal.Round(o.Remaining, 0, MidpointRounding.AwayFromZero).ToString("0", System.Globalization.CultureInfo.InvariantCulture),
+            ["bank_transfer_note"] = TransferNote(o.OrderNo),
+            ["phone_number"] = TemporaryPasswordZns.LocalPhone(phone),
+            ["order_code"] = o.OrderNo.Length <= 30 ? o.OrderNo : o.OrderNo[..30],
+            ["due_date"] = due.AddHours(7).ToString("HH:mm:ss dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture),
+        };
+    }
+
+    /// <summary>What the order history shows for a sent request (no secret, the buyer already sees all of it).</summary>
+    public static string Summary(string templateId, IReadOnlyDictionary<string, string> data) =>
+        $"Tin ZNS \"Yêu cầu chuyển khoản\" (mẫu {templateId}): số tiền {NotificationPlanner.Number(decimal.Parse(data["transfer_amount"], System.Globalization.CultureInfo.InvariantCulture))} đ, "
+        + $"nội dung chuyển khoản {data["bank_transfer_note"]}, hạn {data["due_date"]}. Khách quét mã QR hoặc bấm Chuyển khoản ngay trong tin.";
+}
+
 public sealed record ZaloOaButton(string Title, string Url)
 {
     public const int Max = 5;
@@ -316,6 +369,8 @@ public interface IZaloOaChatStore
         Task.FromResult<IReadOnlyList<ZaloOaMenuProduct>>([]);
     /// <summary>A link token carrying this verified phone to the sign-up and sale pages until <paramref name="expiresUtc"/>; null when not stored.</summary>
     Task<string?> IssueInviteAsync(string phone, string userId, DateTime expiresUtc, CancellationToken ct = default) => Task.FromResult<string?>(null);
+    /// <summary>An open order with a QR, for the ZNS "Yêu cầu chuyển khoản"; null when not open.</summary>
+    Task<ZaloOaTransferOrder?> TransferOrderAsync(Guid customerId, Guid orderId, CancellationToken ct = default) => Task.FromResult<ZaloOaTransferOrder?>(null);
 }
 
 public sealed partial class SqlZaloOaChatStore(IConfiguration configuration) : IZaloOaChatStore
@@ -661,6 +716,25 @@ ELSE BEGIN INSERT dbo.ZaloOaInvites(Token,Phone,ZaloUserId,ExpiresAt) VALUES(@t,
         return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct)) == 1 ? token : null;
     }
 
+    public async Task<ZaloOaTransferOrder?> TransferOrderAsync(Guid customerId, Guid orderId, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, """
+SELECT o.Id,o.CustomerId,o.OrderNo,c.TaxCode,o.Amount,o.PaidAmount,b.Name,b.Phone,b.Zalo,
+       COALESCE(ba.VaAccountNumber, CASE WHEN ba.IsNotifyAccountNumber=1 THEN ba.AccountNumber END),o.ExpiresAt
+FROM dbo.CustomerOrders o
+JOIN dbo.Customers c ON c.Id=o.CustomerId AND c.IsDeleted=0 AND c.IsActive=1
+LEFT JOIN dbo.CustomerBuyers b ON b.Id=o.ContactId AND b.CustomerId=o.CustomerId
+LEFT JOIN dbo.CustomerBankAccounts ba ON ba.Id=o.BankAccountId AND ba.CustomerId=o.CustomerId
+WHERE o.CustomerId=@c AND o.Id=@o AND o.Status IN ('AWAITING_PAYMENT','PARTIALLY_PAID') AND o.QrPayload IS NOT NULL
+""", ("@c", customerId), ("@o", orderId));
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        if (!await r.ReadAsync(ct)) return null;
+        string? S(int i) => r.IsDBNull(i) ? null : r.GetString(i);
+        return new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), S(3), r.GetDecimal(4), r.GetDecimal(5), S(6), S(7), S(8), S(9),
+            r.IsDBNull(10) ? null : DateTime.SpecifyKind(r.GetDateTime(10), DateTimeKind.Utc));
+    }
+
     public async Task<bool> MarkInvoiceSentAsync(Guid orderId, string userId, string result, CancellationToken ct = default)
     {
         await using var cn = await Open(ct);
@@ -948,6 +1022,10 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         if (refused is null && settings is null) refused = "Chưa bật Zalo OA.";
         var order = refused is null ? await chats.OrderAsync(customerId, orderId, ct) : null;
         if (refused is null && order is not { Token: string }) refused = "Đơn không còn chờ thanh toán bằng mã QR.";
+        // Operator 2026-12-05: a buyer the OA cannot chat with gets the ZNS "Yêu cầu chuyển khoản" instead, when it applies to the order.
+        if (buyer.State is ZaloOaBuyerState.NotLinked or ZaloOaBuyerState.Closed or ZaloOaBuyerState.NoPhone
+            && (await TransferPlanAsync(customerId, orderId, ct)).Why is null)
+            return await SendOrderTransferZnsAsync(customerId, orderId, ct, actorUserId, actor);
         if (refused is not null)
         {
             // Not sent: kept in the history too, so the seller sees why the buyer got nothing.
@@ -964,6 +1042,60 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         if (error is null) await chats.MarkOrderSentAsync(order.OrderId, user, "Người bán gửi", ct);
         else logger.LogWarning("ZALO_OA_ORDER_QR_FAILED order={Order} error={Error}", orderId, error);
         return error is null ? null : "Zalo không nhận tin: " + error;
+    }
+
+    private sealed record TransferPlan(ZaloOaChatSettings? Settings, ZaloOaTransferOrder? Order, string? Phone, string? TemplateId, string? Why);
+
+    /// <summary>
+    /// Operator 2026-12-05 (template 676990 on T.A's OA): whether the ZNS "Yêu cầu chuyển khoản" can go for this order. Only for a
+    /// company sharing the system OA, an order that receives on the account fixed in the template (payments are matched to the
+    /// order by the transfer content), an amount inside Zalo's limits and a buyer with a mobile number.
+    /// </summary>
+    private async Task<TransferPlan> TransferPlanAsync(Guid customerId, Guid orderId, CancellationToken ct)
+    {
+        if (await SettingsAsync(ct) is not { } settings) return new(null, null, null, null, "Chưa bật Zalo OA.");
+        var template = settings.Channel.Settings.GetValueOrDefault("transferTemplateId")?.Trim();
+        var account = settings.Channel.Settings.GetValueOrDefault("transferAccount")?.Trim();
+        if (string.IsNullOrEmpty(template) || string.IsNullOrEmpty(account) || !NotificationCatalog.TemplateId(template))
+            return new(settings, null, null, null, "Chưa cấu hình mẫu ZNS yêu cầu chuyển khoản.");
+        if (await chats.TransferOrderAsync(customerId, orderId, ct) is not { } order) return new(settings, null, null, template, "Đơn không còn chờ thanh toán bằng mã QR.");
+        var phone = new[] { order.BuyerZalo, order.BuyerPhone }.Select(NotificationCatalog.ZaloPhone).FirstOrDefault(p => p is not null);
+        string? why = null;
+        if (order.TaxCode is not { } tax || !settings.TaxCodes.Contains(tax.Trim())) why = "Doanh nghiệp không dùng chung Zalo OA của Hóa đơn tự động.";
+        else if (!string.Equals(order.ReceiveAccount?.Trim(), account, StringComparison.OrdinalIgnoreCase)) why = "Đơn nhận tiền vào tài khoản khác tài khoản của mẫu yêu cầu chuyển khoản.";
+        else if (order.Remaining is < TransferRequestZns.MinAmount or >= TransferRequestZns.MaxAmount) why = "Số tiền còn phải trả nằm ngoài giới hạn của Zalo (từ 2.000 đ đến dưới 500 triệu đ).";
+        else if (phone is null) why = "Khách hàng chưa có số điện thoại di động.";
+        return new(settings, order, phone, template, why);
+    }
+
+    /// <summary>The buyer's number the ZNS "Yêu cầu chuyển khoản" would go to (0912345678), or null when it does not apply to the order.</summary>
+    public async Task<string?> TransferZnsPhoneAsync(Guid customerId, Guid orderId, CancellationToken ct = default) =>
+        await TransferPlanAsync(customerId, orderId, ct) is { Why: null, Phone: string phone } ? TemporaryPasswordZns.LocalPhone(phone) : null;
+
+    /// <summary>
+    /// Operator 2026-12-05: sends the ZNS "Yêu cầu chuyển khoản" for the order (QR and "Chuyển khoản ngay" to the template's account,
+    /// the order number as the transfer content). Null when sent, else why not; kept in the order's history either way. Zalo
+    /// charges each message, so it is sent only on a seller's tap or once when a buyer orders on the sale page.
+    /// </summary>
+    public async Task<string?> SendOrderTransferZnsAsync(Guid customerId, Guid orderId, CancellationToken ct = default, Guid? actorUserId = null, string? actor = null)
+    {
+        var plan = await TransferPlanAsync(customerId, orderId, ct);
+        if (plan.Why is not null)
+        {
+            await LogAsync(customerId, orderId, OrderEventKinds.ZaloQr, actor, actorUserId, plan.Phone, null, "Không gửi tin ZNS yêu cầu chuyển khoản: " + plan.Why, ct);
+            return plan.Why;
+        }
+        var phone = plan.Phone!;
+        var data = TransferRequestZns.Data(plan.Order!, phone, clock.GetUtcNow().UtcDateTime);
+        var channel = plan.Settings!.Channel with { Settings = new Dictionary<string, string>(plan.Settings.Channel.Settings) { ["templateId"] = plan.TemplateId! } };
+        var message = new OutboxMessage($"transfer:{orderId:N}:{Guid.NewGuid():N}", NotificationScope.System, null, NotificationChannelKind.ZaloOa, phone, null, "", data, null);
+        var (result, _) = await Dispatch.SendAsync(store, protector, transport, channel, message, ct);
+        var error = result.Ok ? null : result.Error ?? "Gửi tin ZNS thất bại.";
+        var local = TemporaryPasswordZns.LocalPhone(phone);
+        await LogAsync(customerId, orderId, OrderEventKinds.ZaloQr, actor, actorUserId, local, TransferRequestZns.Summary(plan.TemplateId!, data), error, ct);
+        if (error is null) await chats.MarkOrderSentAsync(orderId, "zns:" + local, "Tin ZNS yêu cầu chuyển khoản", ct);
+        else logger.LogWarning("ZALO_ZNS_TRANSFER_FAILED order={Order} error={Error}", orderId, error);
+        return error is null ? null : "Zalo không nhận tin ZNS: " + error;
     }
 
     private async Task<int> SendNewOrdersAsync(ZaloOaChatSettings settings, CancellationToken ct)

@@ -48,15 +48,18 @@ public sealed class NotificationSettingsController(NotificationSettings settings
         if (!NotificationCatalog.Allowed(s, channel)) return BadRequest();
         // Operator 2026-11-17: "Gửi thử OTP" sends the account OTP template (the one the phone verification uses) with a random code.
         // Operator 2026-11-30: "Gửi thử mật khẩu" sends the temporary-password template with a sample password.
+        // Operator 2026-12-05: "Gửi thử yêu cầu chuyển khoản" sends the transfer-request template for a sample order (TEST, 2.000 đ).
         var systemZalo = s == NotificationScope.System && channel == NotificationChannelKind.ZaloOa;
         var result = (systemZalo ? kind : null) switch
         {
             "otp" => await settings.TestOtpAsync(recipient, await otpTemplate.TemplateIdAsync(HttpContext.RequestAborted), zalo.Value.OtpTemplateParam, HttpContext.RequestAborted),
             "password" => await settings.TestPasswordAsync(recipient, HttpContext.RequestAborted),
+            "transfer" => await settings.TestTransferAsync(recipient, HttpContext.RequestAborted),
             _ => await settings.TestAsync(s, null, channel, recipient, HttpContext.RequestAborted)
         };
         TempData[result.StartsWith("Gửi thử thành công", StringComparison.Ordinal) || result.StartsWith("Gửi thử OTP thành công", StringComparison.Ordinal)
-            || result.StartsWith("Gửi thử mật khẩu tạm thành công", StringComparison.Ordinal) ? "Success" : "Error"] = result;
+            || result.StartsWith("Gửi thử mật khẩu tạm thành công", StringComparison.Ordinal)
+            || result.StartsWith("Gửi thử yêu cầu chuyển khoản thành công", StringComparison.Ordinal) ? "Success" : "Error"] = result;
         return RedirectToAction(nameof(Index), new { tab = TabOf(s, channel) });
     }
 

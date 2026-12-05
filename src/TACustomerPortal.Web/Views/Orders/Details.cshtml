@@ -192,10 +192,12 @@
                        the reason while the buyer has not followed the OA and verified the phone (or not chatted in Zalo's 7 days). *@
                     @if (ViewData["ZaloBuyer"] is TAPortal.Integrations.Notifications.ZaloOaBuyer { State: not TAPortal.Integrations.Notifications.ZaloOaBuyerState.Off } zaloBuyer)
                     {
-                        var zaloOpen = zaloBuyer.State == TAPortal.Integrations.Notifications.ZaloOaBuyerState.Open;
+                        // Operator 2026-12-05: a buyer the OA cannot chat with gets the ZNS "Yêu cầu chuyển khoản" when it applies.
+                        var zaloZnsPhone = ViewData["ZaloZnsPhone"] as string;
+                        var zaloOpen = zaloBuyer.State == TAPortal.Integrations.Notifications.ZaloOaBuyerState.Open || zaloZnsPhone is not null;
                         <form method="post" asp-action="SendZalo" asp-route-id="@o.Id" class="cp-qr__zalo" data-cp-qr-zalo="@zaloBuyer.State" style="display:grid;gap:6px;justify-items:center;width:100%">
                             <button class="cp-btn cp-btn--primary cp-btn--sm" type="submit" disabled="@(!zaloOpen)" aria-disabled="@(zaloOpen ? "false" : "true")" style="@(zaloOpen ? null : "opacity:.5;cursor:not-allowed")">@UiIcon.Render("send")<span>Gửi QR qua Zalo</span></button>
-                            <span class="cp-muted cp-qr__share-hint" data-cp-qr-zalo-note>@TAPortal.Integrations.Notifications.ZaloOaChatText.BuyerNote(zaloBuyer)</span>
+                            <span class="cp-muted cp-qr__share-hint" data-cp-qr-zalo-note>@(zaloZnsPhone is not null ? TAPortal.Integrations.Notifications.ZaloOaChatText.TransferZnsNote(zaloZnsPhone) : TAPortal.Integrations.Notifications.ZaloOaChatText.BuyerNote(zaloBuyer))</span>
                         </form>
                     }
                     <strong class="cp-qr__share-title">Gửi ảnh QR cho khách</strong>

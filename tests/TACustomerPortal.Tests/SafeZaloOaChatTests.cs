@@ -204,6 +204,9 @@ public sealed class SafeZaloOaChatTests
         public Task<IReadOnlyList<ZaloOaInvoice>> IssuedInvoicesAsync(DateTime sinceUtc, IReadOnlySet<string> taxCodes, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<ZaloOaInvoice>>(Invoices.Where(i => !InvoiceSent.ContainsKey(i.OrderId)).ToList());
         public Task<bool> MarkInvoiceSentAsync(Guid orderId, string userId, string result, CancellationToken ct = default) => Task.FromResult(InvoiceSent.TryAdd(orderId, userId));
+        public List<ZaloOaTransferOrder> TransferOrders { get; } = [];
+        public Task<ZaloOaTransferOrder?> TransferOrderAsync(Guid customerId, Guid orderId, CancellationToken ct = default) =>
+            Task.FromResult(TransferOrders.FirstOrDefault(o => o.CustomerId == customerId && o.OrderId == orderId));
     }
 
     private sealed class FixedClock(DateTime now) : TimeProvider
@@ -524,6 +527,76 @@ public sealed class SafeZaloOaChatTests
         Assert.Contains("disabled=\"@(!zaloOpen)\"", view);
         Assert.Contains("ZaloOaChatText.BuyerNote(zaloBuyer)", view);
         Assert.True(view.IndexOf("data-cp-qr-zalo", StringComparison.Ordinal) < view.IndexOf("Gửi ảnh QR cho khách", StringComparison.Ordinal));
+    }
+
+    // Operator 2026-12-05: ZNS template 676990 "Yêu cầu chuyển khoản" on T.A's OA. A buyer the OA cannot chat with gets it instead of
+    // the chat picture, only for a company sharing the OA, an order receiving on the template's account and an amount Zalo accepts.
+    [Fact]
+    public async Task ABuyerTheOaCannotChatWithGetsTheTransferRequestZnsWhenItApplies()
+    {
+        var store = new SafeNotificationTests.MemoryNotificationStore();
+        var transport = new ChatTransport();
+        var chats = new MemoryChatStore();
+        var settings = new NotificationSettings(store, new SafeNotificationTests.PlainProtector(), transport, new FixedClock(chats.Now));
+        var chat = new ZaloOaChat(store, new SafeNotificationTests.PlainProtector(), transport, chats, new FixedClock(chats.Now),
+            new ConfigurationBuilder().Build(), NullLogger<ZaloOaChat>.Instance);
+        var order = new ZaloOaOrder(Guid.NewGuid(), Guid.NewGuid(), "DH261205-0001", "Tư vấn giải pháp T.A", 2_500_000m, 500_000m, "tok_t", "0912345678");
+        chats.Orders.Add(order);
+        var transfer = new ZaloOaTransferOrder(order.OrderId, order.CustomerId, order.OrderNo, "4202032682", 2_500_000m, 500_000m, "Nguyễn Văn An Có Một Cái Tên Rất Dài Quá",
+            "0912345678", null, "VQRQANIFW1102", new DateTime(2026, 12, 8, 5, 0, 0, DateTimeKind.Utc));
+        chats.TransferOrders.Add(transfer);
+        var fields = new Dictionary<string, string?>
+        {
+            ["appId"] = AppId, ["appSecret"] = "s", ["refreshToken"] = "r", ["otpTemplateId"] = "674675", ["oaSecretKey"] = OaKey,
+            ["sharedTaxCodes"] = "4202032682", ["transferTemplateId"] = "676990"
+        };
+        // Admin: the template and its account go together.
+        Assert.Contains("Mẫu yêu cầu chuyển khoản cần cả mã mẫu và số tài khoản nhận của mẫu.",
+            await settings.SaveAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, true, [], fields, [], Actor));
+        Assert.Null(await chat.TransferZnsPhoneAsync(order.CustomerId, order.OrderId));
+        fields["transferAccount"] = "VQRQANIFW1102";
+        Assert.Empty(await settings.SaveAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, true, [], fields, [], Actor));
+
+        Assert.Equal("0912345678", await chat.TransferZnsPhoneAsync(order.CustomerId, order.OrderId));
+        Assert.Null(await chat.SendOrderQrAsync(order.CustomerId, order.OrderId, ["0912345678"], "v1"));   // not linked: the ZNS goes
+        Assert.Empty(transport.Chats);
+        var (phone, template, data) = Assert.Single(transport.Zns);
+        Assert.Equal(("84912345678", "676990"), (phone, template));
+        Assert.Equal("Nguyễn Văn An Có Một Cái Tên Rất", data!["customer_name"]);
+        Assert.Equal(("2.500.000", "2000000", "DH2612050001", "0912345678", "DH261205-0001", "12:00:00 08/12/2026"),
+            (data["price"], data["transfer_amount"], data["bank_transfer_note"], data["phone_number"], data["order_code"], data["due_date"]));
+        Assert.Equal("zns:0912345678", chats.Sent[order.OrderId]);
+
+        // Not for: another account, an amount under 2.000 đ, a company not sharing the OA, a buyer without a mobile number.
+        foreach (var other in new[]
+                 {
+                     transfer with { ReceiveAccount = "VQRQAOCZX9500" }, transfer with { PaidAmount = 2_499_000m },
+                     transfer with { TaxCode = "0101234567" }, transfer with { BuyerPhone = "02838123456" }
+                 })
+        {
+            chats.TransferOrders[0] = other;
+            Assert.Null(await chat.TransferZnsPhoneAsync(order.CustomerId, order.OrderId));
+            Assert.NotNull(await chat.SendOrderTransferZnsAsync(order.CustomerId, order.OrderId));
+        }
+        Assert.Single(transport.Zns);
+        chats.TransferOrders[0] = transfer with { BuyerZalo = "0987654321", ExpiresAtUtc = null };
+        Assert.Null(await chat.SendOrderTransferZnsAsync(order.CustomerId, order.OrderId));
+        Assert.Equal(("84987654321", "10:00:00 02/12/2026"), (transport.Zns[^1].Phone, transport.Zns[^1].Data!["due_date"]));   // Zalo number first; no end: 24 h
+
+        // A buyer who chatted lately still gets the chat picture (free), not the ZNS.
+        await chats.LinkUserAsync("881", "0912345678", chats.Now.AddHours(-1));
+        Assert.Null(await chat.SendOrderQrAsync(order.CustomerId, order.OrderId, ["0912345678"], "v1"));
+        Assert.Single(transport.Chats);
+        Assert.Equal(2, transport.Zns.Count);
+
+        // Admin "Gửi thử yêu cầu chuyển khoản": the sample order TEST of 2.000 đ.
+        Assert.StartsWith("Gửi thử yêu cầu chuyển khoản thành công", await settings.TestTransferAsync("0911222333"));
+        Assert.Equal(("84911222333", "2000", "TEST"), (transport.Zns[^1].Phone, transport.Zns[^1].Data!["transfer_amount"], transport.Zns[^1].Data!["bank_transfer_note"]));
+
+        // The order page enables the button with the ZNS note; Admin has the test button.
+        var view = File.ReadAllText(Path.Combine(Root(), "src", "TACustomerPortal.Web", "Views", "Orders", "Details.cshtml"));
+        Assert.Contains("ZaloOaChatText.TransferZnsNote(zaloZnsPhone)", view);
+        Assert.Contains("value=\"transfer\"", File.ReadAllText(Path.Combine(Root(), "src", "TAPortal.Web", "Views", "NotificationSettings", "Index.cshtml")));
     }
 
     // Operator 2026-12-01: "Quan tâm Zalo OA" is step 1 of the overview's first setup, once Hóa đơn tự động has an OA.
