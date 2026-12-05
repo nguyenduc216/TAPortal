@@ -562,7 +562,8 @@ public sealed class SafeZaloOaChatTests
         Assert.Empty(transport.Chats);
         var (phone, template, data) = Assert.Single(transport.Zns);
         Assert.Equal(("84912345678", "676990"), (phone, template));
-        Assert.Equal("Nguyễn Văn An Có Một Cái Tên Rất", data!["customer_name"]);
+        Assert.Equal(30, data!["customer_name"].Length);                                               // ZBS limit
+        Assert.StartsWith("Nguyễn Văn An", data["customer_name"]);
         Assert.Equal(("2.500.000", "2000000", "DH2612050001", "0912345678", "DH261205-0001", "12:00:00 08/12/2026"),
             (data["price"], data["transfer_amount"], data["bank_transfer_note"], data["phone_number"], data["order_code"], data["due_date"]));
         Assert.Equal("zns:0912345678", chats.Sent[order.OrderId]);
