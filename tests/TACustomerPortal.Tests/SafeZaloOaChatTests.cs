@@ -192,6 +192,9 @@ public sealed class SafeZaloOaChatTests
         public List<ZaloOaMenuProduct> Menu { get; } = [new(Guid.NewGuid(), "Kiểm tra nhanh - phát hiện rủi ro", 700_000m, null, "tok_kt"),
             new(Guid.NewGuid(), "Gói Doanh nghiệp", 1_799_000m, "Gói", "tok_dn", SellsPackage: true)];
         public Dictionary<string, string> Invites { get; } = [];
+        public List<ZaloOaStorefront> Stores { get; } = [];
+        public Task<IReadOnlyList<ZaloOaStorefront>> StorefrontsAsync(IReadOnlySet<string> taxCodes, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<ZaloOaStorefront>>(Stores);
         public Task<IReadOnlyList<ZaloOaMenuProduct>> MenuProductsAsync(IReadOnlySet<string> taxCodes, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<ZaloOaMenuProduct>>(Menu);
         public Task<string?> IssueInviteAsync(string phone, string userId, DateTime expiresUtc, CancellationToken ct = default)
@@ -373,6 +376,68 @@ public sealed class SafeZaloOaChatTests
         Assert.True(await chat.ReceiveAsync(unfollow, "mac=" + ZaloOaSignature.Mac(AppId, unfollow, "1764560009000", OaKey)));
         await chat.ProcessAsync();
         Assert.False(await chats.PhoneLinkedAsync("0912345678"));
+    }
+
+    // Operator 2026-12-05: the phone is sent as XM + phone written together; a dash, a space or the bare number still works.
+    [Theory]
+    [InlineData("XM0912345678", "0912345678")]
+    [InlineData("xm0912345678", "0912345678")]
+    [InlineData("XM-0912345678", "0912345678")]
+    [InlineData("XM 0912 345 678", "0912345678")]
+    [InlineData("HD-0912345678", "0912345678")]
+    [InlineData("0912345678", "0912345678")]
+    [InlineData("XM091234567", null)]
+    public void ThePhoneIsReadFromXmAndOtherForms(string text, string? phone) => Assert.Equal(phone, ZaloOaChatText.PhoneIn(text));
+
+    // Operator 2026-12-05: once verified, step 2 is the link to the storefront of the company sharing the OA (not a product
+    // list); the link carries the verified phone; MENU or a number sends the link again.
+    [Fact]
+    public async Task OnceVerifiedTheBuyerGetsTheStorefrontLinkCarryingThePhone()
+    {
+        var store = new SafeNotificationTests.MemoryNotificationStore();
+        var transport = new ChatTransport();
+        var chats = new MemoryChatStore();
+        chats.Stores.Add(new("Tư vấn giải pháp T.A", "tu-van-giai-phap-ta"));
+        var settings = new NotificationSettings(store, new SafeNotificationTests.PlainProtector(), transport, TimeProvider.System);
+        var chat = new ZaloOaChat(store, new SafeNotificationTests.PlainProtector(), transport, chats, new FixedClock(chats.Now),
+            new ConfigurationBuilder().Build(), NullLogger<ZaloOaChat>.Instance);
+        Assert.Empty(await settings.SaveAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, true, [], new Dictionary<string, string?>
+        {
+            ["appId"] = AppId, ["appSecret"] = "s", ["refreshToken"] = "r", ["otpTemplateId"] = "674675", ["sharedTaxCodes"] = "4202032682", ["oaSecretKey"] = OaKey
+        }, [], Actor));
+        async Task Say(string id, string words)
+        {
+            var json = "{\"app_id\":\"" + AppId + "\",\"event_name\":\"user_send_text\",\"timestamp\":\"1\",\"sender\":{\"id\":\"881\"},\"message\":{\"text\":\"" + words + "\",\"msg_id\":\"" + id + "\"}}";
+            Assert.True(await chat.ReceiveAsync(json, "mac=" + ZaloOaSignature.Mac(AppId, json, "1", OaKey)));
+        }
+        Assert.Contains("XM0912345678", ZaloOaChatText.AskText);
+        Assert.DoesNotContain("HD-0912345678", ZaloOaChatText.AskText);
+
+        await Say("s1", "XM0912345678");
+        await chat.ProcessAsync();
+        var code = Assert.Single(transport.Zns).Data!["otp"];
+        await Say("s2", code);
+        await chat.ProcessAsync();
+
+        var step2 = transport.Chats[^1];
+        Assert.StartsWith("Đã xác thực số 0912***678.", step2.Text);
+        Assert.Contains("BƯỚC 2 - XEM GIAN HÀNG VÀ ĐẶT MUA", step2.Text);
+        Assert.Contains("Tư vấn giải pháp T.A", step2.Text);
+        Assert.DoesNotContain("CHỌN GÓI", string.Join(" | ", transport.Chats.Select(c => c.Text)));   // no product list
+        var button = Assert.Single(transport.Buttons[^1]);
+        Assert.Equal("Xem gian hàng", button.Title);
+        Assert.Equal("https://app.hoadontudong.vn/gian-hang/tu-van-giai-phap-ta?z=" + chats.Invites.Keys.Last(), button.Url);
+        Assert.Equal("0912345678", chats.Invites.Values.Last());
+
+        foreach (var (id, words) in new[] { ("s3", "menu"), ("s4", "1") })
+        {
+            var before = transport.Chats.Count;
+            await Say(id, words);
+            await chat.ProcessAsync();
+            Assert.Equal(before + 1, transport.Chats.Count);
+            Assert.Contains("BƯỚC 2 - XEM GIAN HÀNG", transport.Chats[^1].Text);
+            Assert.Equal("Xem gian hàng", Assert.Single(transport.Buttons[^1]).Title);
+        }
     }
 
     [Theory]

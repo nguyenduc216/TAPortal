@@ -90,7 +90,7 @@
                         <div class="cp-store__grid" data-cp-store-grid>
                             @foreach (var p in g)
                             {
-                                <a class="cp-store-card" href="/sp/@p.SaleToken" data-cp-store-item data-name="@p.Name.ToLowerInvariant()" data-ta-hard>
+                                <a class="cp-store-card" href="/sp/@p.SaleToken@(Model.Invite is string z ? "?z=" + Uri.EscapeDataString(z) : "")" data-cp-store-item data-name="@p.Name.ToLowerInvariant()" data-ta-hard>
                                     <span class="cp-store-card__img">
                                         @if (p.ImageAt is DateTime at) {<img src="/sp/@p.SaleToken/image?v=@LogoImage.Version(at)" alt="@p.Name" loading="lazy" />} else {<span aria-hidden="true">@UiIcon.Render("photo")</span>}
                                         @if (p.HasPromo) {<em class="cp-store-card__badge">−@(p.PromoPercent)%</em>}

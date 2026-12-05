@@ -1,7 +1,7 @@
 @model TACustomerPortal.Web.Controllers.ZaloOaPage
 @* Operator 2026-12-02: the OA's QR on the left and, beside it, the steps to link the account's Zalo (shared by the overview
    popup and the "Ứng dụng trên Zalo" page; stacks on a phone). Without a phone the first step saves it here. Two ways to send
-   to the OA, both "HD-…": the link code (links at once) or HD-<Zalo phone> (the OA sends a 6-digit code by Zalo to that phone,
+   to the OA: HD-<link code> (links at once) or XM<Zalo phone> (operator 2026-12-05, no dash) (the OA sends a 6-digit code by Zalo to that phone,
    sent back it links the phone). ViewData["ReturnTo"] = "overview" brings the phone form back to the overview. *@
 @{ var phone = Model.Phone; }
 <div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
@@ -29,7 +29,7 @@
             <li style="margin-bottom:8px">Nhắn vào OA theo một trong hai cú pháp:
                 <ul style="margin:4px 0 0;padding-left:18px">
                     <li><strong>HD-mã liên kết</strong>@(phone is null ? " (hiện ra sau khi lưu số điện thoại)" : ""): liên kết ngay.</li>
-                    <li><strong>HD-số điện thoại Zalo</strong>, ví dụ <code>HD-@(phone ?? "0912345678")</code>: OA gửi <strong>mã xác minh 6 số</strong> qua Zalo tới số đó, nhắn lại 6 số này vào OA.</li>
+                    <li><strong>XM + số điện thoại Zalo</strong> (viết liền), ví dụ <code>XM@(phone ?? "0912345678")</code>: OA gửi <strong>mã xác minh 6 số</strong> qua Zalo tới số đó, nhắn lại 6 số này vào OA.</li>
                 </ul>
             </li>
             <li>Chờ vài giây: trang tự báo <strong>Đã liên kết Zalo</strong>.</li>
