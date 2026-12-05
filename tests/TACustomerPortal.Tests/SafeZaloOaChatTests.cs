@@ -62,7 +62,11 @@ public sealed class SafeZaloOaChatTests
         var fields = NotificationCatalog.Fields(NotificationChannelKind.ZaloOa, NotificationScope.System).ToDictionary(f => f.Key);
         Assert.True(fields["oaSecretKey"].Secret);
         Assert.False(fields["zaloVerifier"].Secret);
-        Assert.DoesNotContain(NotificationCatalog.Fields(NotificationChannelKind.ZaloOa, NotificationScope.Customer), f => f.Key is "oaSecretKey" or "zaloVerifier");
+        // Operator 2026-12-05: a company with its own OA may set its webhook key, OTP template and verifier; one sharing T.A's OA sets only its template.
+        var company = NotificationCatalog.Fields(NotificationChannelKind.ZaloOa, NotificationScope.Customer).ToDictionary(f => f.Key);
+        Assert.True(company["oaSecretKey"].Secret && !company["oaSecretKey"].Required);
+        Assert.False(company["otpTemplateId"].Required || company["zaloVerifier"].Required);
+        Assert.DoesNotContain(NotificationCatalog.Fields(NotificationChannelKind.ZaloOa, NotificationScope.Customer, sharedOa: true), f => f.Key is "oaSecretKey" or "zaloVerifier" or "otpTemplateId");
     }
 
     private sealed class ChatTransport : INotificationTransport
@@ -79,7 +83,8 @@ public sealed class SafeZaloOaChatTests
         {
             Chats.Add((userId, text, imageUrl));
             Buttons.Add([]);
-            return Task.FromResult(new SendResult(true, null, new() { ["appSecret"] = "s", ["refreshToken"] = "refresh-2", ["accessToken"] = "a2", ["oaSecretKey"] = OaKey }));
+            // Refreshed tokens: the OA's other secrets (its own OA Secret Key) are kept, as the real transport does.
+            return Task.FromResult(new SendResult(true, null, new(secrets) { ["refreshToken"] = "refresh-2", ["accessToken"] = "a2" }));
         }
         /// <summary>Operator 2026-12-03: pictures uploaded to Zalo first (null id: not uploaded, the link is sent).</summary>
         public string? UploadId { get; set; }
@@ -124,7 +129,7 @@ public sealed class SafeZaloOaChatTests
             return Task.FromResult(true);
         }
         public Task<IReadOnlyList<ZaloOaPendingEvent>> PendingEventsAsync(int max, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<ZaloOaPendingEvent>>(Events.Where(x => x.Result is null).Select(x => new ZaloOaPendingEvent(x.Id, x.E.EventName, x.E.UserId, x.E.Text, Now)).ToList());
+            Task.FromResult<IReadOnlyList<ZaloOaPendingEvent>>(Events.Where(x => x.Result is null).Select(x => new ZaloOaPendingEvent(x.Id, x.E.EventName, x.E.UserId, x.E.Text, Now, x.E.CustomerId)).ToList());
         public Task MarkEventAsync(long id, string result, CancellationToken ct = default)
         {
             var i = Events.FindIndex(x => x.Id == id);
@@ -137,7 +142,16 @@ public sealed class SafeZaloOaChatTests
             return Task.CompletedTask;
         }
         public Task<bool> PhoneLinkedAsync(string phone, CancellationToken ct = default) =>
-            Task.FromResult(NotificationCatalog.ZaloPhone(phone) is string p && Users.Values.Any(u => u.Phone == TemporaryPasswordZns.LocalPhone(p)));
+            Task.FromResult(NotificationCatalog.ZaloPhone(phone) is string p && Users.Any(u => System(u.Key) && u.Value.Phone == TemporaryPasswordZns.LocalPhone(p)));
+        /// <summary>Operator 2026-12-05: the company whose own OA each Zalo user follows (absent: T.A's SYSTEM OA).</summary>
+        public Dictionary<string, Guid> Owners { get; } = [];
+        private bool System(string user) => !Owners.ContainsKey(user);
+        public Dictionary<string, Guid> CompanyApps { get; } = [];
+        public Dictionary<Guid, (string Name, string? TaxCode)> Companies { get; } = [];
+        public Task<IReadOnlyList<Guid>> CompaniesByAppIdAsync(string appId, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<Guid>>(CompanyApps.TryGetValue(appId, out var id) ? [id] : []);
+        public Task<(string Name, string? TaxCode)?> CompanyAsync(Guid customerId, CancellationToken ct = default) =>
+            Task.FromResult<(string, string?)?>(Companies.TryGetValue(customerId, out var c) ? c : null);
         public List<(long Id, string User, string Phone, string Hash, DateTime Expires, int Tries, bool Done, DateTime At)> Checks { get; } = [];
         public Task<(int ByUser, int ToPhone)> RecentChecksAsync(string userId, string phone, DateTime sinceUtc, CancellationToken ct = default) =>
             Task.FromResult((Checks.Count(c => c.User == userId && c.At >= sinceUtc), Checks.Count(c => c.Phone == phone && c.At >= sinceUtc)));
@@ -167,13 +181,15 @@ public sealed class SafeZaloOaChatTests
         public Task<bool> AskedSinceAsync(string userId, DateTime sinceUtc, CancellationToken ct = default) =>
             Task.FromResult(Events.Any(x => x.E.UserId == userId && x.Result == ZaloOaChatText.AskedResult));
         public Task<string?> UserPhoneAsync(string userId, CancellationToken ct = default) => Task.FromResult(Users.TryGetValue(userId, out var u) ? u.Phone : null);
-        public Task TouchUserAsync(string userId, DateTime atUtc, CancellationToken ct = default)
+        public Task TouchUserAsync(string userId, DateTime atUtc, CancellationToken ct = default, Guid? customerId = null)
         {
+            if (!Users.ContainsKey(userId) && customerId is Guid owner) Owners[userId] = owner;
             Users[userId] = (Users.TryGetValue(userId, out var u) ? u.Phone : null, atUtc);
             return Task.CompletedTask;
         }
-        public Task LinkUserAsync(string userId, string phone, DateTime atUtc, CancellationToken ct = default)
+        public Task LinkUserAsync(string userId, string phone, DateTime atUtc, CancellationToken ct = default, Guid? customerId = null)
         {
+            if (!Users.ContainsKey(userId) && customerId is Guid owner) Owners[userId] = owner;
             Users[userId] = (phone, Users.TryGetValue(userId, out var u) ? u.Last : atUtc);
             return Task.CompletedTask;
         }
@@ -182,10 +198,10 @@ public sealed class SafeZaloOaChatTests
         public Task<IReadOnlyList<ZaloOaOrder>> NewOrdersAsync(DateTime sinceUtc, IReadOnlySet<string> taxCodes, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<ZaloOaOrder>>(Orders.Where(o => !Sent.ContainsKey(o.OrderId)).ToList());
         public Task<IReadOnlyDictionary<string, string>> ChatUsersAsync(DateTime sinceUtc, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyDictionary<string, string>>(Users.Where(u => u.Value.Phone is not null && u.Value.Last >= sinceUtc).ToDictionary(u => u.Value.Phone!, u => u.Key));
+            Task.FromResult<IReadOnlyDictionary<string, string>>(Users.Where(u => System(u.Key) && u.Value.Phone is not null && u.Value.Last >= sinceUtc).ToDictionary(u => u.Value.Phone!, u => u.Key));
         public Task<bool> MarkOrderSentAsync(Guid orderId, string userId, string result, CancellationToken ct = default) => Task.FromResult(Sent.TryAdd(orderId, userId));
         public Task<(string UserId, DateTime LastInteractionUtc)?> PhoneUserAsync(string phone, CancellationToken ct = default) =>
-            Task.FromResult(Users.Where(u => u.Value.Phone == phone).OrderByDescending(u => u.Value.Last).Select(u => ((string, DateTime)?)(u.Key, u.Value.Last)).FirstOrDefault());
+            Task.FromResult(Users.Where(u => System(u.Key) && u.Value.Phone == phone).OrderByDescending(u => u.Value.Last).Select(u => ((string, DateTime)?)(u.Key, u.Value.Last)).FirstOrDefault());
         public Task<ZaloOaOrder?> OrderAsync(Guid customerId, Guid orderId, CancellationToken ct = default) =>
             Task.FromResult(Orders.FirstOrDefault(o => o.CustomerId == customerId && o.OrderId == orderId));
         public List<ZaloOaInvoice> Invoices { get; } = [];
@@ -376,6 +392,65 @@ public sealed class SafeZaloOaChatTests
         Assert.True(await chat.ReceiveAsync(unfollow, "mac=" + ZaloOaSignature.Mac(AppId, unfollow, "1764560009000", OaKey)));
         await chat.ProcessAsync();
         Assert.False(await chats.PhoneLinkedAsync("0912345678"));
+    }
+
+    // Operator 2026-12-05 (any company): a company's own OA, set up on Hóa đơn tự động with its App ID and OA Secret Key, runs
+    // the same flow on the same webhook: its welcome, XM<phone>, the ZNS code (through T.A's OA when the company has no OTP
+    // template), then the link to its own storefront. Its followers stay apart from T.A's OA.
+    [Fact]
+    public async Task ACompanysOwnOaWelcomesVerifiesAndOpensItsStorefront()
+    {
+        const string CompanyApp = "1111222233334444555", CompanyKey = "company-oa-key";
+        var companyId = Guid.Parse("a4dade88-66c8-4eec-a0e0-f886ec003c99");
+        var store = new SafeNotificationTests.MemoryNotificationStore();
+        var transport = new ChatTransport();
+        var chats = new MemoryChatStore();
+        chats.CompanyApps[CompanyApp] = companyId;
+        chats.Companies[companyId] = ("Cà phê Phố Biển", "4201234567");
+        chats.Stores.Add(new("Cà phê Phố Biển", "ca-phe-pho-bien"));
+        var settings = new NotificationSettings(store, new SafeNotificationTests.PlainProtector(), transport, TimeProvider.System);
+        var chat = new ZaloOaChat(store, new SafeNotificationTests.PlainProtector(), transport, chats, new FixedClock(chats.Now),
+            new ConfigurationBuilder().Build(), NullLogger<ZaloOaChat>.Instance);
+        Assert.Empty(await settings.SaveAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, true, [], new Dictionary<string, string?>
+        {
+            ["appId"] = AppId, ["appSecret"] = "s", ["refreshToken"] = "r", ["otpTemplateId"] = "674675", ["oaSecretKey"] = OaKey
+        }, [], Actor));
+        Assert.Empty(await settings.SaveAsync(NotificationScope.Customer, companyId, NotificationChannelKind.ZaloOa, true, [], new Dictionary<string, string?>
+        {
+            ["appId"] = CompanyApp, ["appSecret"] = "cs", ["refreshToken"] = "cr", ["templateId"] = "111", ["templateData"] = "{\"order_code\":\"{order_no}\"}",
+            ["oaSecretKey"] = CompanyKey
+        }, [], Actor));
+        async Task<bool> Send(string json, string key) => await chat.ReceiveAsync(json, "mac=" + ZaloOaSignature.Mac(CompanyApp, json, "1", key));
+        string Say(string id, string words) =>
+            "{\"app_id\":\"" + CompanyApp + "\",\"event_name\":\"user_send_text\",\"timestamp\":\"1\",\"sender\":{\"id\":\"771\"},\"message\":{\"text\":\"" + words + "\",\"msg_id\":\"" + id + "\"}}";
+
+        var follow = "{\"app_id\":\"" + CompanyApp + "\",\"event_name\":\"follow\",\"timestamp\":\"1\",\"oa_id\":\"9\",\"follower\":{\"id\":\"771\"}}";
+        Assert.False(await Send(follow, OaKey));                                                 // signed with T.A's key: refused
+        Assert.True(await Send(follow, CompanyKey));
+        Assert.Equal(companyId, chats.Events.Single().E.CustomerId);
+        await chat.ProcessAsync();
+        var welcome = Assert.Single(transport.Chats);
+        Assert.Equal("771", welcome.User);
+        Assert.StartsWith("Cảm ơn bạn đã quan tâm Zalo OA Cà phê Phố Biển!", welcome.Text);
+        Assert.Contains("XM0912345678", welcome.Text);
+        Assert.DoesNotContain("T.A", welcome.Text);
+        Assert.Empty(transport.Buttons[^1]);                                                     // no Hóa đơn tự động link code button
+
+        Assert.True(await Send(Say("c1", "XM0912345678"), CompanyKey));
+        await chat.ProcessAsync();
+        var otp = Assert.Single(transport.Zns);
+        Assert.Equal(("0912345678", "674675"), (otp.Phone, otp.Template));                      // the company has no OTP template: T.A's
+        Assert.True(await Send(Say("c2", otp.Data!["otp"]), CompanyKey));
+        await chat.ProcessAsync();
+
+        Assert.Contains("BƯỚC 2 - XEM GIAN HÀNG VÀ ĐẶT MUA", transport.Chats[^1].Text);
+        var button = Assert.Single(transport.Buttons[^1]);
+        Assert.Equal(("Xem gian hàng", "https://app.hoadontudong.vn/gian-hang/ca-phe-pho-bien?z=" + chats.Invites.Keys.Last()), (button.Title, button.Url));
+        Assert.Equal("0912345678", chats.Users["771"].Phone);
+        Assert.Equal(companyId, chats.Owners["771"]);
+        // T.A's OA never writes to the company's follower.
+        Assert.False(await chats.PhoneLinkedAsync("0912345678"));
+        Assert.Null(await chats.PhoneUserAsync("0912345678"));
     }
 
     // Operator 2026-12-05: the phone is sent as XM + phone written together; a dash, a space or the bare number still works.

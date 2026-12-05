@@ -25,6 +25,10 @@ namespace TAPortal.Integrations.Notifications;
 // 200 at once; the worker answers the buyer. Other messages (T.A's own consultation chats) are left to the OA's staff.
 // Operator 2026-12-02 (fewer steps): a signed-in user of Hóa đơn tự động gets a link code (HD-7K3Q9P) on the overview and
 // sends it to the OA; the code was issued for the account's phone, so it links that phone at once (no phone, no ZNS).
+// Operator 2026-12-05 (any company): a company with its own Zalo OA on Hóa đơn tự động (App ID, OA Secret Key, Webhook URL
+// https://webhook.hoadontudong.vn/zalo/oa) gets the same flow on its OA: the webhook finds the OA by app_id, the welcome
+// names the company, XM<phone> + ZNS code verify the phone (the company's OTP template, else T.A's), then the link to that
+// company's storefront. Its followers are kept apart (ZaloOaUsers.CustomerId): T.A's OA never writes to them.
 
 /// <summary>Pure helpers: order codes in a chat text, Zalo user ids, the domain-verification code, captions.</summary>
 public static partial class ZaloOaChatText
@@ -91,6 +95,15 @@ public static partial class ZaloOaChatText
         "2. Hệ thống gửi mã xác minh 6 số qua Zalo tới số đó\n" +
         "3. Nhắn lại 6 số đó vào đây\n\n" +
         "Đã có tài khoản Hóa đơn tự động? Nhắn mã liên kết HD-XXXXXX ở trang Tổng quan (https://app.hoadontudong.vn) để liên kết ngay.";
+
+    /// <summary>Operator 2026-12-05: the welcome on a company's own OA (its name, no T.A ecosystem, no account link code).</summary>
+    public static string CompanyAskText(string company) =>
+        $"Cảm ơn bạn đã quan tâm Zalo OA {(company.Trim() is { Length: > 0 } n ? n : "của chúng tôi")}!\n\n" +
+        "Để đặt mua sản phẩm, dịch vụ và nhận mã QR thanh toán, hóa đơn điện tử qua Zalo, vui lòng xác thực số điện thoại:\n\n" +
+        "BƯỚC 1 - XÁC THỰC SỐ ĐIỆN THOẠI\n" +
+        "1. Nhắn vào đây: XM + số điện thoại Zalo của bạn (viết liền), ví dụ: XM0912345678\n" +
+        "2. Hệ thống gửi mã xác minh 6 số qua Zalo tới số đó\n" +
+        "3. Nhắn lại 6 số đó vào đây";
 
     public const string PackageGroup = "Gói sử dụng Hóa đơn tự động";
     public const string ConsultingGroup = "Gói tư vấn kế toán - thuế";
@@ -235,6 +248,9 @@ public static class ZaloOaSignature
 /// <summary>One webhook event as stored. Text only for a text message.</summary>
 public sealed record ZaloOaEvent(string EventName, string? UserId, string? MessageId, string? Text, string AppId, string Timestamp)
 {
+    /// <summary>The company whose own OA received the event; null for T.A's SYSTEM OA.</summary>
+    public Guid? CustomerId { get; init; }
+
     /// <summary>Reads Zalo's webhook JSON; null when it is not an OA event (no event_name / app_id / timestamp).</summary>
     public static ZaloOaEvent? Parse(string body)
     {
@@ -336,7 +352,7 @@ public enum ZaloOaBuyerState { Off, NoPhone, NotLinked, Closed, Open }
 
 public sealed record ZaloOaBuyer(ZaloOaBuyerState State, string? UserId = null, string? Phone = null);
 
-public sealed record ZaloOaPendingEvent(long Id, string EventName, string? UserId, string? Text, DateTime ReceivedAtUtc);
+public sealed record ZaloOaPendingEvent(long Id, string EventName, string? UserId, string? Text, DateTime ReceivedAtUtc, Guid? CustomerId = null);
 
 /// <summary>dbo.ZaloOaEvents / ZaloOaUsers / ZaloOaOrderSends (migration 083) and the order reads of the chat.</summary>
 public interface IZaloOaChatStore
@@ -345,7 +361,8 @@ public interface IZaloOaChatStore
     Task<bool> AddEventAsync(ZaloOaEvent e, CancellationToken ct = default);
     Task<IReadOnlyList<ZaloOaPendingEvent>> PendingEventsAsync(int max, CancellationToken ct = default);
     Task MarkEventAsync(long id, string result, CancellationToken ct = default);
-    Task TouchUserAsync(string userId, DateTime atUtc, CancellationToken ct = default);
+    /// <summary>Records an interaction; a new user is kept under <paramref name="customerId"/> (the company's own OA, null: SYSTEM OA).</summary>
+    Task TouchUserAsync(string userId, DateTime atUtc, CancellationToken ct = default, Guid? customerId = null);
     /// <summary>Codes sent since <paramref name="sinceUtc"/>: to this Zalo user, and to this phone (dbo.ZaloOaPhoneChecks, migration 084).</summary>
     Task<(int ByUser, int ToPhone)> RecentChecksAsync(string userId, string phone, DateTime sinceUtc, CancellationToken ct = default);
     Task AddCheckAsync(string userId, string phone, string codeHash, DateTime expiresAtUtc, CancellationToken ct = default);
@@ -359,7 +376,7 @@ public interface IZaloOaChatStore
     Task<bool> AskedSinceAsync(string userId, DateTime sinceUtc, CancellationToken ct = default);
     /// <summary>The phone (0912345678) a Zalo user shared from their account; null when they have not.</summary>
     Task<string?> UserPhoneAsync(string userId, CancellationToken ct = default);
-    Task LinkUserAsync(string userId, string phone, DateTime atUtc, CancellationToken ct = default);
+    Task LinkUserAsync(string userId, string phone, DateTime atUtc, CancellationToken ct = default, Guid? customerId = null);
     /// <summary>Forgets the phone of a user who stopped following the OA.</summary>
     Task UnlinkUserAsync(string userId, CancellationToken ct = default);
     /// <summary>True when a Zalo user who follows the OA shared this phone (0912345678 or 84912345678).</summary>
@@ -384,6 +401,12 @@ public interface IZaloOaChatStore
     /// <summary>Active products marked "Hiện trong lựa chọn Zalo OA" of the companies sharing the OA (their sale token is made when missing).</summary>
     Task<IReadOnlyList<ZaloOaMenuProduct>> MenuProductsAsync(IReadOnlySet<string> taxCodes, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<ZaloOaMenuProduct>>([]);
+    /// <summary>Operator 2026-12-05: the companies whose own enabled Zalo OA channel has this App ID (checked again on the channel).</summary>
+    Task<IReadOnlyList<Guid>> CompaniesByAppIdAsync(string appId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Guid>>([]);
+    /// <summary>A company's name and tax code; null when it is not active.</summary>
+    Task<(string Name, string? TaxCode)?> CompanyAsync(Guid customerId, CancellationToken ct = default) => Task.FromResult<(string, string?)?>(null);
+    /// <summary>True when a company's own Zalo OA channel has this domain-verification code.</summary>
+    Task<bool> CompanyVerifierAsync(string code, CancellationToken ct = default) => Task.FromResult(false);
     /// <summary>The storefronts that are on of the companies sharing the OA (step 2, operator 2026-12-05).</summary>
     Task<IReadOnlyList<ZaloOaStorefront>> StorefrontsAsync(IReadOnlySet<string> taxCodes, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<ZaloOaStorefront>>([]);
@@ -414,8 +437,8 @@ public sealed partial class SqlZaloOaChatStore(IConfiguration configuration) : I
         await using var cn = await Open(ct);
         await using var cmd = Command(cn, """
 IF @m IS NOT NULL AND EXISTS (SELECT 1 FROM dbo.ZaloOaEvents WHERE MessageId=@m) SELECT 0;
-ELSE BEGIN INSERT dbo.ZaloOaEvents(EventName,UserId,MessageId,Text) VALUES(@n,@u,@m,@t); SELECT 1; END
-""", ("@n", e.EventName), ("@u", e.UserId), ("@m", e.MessageId), ("@t", e.Text));
+ELSE BEGIN INSERT dbo.ZaloOaEvents(EventName,UserId,MessageId,Text,CustomerId) VALUES(@n,@u,@m,@t,@c); SELECT 1; END
+""", ("@n", e.EventName), ("@u", e.UserId), ("@m", e.MessageId), ("@t", e.Text), ("@c", e.CustomerId));
         try { return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct)) == 1; }
         catch (SqlException ex) when (ex.Number is 2601 or 2627) { return false; }   // the same message arriving twice at once
     }
@@ -423,11 +446,11 @@ ELSE BEGIN INSERT dbo.ZaloOaEvents(EventName,UserId,MessageId,Text) VALUES(@n,@u
     public async Task<IReadOnlyList<ZaloOaPendingEvent>> PendingEventsAsync(int max, CancellationToken ct = default)
     {
         await using var cn = await Open(ct);
-        await using var cmd = Command(cn, "SELECT TOP (@max) Id,EventName,UserId,Text,ReceivedAt FROM dbo.ZaloOaEvents WHERE ProcessedAt IS NULL ORDER BY Id", ("@max", max));
+        await using var cmd = Command(cn, "SELECT TOP (@max) Id,EventName,UserId,Text,ReceivedAt,CustomerId FROM dbo.ZaloOaEvents WHERE ProcessedAt IS NULL ORDER BY Id", ("@max", max));
         var list = new List<ZaloOaPendingEvent>();
         await using var r = await cmd.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct))
-            list.Add(new(r.GetInt64(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), DateTime.SpecifyKind(r.GetDateTime(4), DateTimeKind.Utc)));
+            list.Add(new(r.GetInt64(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), DateTime.SpecifyKind(r.GetDateTime(4), DateTimeKind.Utc), r.IsDBNull(5) ? null : r.GetGuid(5)));
         return list;
     }
 
@@ -438,13 +461,13 @@ ELSE BEGIN INSERT dbo.ZaloOaEvents(EventName,UserId,MessageId,Text) VALUES(@n,@u
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    public async Task TouchUserAsync(string userId, DateTime atUtc, CancellationToken ct = default)
+    public async Task TouchUserAsync(string userId, DateTime atUtc, CancellationToken ct = default, Guid? customerId = null)
     {
         await using var cn = await Open(ct);
         await using var cmd = Command(cn, """
 UPDATE dbo.ZaloOaUsers SET LastInteractionAt=CASE WHEN LastInteractionAt>@at THEN LastInteractionAt ELSE @at END WHERE UserId=@u;
-IF @@ROWCOUNT=0 INSERT dbo.ZaloOaUsers(UserId,LastInteractionAt) VALUES(@u,@at);
-""", ("@u", userId), ("@at", atUtc));
+IF @@ROWCOUNT=0 INSERT dbo.ZaloOaUsers(UserId,LastInteractionAt,CustomerId) VALUES(@u,@at,@c);
+""", ("@u", userId), ("@at", atUtc), ("@c", customerId));
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
@@ -514,7 +537,7 @@ WHERE UserId=@u AND CodeHash=@h AND VerifiedAt IS NULL AND ExpiresAt>@now ORDER 
     {
         if (NotificationCatalog.ZaloPhone(phone) is not string normalized) return false;
         await using var cn = await Open(ct);
-        await using var cmd = Command(cn, "SELECT CASE WHEN EXISTS (SELECT 1 FROM dbo.ZaloOaUsers WHERE Phone=@p) THEN 1 ELSE 0 END", ("@p", TemporaryPasswordZns.LocalPhone(normalized)));
+        await using var cmd = Command(cn, "SELECT CASE WHEN EXISTS (SELECT 1 FROM dbo.ZaloOaUsers WHERE Phone=@p AND CustomerId IS NULL) THEN 1 ELSE 0 END", ("@p", TemporaryPasswordZns.LocalPhone(normalized)));
         return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct)) == 1;
     }
 
@@ -533,13 +556,13 @@ WHERE UserId=@u AND CodeHash=@h AND VerifiedAt IS NULL AND ExpiresAt>@now ORDER 
         return await cmd.ExecuteScalarAsync(ct) as string;
     }
 
-    public async Task LinkUserAsync(string userId, string phone, DateTime atUtc, CancellationToken ct = default)
+    public async Task LinkUserAsync(string userId, string phone, DateTime atUtc, CancellationToken ct = default, Guid? customerId = null)
     {
         await using var cn = await Open(ct);
         await using var cmd = Command(cn, """
 UPDATE dbo.ZaloOaUsers SET Phone=@p,LinkedAt=@at WHERE UserId=@u;
-IF @@ROWCOUNT=0 INSERT dbo.ZaloOaUsers(UserId,Phone,LastInteractionAt,LinkedAt) VALUES(@u,@p,@at,@at);
-""", ("@u", userId), ("@p", phone), ("@at", atUtc));
+IF @@ROWCOUNT=0 INSERT dbo.ZaloOaUsers(UserId,Phone,LastInteractionAt,LinkedAt,CustomerId) VALUES(@u,@p,@at,@at,@c);
+""", ("@u", userId), ("@p", phone), ("@at", atUtc), ("@c", customerId));
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
@@ -616,7 +639,7 @@ SELECT PublicToken FROM dbo.CustomerOrders WHERE CustomerId=@c AND Id=@o;
     public async Task<IReadOnlyDictionary<string, string>> ChatUsersAsync(DateTime sinceUtc, CancellationToken ct = default)
     {
         await using var cn = await Open(ct);
-        await using var cmd = Command(cn, "SELECT Phone,UserId FROM dbo.ZaloOaUsers WHERE Phone IS NOT NULL AND LastInteractionAt>=@since ORDER BY LastInteractionAt", ("@since", sinceUtc));
+        await using var cmd = Command(cn, "SELECT Phone,UserId FROM dbo.ZaloOaUsers WHERE Phone IS NOT NULL AND CustomerId IS NULL AND LastInteractionAt>=@since ORDER BY LastInteractionAt", ("@since", sinceUtc));
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct)) map[r.GetString(0)] = r.GetString(1);
@@ -626,7 +649,7 @@ SELECT PublicToken FROM dbo.CustomerOrders WHERE CustomerId=@c AND Id=@o;
     public async Task<(string UserId, DateTime LastInteractionUtc)?> PhoneUserAsync(string phone, CancellationToken ct = default)
     {
         await using var cn = await Open(ct);
-        await using var cmd = Command(cn, "SELECT TOP 1 UserId,LastInteractionAt FROM dbo.ZaloOaUsers WHERE Phone=@p ORDER BY LastInteractionAt DESC", ("@p", phone));
+        await using var cmd = Command(cn, "SELECT TOP 1 UserId,LastInteractionAt FROM dbo.ZaloOaUsers WHERE Phone=@p AND CustomerId IS NULL ORDER BY LastInteractionAt DESC", ("@p", phone));
         await using var r = await cmd.ExecuteReaderAsync(ct);
         if (!await r.ReadAsync(ct)) return null;
         return (r.GetString(0), r.IsDBNull(1) ? DateTime.MinValue : DateTime.SpecifyKind(r.GetDateTime(1), DateTimeKind.Utc));
@@ -725,6 +748,39 @@ SELECT SaleToken FROM dbo.CustomerProducts WHERE Id=@p AND CustomerId=@c;
         return list;
     }
 
+    public async Task<IReadOnlyList<Guid>> CompaniesByAppIdAsync(string appId, CancellationToken ct = default)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(appId, "^[0-9]{5,30}$")) return [];
+        await using var cn = await Open(ct);
+        // Settings is the JSON the channel form saved ({"appId":"123",...}); the caller checks the App ID again on the channel.
+        await using var cmd = Command(cn, """
+SELECT TOP (5) CustomerId FROM dbo.NotificationChannels
+WHERE Scope='CUSTOMER' AND Channel='ZALO_OA' AND IsEnabled=1 AND CustomerId IS NOT NULL AND Settings LIKE @pat
+""", ("@pat", "%\"appId\":\"" + appId + "\"%"));
+        var list = new List<Guid>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) list.Add(r.GetGuid(0));
+        return list;
+    }
+
+    public async Task<(string Name, string? TaxCode)?> CompanyAsync(Guid customerId, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, "SELECT Name,TaxCode FROM dbo.Customers WHERE Id=@c AND IsDeleted=0 AND IsActive=1", ("@c", customerId));
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        return await r.ReadAsync(ct) ? (r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1)) : null;
+    }
+
+    public async Task<bool> CompanyVerifierAsync(string code, CancellationToken ct = default)
+    {
+        if (!ZaloOaChatText.Verifier(code)) return false;
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, """
+SELECT CASE WHEN EXISTS (SELECT 1 FROM dbo.NotificationChannels WHERE Scope='CUSTOMER' AND Channel='ZALO_OA' AND Settings LIKE @pat) THEN 1 ELSE 0 END
+""", ("@pat", "%\"zaloVerifier\":\"" + code.Replace("_", "[_]") + "\"%"));
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct)) == 1;
+    }
+
     public async Task<IReadOnlyList<ZaloOaStorefront>> StorefrontsAsync(IReadOnlySet<string> taxCodes, CancellationToken ct = default)
     {
         if (taxCodes.Count == 0) return [];
@@ -786,7 +842,13 @@ ELSE BEGIN INSERT dbo.ZaloOaInvoiceSends(OrderId,UserId,Result) VALUES(@o,@u,@r)
 }
 
 /// <summary>T.A's SYSTEM Zalo OA as the chat uses it: on, App ID, OA Secret Key, the shared companies, the verification code.</summary>
-public sealed record ZaloOaChatSettings(NotificationChannel Channel, string AppId, string? OaSecretKey, IReadOnlySet<string> TaxCodes, string? Verifier);
+public sealed record ZaloOaChatSettings(NotificationChannel Channel, string AppId, string? OaSecretKey, IReadOnlySet<string> TaxCodes, string? Verifier)
+{
+    /// <summary>Operator 2026-12-05: the company whose own OA this is (null: T.A's SYSTEM OA) and its name for the welcome.</summary>
+    public Guid? CustomerId { get; init; }
+    public string? CompanyName { get; init; }
+    public string Scope => CustomerId is null ? NotificationScope.System : NotificationScope.Customer;
+}
 
 /// <summary>Receives the OA webhook and answers the buyers (see the top of this file).</summary>
 public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protector, INotificationTransport transport, IZaloOaChatStore chats, TimeProvider clock,
@@ -830,9 +892,45 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
     /// after that, so a request that cannot be verified (no key yet, not an OA event, bad signature) is acknowledged and dropped:
     /// nothing is stored or answered. Returns whether the event was accepted.
     /// </summary>
+    /// <summary>
+    /// Operator 2026-12-05: a company's own Zalo OA (its enabled channel with App ID and OA Secret Key); null when not set up.
+    /// Its tax code scopes the orders and the storefront the chat offers.
+    /// </summary>
+    public async Task<ZaloOaChatSettings?> CompanySettingsAsync(Guid customerId, CancellationToken ct = default)
+    {
+        var c = (await store.ChannelsAsync(NotificationScope.Customer, customerId, ct)).FirstOrDefault(x => x.Channel == NotificationChannelKind.ZaloOa && x.IsEnabled);
+        if (c is null || c.Settings.GetValueOrDefault("appId") is not { Length: > 0 } appId) return null;
+        if (await chats.CompanyAsync(customerId, ct) is not { } company) return null;
+        var secrets = protector.Unprotect((await store.SecretAsync(NotificationScope.Customer, customerId, NotificationChannelKind.ZaloOa, ct))?.Secret);
+        if (secrets.GetValueOrDefault("oaSecretKey") is not { Length: > 0 } key) return null;
+        var verifier = c.Settings.GetValueOrDefault("zaloVerifier")?.Trim();
+        IReadOnlySet<string> taxCodes = company.TaxCode is { Length: > 0 } tax ? new HashSet<string>(StringComparer.Ordinal) { tax.Trim() } : new HashSet<string>();
+        return new(c, appId.Trim(), key, taxCodes, ZaloOaChatText.Verifier(verifier) ? verifier : null) { CustomerId = customerId, CompanyName = company.Name };
+    }
+
     public async Task<bool> ReceiveAsync(string body, string? signature, CancellationToken ct = default)
     {
-        if (await SettingsAsync(ct) is not { OaSecretKey: string key } settings)
+        var system = await SettingsAsync(ct);
+        // Operator 2026-12-05: an event of another App ID may come from a company's own OA (same webhook URL for every OA).
+        // The event goes to the company whose OA Secret Key signs it (another company typing the same App ID gains nothing).
+        if (ZaloOaEvent.Parse(body) is { } other && other.AppId != system?.AppId)
+        {
+            var candidates = await chats.CompaniesByAppIdAsync(other.AppId, ct);
+            foreach (var id in candidates)
+                if (await CompanySettingsAsync(id, ct) is { OaSecretKey: string companyKey } company && company.AppId == other.AppId
+                    && ZaloOaSignature.Verify(other.AppId, body, other.Timestamp, companyKey, signature))
+                {
+                    if (other.UserId is null) return true;
+                    await chats.AddEventAsync(other with { CustomerId = id }, ct);
+                    return true;
+                }
+            if (candidates.Count > 0)
+            {
+                logger.LogWarning("ZALO_OA_WEBHOOK_REJECTED event={Event} reason=company-signature", other.EventName);
+                return false;
+            }
+        }
+        if (system is not { OaSecretKey: string key } settings)
         {
             logger.LogWarning("ZALO_OA_WEBHOOK_IGNORED reason=no-oa-secret-key");
             return false;
@@ -853,11 +951,21 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
     {
         var pending = await chats.PendingEventsAsync(20, ct);
         var settings = await SettingsAsync(ct);
+        var companies = new Dictionary<Guid, ZaloOaChatSettings?>();
         var sent = 0;
         foreach (var e in pending)
         {
             string result;
-            try { (result, var ok) = await HandleAsync(settings, e, ct); if (ok) sent++; }
+            try
+            {
+                var oa = settings;
+                if (e.CustomerId is Guid company)   // operator 2026-12-05: answered through that company's own OA
+                {
+                    if (!companies.TryGetValue(company, out oa)) companies[company] = oa = await CompanySettingsAsync(company, ct);
+                }
+                (result, var ok) = await HandleAsync(oa, e, ct);
+                if (ok) sent++;
+            }
             catch (Exception ex) when (ex is not OperationCanceledException) { result = "Lỗi: " + ex.GetType().Name; logger.LogWarning(ex, "ZALO_OA_EVENT_FAILED id={Id}", e.Id); }
             await chats.MarkEventAsync(e.Id, result, ct);
         }
@@ -871,17 +979,17 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         if (e.UserId is not string user) return ("Không có người dùng", false);
         // Every user_* event and a follow open (or reopen) the 7-day chat window.
         // (Not user_received_message / user_seen_message: receipts of the OA's own messages are no interaction for Zalo.)
-        if (ZaloOaChatText.Interaction(e.EventName)) await chats.TouchUserAsync(user, e.ReceivedAtUtc, ct);
+        if (ZaloOaChatText.Interaction(e.EventName)) await chats.TouchUserAsync(user, e.ReceivedAtUtc, ct, e.CustomerId);
         // Stopped following: the phone is no longer linked (Hóa đơn tự động shows "Quan tâm Zalo OA" as not done again).
         if (e.EventName == "unfollow")
         {
             await chats.UnlinkUserAsync(user, ct);
             return ("Đã bỏ liên kết số điện thoại", false);
         }
-        if (settings is null) return ("Kênh Zalo OA hệ thống đang tắt", false);
+        if (settings is null) return (e.CustomerId is null ? "Kênh Zalo OA hệ thống đang tắt" : "Kênh Zalo OA của doanh nghiệp đang tắt hoặc thiếu OA Secret Key", false);
 
         // A link code from Hóa đơn tự động links the account's phone at once (also to move the link to another Zalo account).
-        if (e.EventName == "user_send_text" && ZaloOaChatText.LinkCodeIn(e.Text) is string linkCode)
+        if (settings.CustomerId is null && e.EventName == "user_send_text" && ZaloOaChatText.LinkCodeIn(e.Text) is string linkCode)
             return await PortalLinkAsync(settings, user, linkCode, clock.GetUtcNow().UtcDateTime, ct);
         var code = ZaloOaChatText.OrderCode(e.Text);
         // Not linked yet. Operator 2026-12-01: no Zalo form (it asks for an address and lets anyone type any number); the user
@@ -898,6 +1006,8 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
                 return await VerifyCheckAsync(settings, user, otp, now, ct);
             // Following (again) always brings the invitation; other messages only once per 7 days.
             if (code is null && e.EventName != "follow" && !ZaloOaChatText.IsHelpRequest(e.Text) && await chats.AskedSinceAsync(user, now - ZaloOaChatText.ChatWindow, ct)) return ("Đã ghi nhận tương tác", false);
+            if (settings.CustomerId is not null)   // a company's own OA: its welcome, no Hóa đơn tự động account link
+                return (await ReplyAsync(settings, user, ZaloOaChatText.CompanyAskText(settings.CompanyName ?? ""), null, ct) ?? ZaloOaChatText.AskedResult, false);
             return (await ReplyAsync(settings, user, ZaloOaChatText.AskText, null, ct, [new("Lấy mã liên kết (đã có tài khoản)", PayBaseUrl)]) ?? ZaloOaChatText.AskedResult, false);
         }
         // Operator 2026-12-03: a linked user picks a line of the step-2 menu by its number, or asks for the menu again.
@@ -924,15 +1034,18 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         var (byUser, toPhone) = await chats.RecentChecksAsync(user, phone, now - TimeSpan.FromHours(1), ct);
         if (byUser >= CodesPerHour || toPhone >= CodesPerHour)
             return await ReplyAsync(settings, user, ZaloOaChatText.TooManyCodes, null, ct) ?? "Quá số lần gửi mã";
-        if (settings.Channel.Settings.GetValueOrDefault("otpTemplateId") is not { Length: > 0 } template) return "Chưa có mẫu ZNS OTP";
+        // Operator 2026-12-05: a company OA without its own approved OTP template sends the code through T.A's OA.
+        var otp = settings;
+        if (otp.Channel.Settings.GetValueOrDefault("otpTemplateId") is not { Length: > 0 } && settings.CustomerId is not null && await SettingsAsync(ct) is { } system) otp = system;
+        if (otp.Channel.Settings.GetValueOrDefault("otpTemplateId") is not { Length: > 0 } template) return "Chưa có mẫu ZNS OTP";
         var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
-        var secret = await store.SecretAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, ct);
-        var channel = settings.Channel with { Settings = new Dictionary<string, string>(settings.Channel.Settings) { ["templateId"] = template.Trim() } };
+        var secret = await store.SecretAsync(otp.Scope, otp.CustomerId, NotificationChannelKind.ZaloOa, ct);
+        var channel = otp.Channel with { Settings = new Dictionary<string, string>(otp.Channel.Settings) { ["templateId"] = template.Trim() } };
         var param = configuration["ZaloMiniApp:OtpTemplateParam"] is { Length: > 0 } p ? p : "otp";
-        var message = new OutboxMessage($"oa-otp:{Guid.NewGuid():N}", NotificationScope.System, null, NotificationChannelKind.ZaloOa, phone, null, "",
+        var message = new OutboxMessage($"oa-otp:{Guid.NewGuid():N}", otp.Scope, otp.CustomerId, NotificationChannelKind.ZaloOa, phone, null, "",
             new Dictionary<string, string> { [param] = code }, null);
         var sent = await transport.SendAsync(channel, protector.Unprotect(secret?.Secret), message, ct);
-        await SaveTokensAsync(sent, secret, ct);
+        await SaveTokensAsync(sent, secret, otp, ct);
         if (!sent.Ok)
         {
             logger.LogWarning("ZALO_OA_OTP_FAILED error={Error}", sent.Error);
@@ -963,7 +1076,7 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         if (await chats.PortalCheckAsync(ZaloOaChatText.CodeHash(ZaloOaChatText.PortalUser, code), now, ct) is not { } check)
             return (await ReplyAsync(settings, user, ZaloOaChatText.LinkCodeWrong, null, ct) ?? "Sai mã liên kết", false);
         await chats.PassCheckAsync(check.Id, ct);
-        await chats.LinkUserAsync(user, check.Phone, now, ct);
+        await chats.LinkUserAsync(user, check.Phone, now, ct, settings.CustomerId);
         var sentNow = await SendOrdersAsync(settings, now - ZaloOaChatText.ChatWindow, new Dictionary<string, string> { [check.Phone] = user }, ct);
         if (await SendMenuAsync(settings, user, check.Phone, now, ct) is string failed) return (failed, false);
         return ($"Đã liên kết số điện thoại bằng mã từ Hóa đơn tự động, gửi {sentNow} mã QR", sentNow > 0);
@@ -980,7 +1093,7 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
             return (await ReplyAsync(settings, user, ZaloOaChatText.CodeWrong, null, ct) ?? "Sai mã", false);
         }
         await chats.PassCheckAsync(check.Id, ct);
-        await chats.LinkUserAsync(user, check.Phone, now, ct);
+        await chats.LinkUserAsync(user, check.Phone, now, ct, settings.CustomerId);
         var sentNow = await SendOrdersAsync(settings, now - ZaloOaChatText.ChatWindow, new Dictionary<string, string> { [check.Phone] = user }, ct);
         if (await SendMenuAsync(settings, user, check.Phone, now, ct) is string failed) return (failed, false);
         return ($"Đã xác minh và liên kết số điện thoại, gửi {sentNow} mã QR", sentNow > 0);
@@ -1213,10 +1326,10 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         return sent;
     }
 
-    private async Task SaveTokensAsync(SendResult result, (byte[]? Secret, int Version)? secret, CancellationToken ct)
+    private async Task SaveTokensAsync(SendResult result, (byte[]? Secret, int Version)? secret, ZaloOaChatSettings settings, CancellationToken ct)
     {
         if (result.Secrets is { } fresh && secret is { } s)
-            await store.ReplaceSecretAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, s.Version, protector.Protect(fresh), ct);
+            await store.ReplaceSecretAsync(settings.Scope, settings.CustomerId, NotificationChannelKind.ZaloOa, s.Version, protector.Protect(fresh), ct);
     }
 
     /// <summary>One chat message through T.A's OA; refreshed tokens saved on the SYSTEM row. Null when sent, else the reason.</summary>
@@ -1243,27 +1356,27 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
     /// </summary>
     private async Task<string?> ReplyAsync(ZaloOaChatSettings settings, string userId, string text, string? imageUrl, CancellationToken ct, IReadOnlyList<ZaloOaButton>? buttons = null)
     {
-        var secret = await store.SecretAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, ct);
+        var secret = await store.SecretAsync(settings.Scope, settings.CustomerId, NotificationChannelKind.ZaloOa, ct);
         if (imageUrl is not null)
         {
             // Operator 2026-12-03: uploaded first so Zalo shows it sharp; the link stays the fallback.
             var (uploaded, attachment) = await transport.UploadZaloImageAsync(settings.Channel, protector.Unprotect(secret?.Secret), imageUrl, ct);
-            await SaveTokensAsync(uploaded, secret, ct);
+            await SaveTokensAsync(uploaded, secret, settings, ct);
             if (attachment is not null)
             {
                 imageUrl = NotificationTransport.AttachmentPrefix + attachment;
-                if (uploaded.Secrets is not null) secret = await store.SecretAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, ct);
+                if (uploaded.Secrets is not null) secret = await store.SecretAsync(settings.Scope, settings.CustomerId, NotificationChannelKind.ZaloOa, ct);
             }
             else logger.LogInformation("ZALO_OA_IMAGE_NOT_UPLOADED user={User}: {Error}", userId, uploaded.Error);
         }
         var result = await transport.SendZaloChatAsync(settings.Channel, protector.Unprotect(secret?.Secret), userId, text, imageUrl, buttons ?? [], ct);
-        await SaveTokensAsync(result, secret, ct);
+        await SaveTokensAsync(result, secret, settings, ct);
         if (!result.Ok && buttons is { Count: > 0 })
         {
             logger.LogInformation("ZALO_OA_BUTTONS_REFUSED user={User}: {Error}", userId, result.Error);
-            secret = await store.SecretAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, ct);
+            secret = await store.SecretAsync(settings.Scope, settings.CustomerId, NotificationChannelKind.ZaloOa, ct);
             result = await transport.SendZaloChatAsync(settings.Channel, protector.Unprotect(secret?.Secret), userId, ZaloOaChatText.WithLinks(text, buttons), imageUrl, ct);
-            await SaveTokensAsync(result, secret, ct);
+            await SaveTokensAsync(result, secret, settings, ct);
         }
         return result.Ok ? null : result.Error ?? "Gửi tin Zalo OA thất bại";
     }
@@ -1326,9 +1439,11 @@ public static class ZaloOaChatEndpoints
         {
             var chat = http.RequestServices.GetService<ZaloOaChat>();
             var code = file["zalo_verifier".Length..^".html".Length];
-            if (chat is null || await chat.SettingsAsync(http.RequestAborted) is not { Verifier: string expected } || !string.Equals(code, expected, StringComparison.Ordinal))
-                return Results.NotFound();
-            return Results.Content(ZaloOaChatText.VerifierPage(expected), "text/html; charset=utf-8");
+            if (chat is null) return Results.NotFound();
+            var system = await chat.SettingsAsync(http.RequestAborted) is { Verifier: string expected } && string.Equals(code, expected, StringComparison.Ordinal);
+            // Operator 2026-12-05: each company's Zalo app verifies the same domain with its own code.
+            if (!system && !await http.RequestServices.GetRequiredService<IZaloOaChatStore>().CompanyVerifierAsync(code, http.RequestAborted)) return Results.NotFound();
+            return Results.Content(ZaloOaChatText.VerifierPage(code), "text/html; charset=utf-8");
         })).AllowAnonymous();
         return app;
     }
