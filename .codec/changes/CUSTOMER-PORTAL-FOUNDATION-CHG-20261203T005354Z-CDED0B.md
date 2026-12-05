@@ -91,3 +91,4 @@ Operator 2026-12-03: tự kích hoạt gói, gửi thông tin mật khẩu kèm 
 - Chưa kiểm chứng trên Zalo thật: định dạng tin có nút (oa.open.url) của Zalo; nếu Zalo từ chối, hệ thống tự gửi lại dạng chữ kèm link.
 - Đơn kích hoạt lỗi (FAILED) không tự chạy lại để tránh cấp gói hai lần; T.A cấp tay trong Portal.
 - 2026-12-05: trang Hướng dẫn kết nối Zalo OA thêm bước 8-11 (OA tự trả lời: OA Secret Key, mẫu OTP, xác thực domain, Webhook https://webhook.hoadontudong.vn/zalo/oa, bật gian hàng, khách nhắn XM + SĐT); thẻ Zalo OA có link hướng dẫn và video hoadontudong.vn/huong-dan/#cai-zalo-oa.
+- 2026-12-06: TEMPORARY demo price (operator): `DemoVideoPrice` in `ProductSales.cs` makes sale-page orders of T.A's "Gói Cơ bản" cost 50.000 đ (storefront/sale page still show the real price) so the Zalo OA ordering video records a real 50.000 đ transfer and a real 50.000 đ invoice. Self-expires 2026-12-09 00:00 UTC+7; to be removed after recording.

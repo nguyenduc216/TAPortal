@@ -89,7 +89,7 @@ public sealed partial class ProductSales(IPaymentStore store, IOrderPageStore pa
         if (order is null)
         {
             var settings = await store.SettingsAsync(customerId);
-            var line = OrderMath.LineWithTax(1, product.Name, product.UnitName, input.Quantity, product.SalePriceWithTax, product.TaxRateCode) with { ProductId = product.Id };
+            var line = OrderMath.LineWithTax(1, product.Name, product.UnitName, input.Quantity, DemoVideoPrice.For(product.Id, product.SalePriceWithTax, now), product.TaxRateCode) with { ProductId = product.Id };
             var created = await store.CreateOrderAsync(customerId, new NewOrder(contact.Id, bank.Id, product.Name, settings.DefaultQrExpireMinutes, true, [line],
                 PricesIncludeTax: true, InvoiceIssueMode: mode), Actor);
             await store.AddOrderEventAsync(new OrderEvent(customerId, created.Id, OrderEventKinds.SalePage, Actor: "Khách tự đặt qua trang bán hàng",
@@ -168,4 +168,16 @@ public sealed partial class ProductSales(IPaymentStore store, IOrderPageStore pa
     }
 
     private static string? Cut(string? v, int max) => v is null ? null : v.Length <= max ? v : v[..max];
+}
+
+/// <summary>TEMPORARY (operator 2026-12-06): video demo of ordering through the Zalo OA. Only T.A's "Gói Cơ bản" (shown at its real
+/// price on the storefront and sale page) is ordered at 50.000 đ, so the recorded transfer, payment and real invoice are 50.000 đ.
+/// Ends by itself on 2026-12-09 00:00 (UTC+7); remove this class and its one call once the video is recorded.</summary>
+public static class DemoVideoPrice
+{
+    public static readonly Guid ProductId = new("E7F29EDF-A9EE-F111-9C4B-509A4C52AB53");
+    public static readonly DateTime UntilUtc = new(2026, 12, 8, 17, 0, 0, DateTimeKind.Utc);
+    public const decimal Price = 50_000m;
+
+    public static decimal For(Guid productId, decimal price, DateTime nowUtc) => productId == ProductId && nowUtc < UntilUtc ? Price : price;
 }
