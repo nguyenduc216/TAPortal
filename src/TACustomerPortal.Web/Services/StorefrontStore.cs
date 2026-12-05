@@ -44,6 +44,19 @@ public interface IStorefrontStore
     Task<PublicStore?> PublicAsync(string slug);
     /// <summary>The address of the company's storefront while it is open; null otherwise (the sale page's "back to the store").</summary>
     Task<string?> OpenSlugAsync(Guid customerId);
+    /// <summary>
+    /// Operator 2026-12-05: the company's public contact (storefront hotline / email, else the profile's), shown on the sale page
+    /// of a "Liên hệ báo giá" product.
+    /// </summary>
+    Task<StoreContact?> ContactAsync(Guid customerId) => Task.FromResult<StoreContact?>(null);
+}
+
+/// <summary>A company's public contact; Dial: the hotline as digits for tel: and Zalo links.</summary>
+public sealed record StoreContact(string? Hotline, string? Email)
+{
+    public string? Dial => Hotline is { } h && new string(h.Where(c => char.IsDigit(c) || c == '+').ToArray()) is { Length: >= 8 } d ? d : null;
+    /// <summary>zalo.me/{phone}: a Vietnamese number (0xxxxxxxxx or +84...) opens a Zalo chat with it.</summary>
+    public string? Zalo => Dial is { } d ? "https://zalo.me/" + (d.StartsWith("+84", StringComparison.Ordinal) ? "0" + d[3..] : d) : null;
 }
 
 /// <summary>Storefront address: lower-case letters, digits and hyphens, 3-60 characters, made from the company name by default.</summary>
@@ -184,8 +197,19 @@ WHERE s.Slug=@s AND s.IsOn=1 AND c.IsDeleted=0 AND c.IsActive=1
             seller = new(store.CustomerId, r.GetString(13), S(14), S(15), S(16), S(17), null);   // LogoAt: from ILogoStore
         }
         // Listed products: active, ticked for the store, with their own sale page (ticking the store turns it on).
-        var list = (await products.ProductsAsync(store.CustomerId)).Where(p => p.IsActive && p.ShowInStore && p.SalePageOn && p.SaleToken is not null).ToList();
+        // Operator 2026-12-05: in the seller's order (Thứ tự trên gian hàng), then by name.
+        var list = (await products.ProductsAsync(store.CustomerId)).Where(p => p.IsActive && p.ShowInStore && p.SalePageOn && p.SaleToken is not null)
+            .OrderBy(p => p.StoreSort).ThenBy(p => p.Name, StringComparer.CurrentCulture).ToList();
         return new(store, seller, list);
+    }
+
+    public async Task<StoreContact?> ContactAsync(Guid customerId)
+    {
+        await using var cn = await Open();
+        await using var cmd = new SqlCommand("SELECT COALESCE(s.Hotline,c.Phone),COALESCE(s.Email,c.Email) FROM dbo.Customers c LEFT JOIN dbo.CustomerStorefronts s ON s.CustomerId=c.Id WHERE c.Id=@c", cn);
+        cmd.Parameters.Add("@c", SqlDbType.UniqueIdentifier).Value = customerId;
+        await using var r = await cmd.ExecuteReaderAsync();
+        return await r.ReadAsync() ? new(r.IsDBNull(0) ? null : r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1)) : null;
     }
 
     public async Task<string?> OpenSlugAsync(Guid customerId)

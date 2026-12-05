@@ -12,6 +12,8 @@
     if (p.ImageAt is not null) slides.Add(self + "/image");
     slides.AddRange(pictures.Select(x => $"{self}/image/{x.Id}"));
     var storeSlug = ViewData["StoreSlug"] as string;
+    // Operator 2026-12-05: price 0 = "Liên hệ báo giá": the seller's contact instead of the buyer form.
+    var contact = ViewData["Contact"] as StoreContact;
 }
 <!doctype html>
 <html lang="vi">
@@ -24,7 +26,7 @@
     <meta name="theme-color" content="#A16207" />
     <title>@p.Name · @Model.Sale.SellerName</title>
     <meta property="og:title" content="@p.Name · @Model.Sale.SellerName" />
-    <meta property="og:description" content="@PaymentText.Money(price)@(p.Description is { Length: > 0 } d ? " · " + (d.Length > 140 ? d[..140] + "…" : d) : "")" />
+    <meta property="og:description" content="@(p.IsQuote ? "Liên hệ báo giá" : PaymentText.Money(price))@(p.Description is { Length: > 0 } d ? " · " + (d.Length > 140 ? d[..140] + "…" : d) : "")" />
     <link rel="stylesheet" href="~/css/customer.css" asp-append-version="true" />
 </head>
 <body class="cp cp-pay-body">
@@ -62,12 +64,33 @@
                 </div>
             }
             @if (p.HasPromo && p.PromoLabel is { Length: > 0 } promoLabel) {<div class="cp-sale__promo" data-cp-sale-promo>@UiIcon.Render("discount")<span>@promoLabel</span></div>}
-            <div class="cp-sale__price"><strong data-cp-sale-price="@price.ToString(System.Globalization.CultureInfo.InvariantCulture)">@PaymentText.Money(price)</strong>@if (p.UnitName is { Length: > 0 } unit) {<span> / @unit</span>}@if (p.HasPromo) {<s class="cp-sale__was" data-cp-sale-was>@PaymentText.Money(p.PriceWithTax)</s><em class="cp-sale__off">−@(p.PromoPercent)%</em>}<small>Giá đã gồm VAT</small></div>
+@if (p.IsQuote)
+            {
+                <div class="cp-sale__price"><strong data-cp-sale-quote>Liên hệ báo giá</strong><small>Báo giá theo nhu cầu, sau khi trao đổi</small></div>
+            }
+            else
+            {
+                <div class="cp-sale__price"><strong data-cp-sale-price="@price.ToString(System.Globalization.CultureInfo.InvariantCulture)">@PaymentText.Money(price)</strong>@if (p.UnitName is { Length: > 0 } unit) {<span> / @unit</span>}@if (p.HasPromo) {<s class="cp-sale__was" data-cp-sale-was>@PaymentText.Money(p.PriceWithTax)</s><em class="cp-sale__off">−@(p.PromoPercent)%</em>}<small>Giá đã gồm VAT</small></div>
+            }
             @if (p.Description is { Length: > 0 } description) {<div class="cp-sale__desc" data-cp-sale-desc>@description</div>}
         </section>
 
         @if (Model.Error is string error) {<div class="cp-flash cp-flash--error" role="alert">@UiIcon.Render("alert-circle")<div>@error</div></div>}
 
+        @if (p.IsQuote)
+        {
+            <section class="cp-sale__quote" data-cp-sale-contact>
+                <div class="cp-pay__section-title">@UiIcon.Render("phone")Liên hệ tư vấn</div>
+                <p>Dịch vụ được báo giá theo nhu cầu của từng doanh nghiệp. Gọi hoặc nhắn Zalo để được tư vấn và nhận báo giá.</p>
+                <div class="cp-sale__quote-actions">
+                    @if (contact?.Dial is string dial) {<a class="cp-btn cp-btn--primary" href="tel:@dial" data-ta-hard>@UiIcon.Render("phone")<span>Gọi @contact.Hotline</span></a>}
+                    @if (contact?.Zalo is string zalo) {<a class="cp-btn cp-btn--ghost" href="@zalo" target="_blank" rel="noopener" data-ta-hard>@UiIcon.Render("send")<span>Nhắn Zalo</span></a>}
+                    @if (contact?.Email is string mail) {<a class="cp-btn cp-btn--ghost" href="mailto:@mail?subject=@Uri.EscapeDataString("Yêu cầu báo giá: " + p.Name)" data-ta-hard>@UiIcon.Render("mail")<span>Gửi email</span></a>}
+                </div>
+            </section>
+        }
+        else
+        {
         <form method="post" action="@self" class="cp-pay__invoice" data-cp-sale-form>
             @Html.AntiForgeryToken()
             @if (Model.Invite is string invite) {<input type="hidden" name="z" value="@invite" />}
@@ -134,6 +157,7 @@
             <button class="cp-btn cp-btn--primary cp-btn--block" type="submit">@UiIcon.Render("qrcode")<span>Tiến hành mua hàng</span></button>
             <p class="cp-hint" style="margin-top:8px">Hệ thống tạo đơn hàng và mã QR thanh toán, gửi mã vào Zalo của số điện thoại trên. Thông tin người mua dùng để xuất hóa đơn điện tử.</p>
         </form>
+        }
         <footer class="cp-pay__foot">@UiIcon.Render("shield-check")<span>Thanh toán bằng mã QR ngân hàng. Dịch vụ do Hóa đơn tự động cung cấp.</span></footer>
     </article>
     <p class="cp-pay__maker"><a class="cp-maker" href="https://tuvangiaiphapta.vn" target="_blank" rel="noopener" data-ta-hard>Sản phẩm của Tư vấn giải pháp T.A</a></p>

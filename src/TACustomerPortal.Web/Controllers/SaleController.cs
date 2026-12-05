@@ -46,6 +46,8 @@ public sealed class SaleController(IProductStore products, ProductSales sales, I
     public async Task<IActionResult> Buy(string token, SaleInput input, string? z)
     {
         if (await products.SaleProductAsync(token) is not { } sale) return NotFound();
+        // Operator 2026-12-05: a "Liên hệ báo giá" product (price 0) is not ordered here; its page shows the seller's contact.
+        if (sale.Product.IsQuote) return Redirect(Url.Action(nameof(Index), new { token }) ?? "/");
         var invited = await pages.InvitePhoneAsync(z);
         if (invited is not null) input.Phone = invited;
         // Operator 2026-12-03: a package product asks for the sign-in name of the account made after payment, unless the
@@ -100,6 +102,7 @@ public sealed class SaleController(IProductStore products, ProductSales sales, I
         {
             ViewData["Pictures"] = await products.PicturesAsync(sale.CustomerId, sale.Product.Id);
             if (sale.Product.ShowInStore) ViewData["StoreSlug"] = await stores.OpenSlugAsync(sale.CustomerId);
+            if (sale.Product.IsQuote) ViewData["Contact"] = await stores.ContactAsync(sale.CustomerId);
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { }   // the page still sells without them
     }

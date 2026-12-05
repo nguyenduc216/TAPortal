@@ -41,9 +41,9 @@
                 @foreach (var p in Model.Products)
                 {
                     <tr data-ta-row>
-                        <td><div class="cp-party">@if (p.ImageAt is DateTime at) {<img class="cp-product-thumb" src="@Url.Action("Image", new { id = p.Id })?v=@LogoImage.Version(at)" alt="" loading="lazy" />} else {<span class="cp-product-thumb cp-product-thumb--empty" aria-hidden="true">@UiIcon.Render("photo")</span>}<strong>@p.Name</strong></div></td>
+                        <td><div class="cp-party">@if (p.ImageAt is DateTime at) {<img class="cp-product-thumb" src="@Url.Action("Image", new { id = p.Id })?v=@LogoImage.Version(at)" alt="" loading="lazy" />} else {<span class="cp-product-thumb cp-product-thumb--empty" aria-hidden="true">@UiIcon.Render("photo")</span>}<span><strong>@p.Name</strong>@if (p.GroupName is { Length: > 0 } group) {<small class="cp-muted" style="display:block" data-cp-product-group>@group</small>}</span></div></td>
                         <td>@(p.UnitName ?? "—")</td>
-                        <td class="cp-num">@if (p.HasPromo) {<span data-cp-product-promo>@PaymentText.Money(p.PromoPrice!.Value)</span><s class="cp-muted" style="display:block;font-size:12px">@PaymentText.Money(p.Price)</s>} else {@PaymentText.Money(p.Price)}<small class="cp-muted" style="display:block">@(p.PriceIncludesTax ? "gồm VAT" : "chưa VAT")</small></td>
+                        <td class="cp-num">@if (p.HasPromo) {<span data-cp-product-promo>@PaymentText.Money(p.PromoPrice!.Value)</span><s class="cp-muted" style="display:block;font-size:12px">@PaymentText.Money(p.Price)</s>} else if (p.IsQuote) {<span data-cp-product-quote>Liên hệ báo giá</span>} else {@PaymentText.Money(p.Price)}<small class="cp-muted" style="display:block">@(p.PriceIncludesTax ? "gồm VAT" : "chưa VAT")</small></td>
                         <td>@OrderMath.TaxRates.FirstOrDefault(t => t.Code == p.TaxRateCode).Label</td>
                         <td>@(p.CustomPrices > 0 ? $"{p.CustomPrices} khách" : "—")</td>
                         <td><span class="cp-badge @(p.IsActive ? "cp-badge--green" : "cp-badge--soft")">@(p.IsActive ? "Đang bán" : "Ngừng bán")</span>@if (p.ShowInStore && p.IsActive) {<span class="cp-badge cp-badge--soft" style="margin-left:4px" data-cp-product-in-store>Gian hàng</span>}</td>

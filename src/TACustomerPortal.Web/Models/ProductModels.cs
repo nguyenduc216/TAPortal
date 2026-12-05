@@ -55,6 +55,14 @@ public sealed class ProductInput
 
     [StringLength(100, ErrorMessage = "Nhãn khuyến mãi tối đa 100 ký tự.")]
     public string? PromoLabel { get; set; }
+
+    /// <summary>Operator 2026-12-05: the product's group; the storefront shows one section per group.</summary>
+    [StringLength(100, ErrorMessage = "Nhóm sản phẩm tối đa 100 ký tự.")]
+    public string? GroupName { get; set; }
+
+    /// <summary>Order on the storefront, smaller first; groups follow their first product.</summary>
+    [Range(0, 9999, ErrorMessage = "Thứ tự từ 0 đến 9999.")]
+    public int StoreSort { get; set; }
 }
 
 /// <summary>Storefront settings page (operator 2026-12-05).</summary>

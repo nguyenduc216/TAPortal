@@ -67,44 +67,86 @@
             }
             else
             {
-                <div class="cp-store__grid" data-cp-store-grid>
-                    @foreach (var p in s.Products)
-                    {
-                        <a class="cp-store-card" href="/sp/@p.SaleToken" data-cp-store-item data-name="@p.Name.ToLowerInvariant()" data-ta-hard>
-                            <span class="cp-store-card__img">
-                                @if (p.ImageAt is DateTime at) {<img src="/sp/@p.SaleToken/image?v=@LogoImage.Version(at)" alt="@p.Name" loading="lazy" />} else {<span aria-hidden="true">@UiIcon.Render("photo")</span>}
-                                @if (p.HasPromo) {<em class="cp-store-card__badge">−@(p.PromoPercent)%</em>}
-                            </span>
-                            <span class="cp-store-card__body">
-                                <strong class="cp-store-card__name">@p.Name</strong>
-                                @* Operator 2026-12-05: every card has the same rows (label, price) so the buttons line up. *@
-                                <span class="cp-store-card__promo">@if (p.HasPromo && p.PromoLabel is { Length: > 0 } label) {@UiIcon.Render("discount")<span>@label</span>}</span>
-                                <span class="cp-store-card__price"><b>@PaymentText.Money(p.SalePriceWithTax)</b>@if (p.UnitName is { Length: > 0 } unit) {<small>/@unit</small>}@if (p.HasPromo) {<s class="cp-store-card__was">@PaymentText.Money(p.PriceWithTax)</s>}</span>
-                                <span class="cp-store-card__buy">@UiIcon.Render("qrcode")Đặt mua</span>
-                            </span>
-                        </a>
-                    }
-                </div>
+                @* Operator 2026-12-05: one section per product group (groups in the order of their first product; no group last). *@
+                var groups = s.Products.GroupBy(p => string.IsNullOrWhiteSpace(p.GroupName) ? "" : p.GroupName.Trim(), StringComparer.CurrentCultureIgnoreCase)
+                    .OrderBy(g => g.Key.Length == 0 ? 1 : 0).ThenBy(g => g.Min(p => p.StoreSort)).ToList();
+                var grouped = groups.Count > 1 || groups[0].Key.Length > 0;
+                if (grouped)
+                {
+                    <nav class="cp-store__groups" aria-label="Nhóm sản phẩm" data-cp-store-groups>
+                        <button type="button" class="is-active" data-cp-store-group-pick="">Tất cả <small>@s.Products.Count</small></button>
+                        @foreach (var g in groups)
+                        {
+                            <button type="button" data-cp-store-group-pick="@(g.Key.Length == 0 ? "khac" : g.Key)">@(g.Key.Length == 0 ? "Khác" : g.Key) <small>@g.Count()</small></button>
+                        }
+                    </nav>
+                }
+                @foreach (var g in groups)
+                {
+                    <section class="cp-store__group" data-cp-store-group="@(g.Key.Length == 0 ? "khac" : g.Key)">
+                        @if (grouped) {<h3 class="cp-store__group-title">@(g.Key.Length == 0 ? "Sản phẩm khác" : g.Key)</h3>}
+                        <div class="cp-store__grid" data-cp-store-grid>
+                            @foreach (var p in g)
+                            {
+                                <a class="cp-store-card" href="/sp/@p.SaleToken" data-cp-store-item data-name="@p.Name.ToLowerInvariant()" data-ta-hard>
+                                    <span class="cp-store-card__img">
+                                        @if (p.ImageAt is DateTime at) {<img src="/sp/@p.SaleToken/image?v=@LogoImage.Version(at)" alt="@p.Name" loading="lazy" />} else {<span aria-hidden="true">@UiIcon.Render("photo")</span>}
+                                        @if (p.HasPromo) {<em class="cp-store-card__badge">−@(p.PromoPercent)%</em>}
+                                    </span>
+                                    <span class="cp-store-card__body">
+                                        <strong class="cp-store-card__name">@p.Name</strong>
+                                        @* Operator 2026-12-05: every card has the same rows (label, price) so the buttons line up. *@
+                                        <span class="cp-store-card__promo">@if (p.HasPromo && p.PromoLabel is { Length: > 0 } label) {@UiIcon.Render("discount")<span>@label</span>}</span>
+                                        @if (p.IsQuote)
+                                        {
+                                            <span class="cp-store-card__price cp-store-card__price--quote" data-cp-store-quote><b>Liên hệ báo giá</b></span>
+                                            <span class="cp-store-card__buy">@UiIcon.Render("phone")Liên hệ tư vấn</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="cp-store-card__price"><b>@PaymentText.Money(p.SalePriceWithTax)</b>@if (p.UnitName is { Length: > 0 } unit) {<small>/@unit</small>}@if (p.HasPromo) {<s class="cp-store-card__was">@PaymentText.Money(p.PriceWithTax)</s>}</span>
+                                            <span class="cp-store-card__buy">@UiIcon.Render("qrcode")Đặt mua</span>
+                                        }
+                                    </span>
+                                </a>
+                            }
+                        </div>
+                    </section>
+                }
                 <div class="cp-store__empty" hidden data-cp-store-none>@UiIcon.Render("search-off")<p>Không tìm thấy sản phẩm phù hợp.</p></div>
             }
-            <p class="cp-store__note">Giá đã gồm VAT. Bấm vào sản phẩm để đặt mua và thanh toán bằng mã QR ngân hàng.</p>
+            <p class="cp-store__note">Giá đã gồm VAT. Bấm vào sản phẩm để đặt mua và thanh toán bằng mã QR ngân hàng@(s.Products.Any(p => p.IsQuote) ? "; dịch vụ \"Liên hệ báo giá\" được báo giá sau khi trao đổi" : "").</p>
         </section>
     </div>
     <p class="cp-pay__maker"><a class="cp-maker" href="https://hoadontudong.vn" target="_blank" rel="noopener" data-ta-hard>Thiết kế bởi hệ thống hoadontudong.vn</a></p>
 </main>
 <script>
-    // Search by name, accents ignored ("ca phe" finds "Cà phê").
+    // Search by name, accents ignored ("ca phe" finds "Cà phê"); the group chips show one group. Sections left empty hide.
     (() => {
         const plain = v => (v || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").trim();
         const input = document.querySelector("[data-cp-store-search]"), items = [...document.querySelectorAll("[data-cp-store-item]")];
+        const sections = [...document.querySelectorAll("[data-cp-store-group]")], chips = [...document.querySelectorAll("[data-cp-store-group-pick]")];
         const none = document.querySelector("[data-cp-store-none]");
+        let group = "";
         items.forEach(i => i.dataset.key = plain(i.dataset.name));
-        input?.addEventListener("input", () => {
-            const q = plain(input.value);
+        const apply = () => {
+            const q = plain(input?.value);
             let shown = 0;
-            items.forEach(i => { const hit = !q || i.dataset.key.includes(q); i.hidden = !hit; if (hit) shown++; });
+            sections.forEach(sec => {
+                const inGroup = !group || sec.dataset.cpStoreGroup === group;
+                let count = 0;
+                sec.querySelectorAll("[data-cp-store-item]").forEach(i => { const hit = inGroup && (!q || i.dataset.key.includes(q)); i.hidden = !hit; if (hit) count++; });
+                sec.hidden = count === 0;
+                shown += count;
+            });
             if (none) none.hidden = shown > 0;
-        });
+        };
+        input?.addEventListener("input", apply);
+        chips.forEach(c => c.addEventListener("click", () => {
+            group = c.dataset.cpStoreGroupPick;
+            chips.forEach(x => x.classList.toggle("is-active", x === c));
+            apply();
+        }));
     })();
 </script>
 </body>

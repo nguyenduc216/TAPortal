@@ -15,8 +15,14 @@ namespace TACustomerPortal.Web.Services;
 /// </summary>
 public sealed record Product(Guid Id, string Name, string? UnitName, decimal Price, string TaxRateCode, bool IsActive, DateTime? ImageAt, int CustomPrices = 0,
     bool PriceIncludesTax = true, string? Description = null, string? SaleToken = null, bool SalePageOn = false, Guid? ServicePackageId = null,
-    bool ShowInStore = false, decimal? PromoPrice = null, string? PromoLabel = null)
+    bool ShowInStore = false, decimal? PromoPrice = null, string? PromoLabel = null, string? GroupName = null, int StoreSort = 0)
 {
+    /// <summary>
+    /// Operator 2026-12-05: price 0 = "Liên hệ báo giá" (a service quoted after a survey): the storefront and the sale page show
+    /// the seller's contact instead of a price, and no order can be made from the sale page.
+    /// </summary>
+    public bool IsQuote => Price <= 0;
+
     /// <summary>The price including VAT, as the order form and the prices kept per customer use it.</summary>
     public decimal PriceWithTax => WithTax(Price);
 
@@ -93,13 +99,13 @@ public sealed class SqlProductStore(IConfiguration configuration) : IProductStor
     private const string Select = """
 SELECT p.Id,p.Name,p.UnitName,p.Price,p.TaxRateCode,p.IsActive,p.ImageUpdatedAt,
  (SELECT COUNT(*) FROM dbo.CustomerBuyerPrices bp WHERE bp.ProductId=p.Id),p.PriceIncludesTax,p.Description,p.SaleToken,p.SalePageOn,p.ServicePackageId,
- p.ShowInStore,p.PromoPrice,p.PromoLabel
+ p.ShowInStore,p.PromoPrice,p.PromoLabel,p.GroupName,p.StoreSort
 FROM dbo.CustomerProducts p WHERE p.CustomerId=@c
 """;
 
     private static Product Read(SqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetDecimal(3), r.GetString(4), r.GetBoolean(5),
         r.IsDBNull(6) ? null : r.GetDateTime(6), r.GetInt32(7), r.GetBoolean(8), r.IsDBNull(9) ? null : r.GetString(9), r.IsDBNull(10) ? null : r.GetString(10), r.GetBoolean(11), r.IsDBNull(12) ? null : r.GetGuid(12),
-        r.GetBoolean(13), r.IsDBNull(14) ? null : r.GetDecimal(14), r.IsDBNull(15) ? null : r.GetString(15));
+        r.GetBoolean(13), r.IsDBNull(14) ? null : r.GetDecimal(14), r.IsDBNull(15) ? null : r.GetString(15), r.IsDBNull(16) ? null : r.GetString(16), r.GetInt32(17));
 
     public async Task<string?> SaleTokenAsync(Guid customerId, Guid productId)
     {
@@ -174,11 +180,11 @@ WHERE p.SaleToken=@t AND p.IsActive=1 AND p.SalePageOn=1 AND c.IsDeleted=0 AND c
         var imageSet = image is not null ? ",ImageType=@it,Image=@img,ImageUpdatedAt=SYSUTCDATETIME()" : removeImage ? ",ImageType=NULL,Image=NULL,ImageUpdatedAt=NULL" : "";
         await using var cmd = Command(cn, p.Id == Guid.Empty
             ? $"""
-INSERT dbo.CustomerProducts(CustomerId,Name,UnitName,Price,PriceIncludesTax,TaxRateCode,IsActive,ImageType,Image,ImageUpdatedAt,UpdatedBy,Description,SalePageOn,ShowInStore,PromoPrice,PromoLabel)
-OUTPUT inserted.Id VALUES(@c,@name,@unit,@price,@incl,@tax,@active,@it,@img,{(image is null ? "NULL" : "SYSUTCDATETIME()")},@a,@desc,@sale,@store,@promo,@plabel)
+INSERT dbo.CustomerProducts(CustomerId,Name,UnitName,Price,PriceIncludesTax,TaxRateCode,IsActive,ImageType,Image,ImageUpdatedAt,UpdatedBy,Description,SalePageOn,ShowInStore,PromoPrice,PromoLabel,GroupName,StoreSort)
+OUTPUT inserted.Id VALUES(@c,@name,@unit,@price,@incl,@tax,@active,@it,@img,{(image is null ? "NULL" : "SYSUTCDATETIME()")},@a,@desc,@sale,@store,@promo,@plabel,@group,@sort)
 """
             : $"""
-UPDATE dbo.CustomerProducts SET Name=@name,UnitName=@unit,Price=@price,PriceIncludesTax=@incl,TaxRateCode=@tax,IsActive=@active,Description=@desc,SalePageOn=@sale,ShowInStore=@store,PromoPrice=@promo,PromoLabel=@plabel,UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@a{imageSet}
+UPDATE dbo.CustomerProducts SET Name=@name,UnitName=@unit,Price=@price,PriceIncludesTax=@incl,TaxRateCode=@tax,IsActive=@active,Description=@desc,SalePageOn=@sale,ShowInStore=@store,PromoPrice=@promo,PromoLabel=@plabel,GroupName=@group,StoreSort=@sort,UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@a{imageSet}
 OUTPUT inserted.Id WHERE CustomerId=@c AND Id=@id
 """, customerId);
         cmd.Parameters.Add("@id", SqlDbType.UniqueIdentifier).Value = p.Id;
@@ -198,6 +204,8 @@ OUTPUT inserted.Id WHERE CustomerId=@c AND Id=@id
         cmd.Parameters.Add("@promo", SqlDbType.Decimal).Value = (object?)p.PromoPrice ?? DBNull.Value;
         cmd.Parameters["@promo"].Precision = 18;
         cmd.Parameters.Add("@plabel", SqlDbType.NVarChar, 100).Value = (object?)p.PromoLabel ?? DBNull.Value;
+        cmd.Parameters.Add("@group", SqlDbType.NVarChar, 100).Value = (object?)p.GroupName ?? DBNull.Value;
+        cmd.Parameters.Add("@sort", SqlDbType.Int).Value = p.StoreSort;
         return await cmd.ExecuteScalarAsync() is Guid id ? id : Guid.Empty;
     }
 

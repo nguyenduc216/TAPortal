@@ -1330,6 +1330,12 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-sale__price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 .cp-sale__price strong { font-size: 26px; font-weight: 800; color: var(--cp-ink); }
 .cp-sale__price small { flex-basis: 100%; color: var(--cp-ink-3); font-size: 12px; }
+.cp-store-card__price--quote b { color: var(--st-accent); }
+/* Operator 2026-12-05: a "Liên hệ báo giá" product - the seller's contact instead of the buyer form. */
+.cp-sale__quote { display: grid; gap: 10px; padding: 14px; border-radius: 12px; border: 1px solid var(--cp-line); background: var(--cp-surface-2); }
+.cp-sale__quote p { margin: 0; color: var(--cp-ink-2); font-size: 14px; }
+.cp-sale__quote-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cp-sale__quote-actions .cp-btn { flex: 1 1 160px; justify-content: center; }
 .cp-sale__desc { white-space: pre-wrap; color: var(--cp-ink-2); font-size: 14px; line-height: 1.55; padding: 12px 14px; border-radius: 12px; background: var(--cp-surface-2); }
 .cp-sale__total { display: flex; justify-content: space-between; align-items: baseline; margin: 4px 0 12px; padding-top: 10px; border-top: 1px dashed var(--cp-line); }
 .cp-sale__total strong { font-size: 20px; }
@@ -1436,6 +1442,16 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-store__search:focus-within { border-color: var(--st-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--st-accent) 18%, transparent); }
 .cp-store__search svg { width: 18px; height: 18px; color: var(--cp-ink-3); flex: none; }
 .cp-store__search input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 10px 0; font: inherit; color: var(--cp-ink); outline: none; }
+/* Operator 2026-12-05: product groups - chips to show one group, a titled section per group. */
+.cp-store__groups { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 12px; margin-bottom: 4px; scrollbar-width: thin; }
+.cp-store__groups button { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border: 1px solid var(--cp-line); border-radius: 999px; background: var(--cp-surface); color: var(--cp-ink-2); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.cp-store__groups button small { font-size: 11.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--cp-surface-2); color: var(--cp-ink-3); }
+.cp-store__groups button:hover { background: var(--cp-hover-bg); border-color: var(--cp-hover-line); }
+.cp-store__groups button.is-active { background: var(--st-accent); border-color: var(--st-accent); color: var(--st-on); }
+.cp-store__groups button.is-active small { background: color-mix(in srgb, var(--st-on) 22%, transparent); color: var(--st-on); }
+.cp-store__group + .cp-store__group { margin-top: 22px; }
+.cp-store__group-title { margin: 0 0 10px; font-size: 16px; color: var(--cp-ink); display: flex; align-items: center; gap: 8px; }
+.cp-store__group-title::before { content: ""; width: 4px; height: 18px; border-radius: 2px; background: var(--st-accent); }
 .cp-store__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
 @media (max-width: 480px) { .cp-store__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } }
 .cp-store-card { display: flex; flex-direction: column; border: 1px solid var(--cp-line); border-radius: 14px; overflow: hidden; background: var(--cp-surface); color: inherit; text-decoration: none; transition: box-shadow .15s, transform .15s, border-color .15s; }

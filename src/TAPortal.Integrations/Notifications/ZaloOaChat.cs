@@ -623,7 +623,7 @@ IF COL_LENGTH(N'dbo.CustomerProducts', N'SalePageOn') IS NOT NULL
 EXEC sp_executesql N'SELECT TOP (9) p.Id,p.CustomerId,p.Name,p.Price,p.PriceIncludesTax,p.TaxRateCode,p.UnitName,p.SaleToken,
  {(packageColumn ? "CAST(CASE WHEN p.ServicePackageId IS NULL THEN 0 ELSE 1 END AS bit)" : "CAST(0 AS bit)")}
 FROM dbo.CustomerProducts p JOIN dbo.Customers c ON c.Id=p.CustomerId AND c.IsDeleted=0 AND c.IsActive=1
-WHERE p.SalePageOn=1 AND p.IsActive=1 AND {filter.Replace("'", "''")} ORDER BY p.Price, p.Name', N'{string.Join(",", args.Select(a => a.Item1 + " varchar(20)"))}', {string.Join(",", args.Select(a => a.Item1 + "=" + a.Item1))}
+WHERE p.SalePageOn=1 AND p.IsActive=1 AND p.Price>0 AND {filter.Replace("'", "''")} ORDER BY p.Price, p.Name', N'{string.Join(",", args.Select(a => a.Item1 + " varchar(20)"))}', {string.Join(",", args.Select(a => a.Item1 + "=" + a.Item1))}
 """, [.. args]);
         var rows = new List<(Guid Id, Guid Customer, string Name, decimal Price, bool Incl, string Tax, string? Unit, string? Token, bool Package)>();
         await using (var r = await cmd.ExecuteReaderAsync(ct))

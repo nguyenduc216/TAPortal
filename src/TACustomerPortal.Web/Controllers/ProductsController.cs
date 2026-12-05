@@ -37,7 +37,8 @@ public sealed partial class ProductsController(ICurrentCustomerContext customer,
         if (!CanManage(m)) return Forbid();
         if (await products.ProductAsync(m.CustomerId, id) is not { } p) return NotFound();
         var input = new ProductInput { Id = p.Id, Name = p.Name, UnitName = p.UnitName, Price = p.Price, PriceIncludesTax = p.PriceIncludesTax, TaxRate = p.TaxRateCode, IsActive = p.IsActive,
-            Description = p.Description, SalePageOn = p.SalePageOn, ShowInStore = p.ShowInStore, PromoPrice = p.PromoPrice, PromoLabel = p.PromoLabel };
+            Description = p.Description, SalePageOn = p.SalePageOn, ShowInStore = p.ShowInStore, PromoPrice = p.PromoPrice, PromoLabel = p.PromoLabel,
+            GroupName = p.GroupName, StoreSort = p.StoreSort };
         await SetOaAsync(m);
         return View(new ProductEditVm(input, Version(p), await products.ProductPricesAsync(m.CustomerId, id), p.SalePageOn ? await SaleUrlAsync(m.CustomerId, id) : null,
             await products.PicturesAsync(m.CustomerId, id)));
@@ -90,7 +91,8 @@ public sealed partial class ProductsController(ICurrentCustomerContext customer,
         var product = new Product(input.Id, input.Name.Trim(), string.IsNullOrWhiteSpace(input.UnitName) ? null : input.UnitName.Trim(), input.Price!.Value, input.TaxRate, input.IsActive, null,
             PriceIncludesTax: input.PriceIncludesTax, Description: string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim(),
             SalePageOn: input.SalePageOn, ShowInStore: input.ShowInStore, PromoPrice: input.PromoPrice,
-            PromoLabel: string.IsNullOrWhiteSpace(input.PromoLabel) ? null : input.PromoLabel.Trim());
+            PromoLabel: string.IsNullOrWhiteSpace(input.PromoLabel) ? null : input.PromoLabel.Trim(),
+            GroupName: string.IsNullOrWhiteSpace(input.GroupName) ? null : input.GroupName.Trim(), StoreSort: input.StoreSort);
         var id = await products.SaveProductAsync(m.CustomerId, product, picture, removeImage, Actor);
         if (id != Guid.Empty) await products.SavePicturesAsync(m.CustomerId, id, adding, removing, Actor);
         // Ticking "QR và trang bán hàng" makes the link and QR at once and comes back to them (operator 2026-12-03).
@@ -145,7 +147,13 @@ public sealed partial class ProductsController(ICurrentCustomerContext customer,
     private static string? Version(Product p) => p.ImageAt is DateTime at ? LogoImage.Version(at) : null;
 
     /// <summary>Whether this company shares the system Zalo OA (T.A itself): its products with the sale page on are the OA's step-2 choices.</summary>
-    private async Task SetOaAsync(CustomerMembership m) => ViewData["SharesOa"] = await SharesOaAsync(m);
+    private async Task SetOaAsync(CustomerMembership m)
+    {
+        ViewData["SharesOa"] = await SharesOaAsync(m);
+        // Operator 2026-12-05: the groups already used, offered when typing the product's group.
+        ViewData["Groups"] = (await products.ProductsAsync(m.CustomerId)).Select(p => p.GroupName).OfType<string>().Distinct(StringComparer.CurrentCultureIgnoreCase)
+            .Order(StringComparer.CurrentCulture).ToList();
+    }
 
     private async Task<bool> SharesOaAsync(CustomerMembership m)
     {

@@ -188,6 +188,45 @@ public sealed class SafeStorefrontTests
         Assert.Single(products.Pictures);
     }
 
+    [Fact]
+    public async Task ProductsAreGroupedAndQuoteOnlyServicesShowTheContact()
+    {
+        using var f = Factory("OWNER", out var payments, out _);
+        var c = Client(f);
+        await SaveProduct(c, "Kế toán trọn gói", "0", new() { ["ShowInStore"] = "true", ["GroupName"] = "Kế toán – thuế", ["StoreSort"] = "20" });
+        var priced = await SaveProduct(c, "Gói Cơ bản", "2500000", new() { ["ShowInStore"] = "true", ["GroupName"] = "Gói Hóa đơn tự động", ["StoreSort"] = "10" });
+        await SaveProduct(c, "Quà tặng", "50000", new() { ["ShowInStore"] = "true" });   // no group: last
+        var products = Store(f);
+        var quote = Assert.Single(products.Products, p => p.Product.Name == "Kế toán trọn gói").Product;
+        Assert.Equal(("Kế toán – thuế", 20, true), (quote.GroupName, quote.StoreSort, quote.IsQuote));
+        Assert.Contains("Gói Hóa đơn tự động", WebUtility.HtmlDecode(await c.GetStringAsync($"/products/edit/{priced}")));   // offered in the group list
+        Assert.Contains("Liên hệ báo giá", WebUtility.HtmlDecode(await c.GetStringAsync("/products")));
+
+        await Post(c, "/products/store", await Token(c, "/products/store"), new() { ["IsOn"] = "true", ["Slug"] = "cong-ty-a", ["Hotline"] = "0917 771 682" });
+        var anon = Client(f);
+        var page = WebUtility.HtmlDecode(await anon.GetStringAsync("/gian-hang/cong-ty-a"));
+        Assert.Contains("data-cp-store-groups", page);
+        var hd = page.IndexOf("data-cp-store-group=\"Gói Hóa đơn tự động\"", StringComparison.Ordinal);
+        var kt = page.IndexOf("data-cp-store-group=\"Kế toán – thuế\"", StringComparison.Ordinal);
+        var other = page.IndexOf("data-cp-store-group=\"khac\"", StringComparison.Ordinal);
+        Assert.True(hd > 0 && hd < kt && kt < other, "groups follow the order of their first product, no group last");
+        Assert.Contains("data-cp-store-quote", page);
+        Assert.Contains("Liên hệ tư vấn", page);
+
+        // The quote-only sale page shows the contact, no buyer form, and refuses an order.
+        var path = $"/sp/{products.SaleTokens[quote.Id]}";
+        var sale = WebUtility.HtmlDecode(await anon.GetStringAsync(path));
+        Assert.Contains("data-cp-sale-contact", sale);
+        Assert.Contains("tel:0917771682", sale);
+        Assert.Contains("https://zalo.me/0917771682", sale);
+        Assert.DoesNotContain("data-cp-sale-form", sale);
+        Ready(payments);
+        var token = await Token(anon, $"/sp/{products.SaleTokens[priced]}");
+        var buy = await Post(anon, path, token, new() { ["Phone"] = "0912345678", ["Quantity"] = "1" });
+        Assert.Equal(HttpStatusCode.Redirect, buy.StatusCode);
+        Assert.Empty(payments.Orders);
+    }
+
     private static SafeCustomerProductsTests.MemoryProductStore Store(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> f) =>
         (SafeCustomerProductsTests.MemoryProductStore)f.Services.GetRequiredService<IProductStore>();
 
@@ -234,11 +273,15 @@ public sealed class SafeStorefrontTests
         {
             if (Stores.Values.FirstOrDefault(x => x.Slug == slug && x.IsOn) is not { } store) return null;
             var seller = new StoreSeller(store.CustomerId, store.CustomerId == A ? "Công ty A" : "Công ty B", "0101234567", "0901234567", null, "1 Phố Huế, Hà Nội", null);
-            var list = (await products.ProductsAsync(store.CustomerId)).Where(p => p.IsActive && p.ShowInStore && p.SalePageOn && p.SaleToken is not null).ToList();
+            var list = (await products.ProductsAsync(store.CustomerId)).Where(p => p.IsActive && p.ShowInStore && p.SalePageOn && p.SaleToken is not null)
+                .OrderBy(p => p.StoreSort).ThenBy(p => p.Name, StringComparer.CurrentCulture).ToList();
             return new PublicStore(store with { BannerAt = Banners.TryGetValue(store.CustomerId, out var b) ? b.UpdatedAt : null }, seller, list);
         }
 
         public Task<string?> OpenSlugAsync(Guid customerId) =>
             Task.FromResult(Stores.TryGetValue(customerId, out var s) && s.IsOn ? s.Slug : null);
+
+        public Task<StoreContact?> ContactAsync(Guid customerId) =>
+            Task.FromResult<StoreContact?>(new(Stores.TryGetValue(customerId, out var s) && s.Hotline is not null ? s.Hotline : "0901234567", null));
     }
 }
