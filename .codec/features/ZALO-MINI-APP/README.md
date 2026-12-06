@@ -27,3 +27,4 @@
 | `ZALO-MINI-APP-CHG-20261202T011553Z-A88404` | 2026-12-02 | Nút Gửi QR qua Zalo trên đơn hàng | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `ZALO-MINI-APP-CHG-20261202T053701Z-0BDAE0` | 2026-12-02 | Gửi QR qua Zalo bằng OA của chính đơn vị: tin chat trước, ZNS sau | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `ZALO-MINI-APP-CHG-20261205T112322Z-490638` | 2026-12-05 | ZNS Yeu cau chuyen khoan (mau 676990) cho don cua doanh nghiep dung chung OA | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `ZALO-MINI-APP-CHG-20261206T092804Z-159613` | 2026-12-06 | ZNS transfer request: template account defaults to the OA owner's default account; template 676990 configured | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
