@@ -57,7 +57,7 @@
                 }
                 else if (c.Channel == NotificationChannelKind.ZaloOa)
                 {
-                    <div class="cp-note" style="margin-bottom:12px" data-cp-zalo-guide-link>@UiIcon.Render("info-circle")<div>Chưa có Zalo OA hoặc chưa biết lấy App ID, refresh token, mã mẫu ZNS? <a class="cp-link" asp-action="ZaloGuide">Xem hướng dẫn kết nối Zalo OA từng bước</a>. Mẫu tin có sẵn để đăng ký trên OA của bạn: <a class="cp-link" asp-action="ZaloTemplates" data-cp-zns-link>Mẫu ZNS chuẩn</a>.</div></div>
+                    <div class="cp-note" style="margin-bottom:12px" data-cp-zalo-guide-link>@UiIcon.Render("info-circle")<div>Chưa có Zalo OA hoặc chưa biết lấy App ID, refresh token, mã mẫu ZNS? <a class="cp-link" asp-action="ZaloGuide">Xem hướng dẫn kết nối Zalo OA từng bước</a>. Mẫu tin có sẵn để đăng ký trên OA của bạn: <a class="cp-link" asp-action="ZaloTemplates" data-cp-zns-link>Mẫu ZNS chuẩn</a>. Để OA tự trả lời khách và gửi link gian hàng: <a class="cp-link" href="@Url.Action("ZaloGuide")#tu-tra-loi" data-cp-zalo-chat-link>hướng dẫn cài tự trả lời</a> · <a class="cp-link" href="https://hoadontudong.vn/huong-dan/#cai-zalo-oa" target="_blank" rel="noopener" data-cp-zalo-video>xem video hướng dẫn</a>.</div></div>
                 }
                 @if (Model.ErrorChannel == c.Channel && Model.Errors.Count > 0) {<div class="cp-error" style="margin-bottom:10px">@string.Join(" ", Model.Errors)</div>}
                 @foreach (var f in c.Fields)

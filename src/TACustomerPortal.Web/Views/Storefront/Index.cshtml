@@ -43,7 +43,7 @@
     </header>
 
     <div class="cp-store__body">
-        <aside class="cp-store__about" aria-label="Thông tin">
+        <aside class="cp-store__about" id="storeAbout" aria-label="Thông tin" data-cp-store-about>
             <h2>Giới thiệu</h2>
             @if (s.Store.Intro is { Length: > 0 } intro) {<p class="cp-store__intro">@intro</p>}
             <ul class="cp-store__facts">
@@ -54,6 +54,8 @@
                 @if (s.Store.Facebook is { Length: > 0 } fb) {<li>@UiIcon.Render("brand-facebook")<span><a href="@fb" target="_blank" rel="noopener nofollow" data-ta-hard>Facebook</a></span></li>}
                 @if (s.Seller.TaxCode is { Length: > 0 } tax) {<li>@UiIcon.Render("receipt-tax")<span>MST: @tax</span></li>}
             </ul>
+            @* Operator 2026-12-05: the details start folded to two lines on every screen; this button opens them. *@
+            <button type="button" class="cp-store__more" aria-expanded="false" aria-controls="storeAbout" data-cp-store-more><span>Xem thêm thông tin</span>@UiIcon.Render("chevron-down")</button>
         </aside>
 
         <section class="cp-store__products" aria-labelledby="storeProducts">
@@ -88,7 +90,7 @@
                         <div class="cp-store__grid" data-cp-store-grid>
                             @foreach (var p in g)
                             {
-                                <a class="cp-store-card" href="/sp/@p.SaleToken" data-cp-store-item data-name="@p.Name.ToLowerInvariant()" data-ta-hard>
+                                <a class="cp-store-card" href="/sp/@p.SaleToken@(Model.Invite is string z ? "?z=" + Uri.EscapeDataString(z) : "")" data-cp-store-item data-name="@p.Name.ToLowerInvariant()" data-ta-hard>
                                     <span class="cp-store-card__img">
                                         @if (p.ImageAt is DateTime at) {<img src="/sp/@p.SaleToken/image?v=@LogoImage.Version(at)" alt="@p.Name" loading="lazy" />} else {<span aria-hidden="true">@UiIcon.Render("photo")</span>}
                                         @if (p.HasPromo) {<em class="cp-store-card__badge">−@(p.PromoPercent)%</em>}
@@ -141,6 +143,12 @@
             });
             if (none) none.hidden = shown > 0;
         };
+        const about = document.querySelector("[data-cp-store-about]"), more = document.querySelector("[data-cp-store-more]");
+        more?.addEventListener("click", () => {
+            const open = about.classList.toggle("is-open");
+            more.setAttribute("aria-expanded", open);
+            more.querySelector("span").textContent = open ? "Thu gọn" : "Xem thêm thông tin";
+        });
         input?.addEventListener("input", apply);
         chips.forEach(c => c.addEventListener("click", () => {
             group = c.dataset.cpStoreGroupPick;

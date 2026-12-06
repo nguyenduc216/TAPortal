@@ -34,9 +34,10 @@ public sealed class SafeZaloOtpTemplateTests
         Assert.Contains("Template xác thực", otp.Help);
         Assert.All(system.Where(f => f.Key is "templateId" or "templateData"), f => Assert.False(f.Required));
 
-        // A company's own Zalo OA only notifies payments: no OTP field, payment template still required.
+        // A company's own Zalo OA: payment template still required; operator 2026-12-05: an optional OTP template for the phone
+        // verification of its own OA chat (empty: T.A's OA sends the code). Never the account OTP (that is the SYSTEM template).
         var company = NotificationCatalog.Fields(NotificationChannelKind.ZaloOa, NotificationScope.Customer);
-        Assert.DoesNotContain(company, f => f.Key == "otpTemplateId");
+        Assert.False(Assert.Single(company, f => f.Key == "otpTemplateId").Required);
         Assert.All(company.Where(f => f.Key is "templateId" or "templateData"), f => Assert.True(f.Required));
         Assert.Equal(company.Select(f => f.Key), NotificationCatalog.Fields(NotificationChannelKind.ZaloOa).Select(f => f.Key));
     }
@@ -77,11 +78,12 @@ public sealed class SafeZaloOtpTemplateTests
         Assert.Empty(await settings.SaveAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, false, [], Zalo(otp: "31239"), [], Actor));
         Assert.Null(await settings.SystemOtpTemplateIdAsync());
 
-        // A company channel never carries the OTP template (not a field there, so not saved).
+        // A company channel keeps its own OTP template (its OA chat, operator 2026-12-05); the account OTP stays the SYSTEM one.
         var company = Guid.NewGuid();
         Assert.Empty(await settings.SaveAsync(NotificationScope.Customer, company, NotificationChannelKind.ZaloOa, true, [],
             Zalo(otp: "999", tpl: "445566", data: "{\"a\":\"{amount}\"}"), [], Actor));
-        Assert.DoesNotContain("otpTemplateId", (await store.ChannelsAsync(NotificationScope.Customer, company)).Single().Settings.Keys);
+        Assert.Equal("999", (await store.ChannelsAsync(NotificationScope.Customer, company)).Single().Settings["otpTemplateId"]);
+        Assert.Null(await settings.SystemOtpTemplateIdAsync());
     }
 
     [Fact]

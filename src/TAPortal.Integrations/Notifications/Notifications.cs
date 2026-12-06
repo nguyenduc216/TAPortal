@@ -134,6 +134,10 @@ public static class NotificationCatalog
 
     public const string OaSecretKeyHelp = "Lấy ở developers.zalo.me → ứng dụng → Webhook, sau khi đặt Webhook URL https://webhook.hoadontudong.vn/zalo/oa. Có khóa này hệ thống mới nhận tin khách nhắn vào OA: OA mời khách nhắn số điện thoại Zalo, gửi mã xác minh qua mẫu ZNS OTP tới số đó; khách nhắn lại đúng mã thì OA gửi ảnh mã QR các đơn đang chờ thanh toán của số đó (doanh nghiệp dùng chung OA), và các đơn mới của số đó trong 7 ngày kể từ lần khách nhắn gần nhất.";
 
+    public const string CompanyOaSecretKeyHelp = "Để Zalo OA của doanh nghiệp tự trả lời khách: ở developers.zalo.me → ứng dụng → Webhook, đặt Webhook URL https://webhook.hoadontudong.vn/zalo/oa (xác thực domain bằng mã ở ô dưới), bật sự kiện người dùng quan tâm và gửi tin nhắn, rồi dán OA Secret Key vào đây. Khi khách quan tâm OA, OA mời khách nhắn XM + số điện thoại, gửi mã xác minh qua Zalo, khách nhắn lại đúng mã thì OA gửi link gian hàng của doanh nghiệp để đặt mua.";
+
+    public const string CompanyOtpTemplateHelp = "Mẫu \"Template xác thực\" của OA doanh nghiệp đã được Zalo duyệt, tham số OTP tên otp. Để trống thì mã xác minh được gửi bằng Zalo OA của Hóa đơn tự động.";
+
     public const string OaIdHelp = "Số ID của OA (đường dẫn https://zalo.me/<ID>). Có ID này, Hóa đơn tự động hiện mã QR của OA ở trang \"Zalo OA\" để doanh nghiệp gửi khách quan tâm, và bước \"Quan tâm Zalo OA\" ở Tổng quan.";
 
     public const string ZaloVerifierHelp ="Khi xác thực domain webhook.hoadontudong.vn ở developers.zalo.me, Zalo cho file zalo_verifier<MÃ>.html hoặc thẻ meta content=\"<MÃ>\": nhập <MÃ> vào đây, lưu, rồi bấm Xác thực bên Zalo.";
@@ -168,6 +172,10 @@ public static class NotificationCatalog
             new("templateData", "Tham số mẫu ZNS (JSON)", false, true, "{\"order_code\":\"{order_no}\",\"amount\":\"{amount}\"}", "list-tree", TemplateHelp),
             new("oaId", "ID Zalo OA của doanh nghiệp (không bắt buộc)", false, false, "1234567890123456789", "hash",
                 "Số trong đường dẫn https://zalo.me/<ID> của OA. Có ID này, mục Zalo hiện mã QR OA của doanh nghiệp để gửi khách hàng quan tâm."),
+            // Operator 2026-12-05: the company's own OA answers its followers like T.A's (XM<phone>, ZNS code, storefront link).
+            new("oaSecretKey", "OA Secret Key (webhook, không bắt buộc)", true, false, null, "lock", CompanyOaSecretKeyHelp),
+            new("otpTemplateId", "Mã mẫu ZNS OTP (không bắt buộc)", false, false, null, "file-text", CompanyOtpTemplateHelp),
+            new("zaloVerifier", "Mã xác thực domain Zalo (không bắt buộc)", false, false, "ABcd12EF34gh", "hash", ZaloVerifierHelp),
         ],
         _ => []
     };

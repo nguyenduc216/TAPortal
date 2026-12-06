@@ -18,12 +18,15 @@ public sealed class StorefrontController(IStorefrontStore stores, ILogoStore log
 {
     [HttpGet(""), EnableRateLimiting("pay")]
     [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
-    public async Task<IActionResult> Index(string slug)
+    /// z (operator 2026-12-05): the Zalo OA's step-2 link carries the phone verified there; while it is valid each product link
+    /// passes it on, so the sale page fills that phone in as it does for the OA's own product links.
+    public async Task<IActionResult> Index(string slug, string? z)
     {
         if (await stores.PublicAsync(slug) is not { } store) return NotFound();
         var logo = await logos.LogoVersionAsync(store.Store.CustomerId, null) is DateTime at ? LogoImage.Version(at) : null;
         ViewData["Self"] = PublicPayLinks.Url(HttpContext.RequestServices.GetService<IConfiguration>(), Url.Action(nameof(Index), new { slug }));
-        return View(new StorefrontPageVm(slug, store, logo));
+        var invite = z is { Length: > 0 } && HttpContext.RequestServices.GetService<IOrderPageStore>() is { } pages && await pages.InvitePhoneAsync(z) is not null ? z : null;
+        return View(new StorefrontPageVm(slug, store, logo, invite));
     }
 
     [HttpGet("banner"), EnableRateLimiting("pay")]
@@ -53,4 +56,4 @@ public sealed class StorefrontController(IStorefrontStore stores, ILogoStore log
     }
 }
 
-public sealed record StorefrontPageVm(string Slug, PublicStore Store, string? LogoVersion);
+public sealed record StorefrontPageVm(string Slug, PublicStore Store, string? LogoVersion, string? Invite = null);
