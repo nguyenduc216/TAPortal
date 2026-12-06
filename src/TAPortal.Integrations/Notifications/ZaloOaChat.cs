@@ -256,7 +256,7 @@ public sealed record ZaloOaOrder(Guid OrderId, Guid CustomerId, string OrderNo, 
 /// buyer, the account the order's bank receives on (VA, or the notified root account) and the QR's end.
 /// </summary>
 public sealed record ZaloOaTransferOrder(Guid OrderId, Guid CustomerId, string OrderNo, string? TaxCode, decimal Amount, decimal PaidAmount,
-    string? BuyerName, string? BuyerPhone, string? BuyerZalo, string? ReceiveAccount, DateTime? ExpiresAtUtc)
+    string? BuyerName, string? BuyerPhone, string? BuyerZalo, string? ReceiveAccount, DateTime? ExpiresAtUtc, string? DefaultReceiveAccount = null)
 {
     public decimal Remaining => Math.Max(0, Amount - PaidAmount);
 }
@@ -721,7 +721,9 @@ ELSE BEGIN INSERT dbo.ZaloOaInvites(Token,Phone,ZaloUserId,ExpiresAt) VALUES(@t,
         await using var cn = await Open(ct);
         await using var cmd = Command(cn, """
 SELECT o.Id,o.CustomerId,o.OrderNo,c.TaxCode,o.Amount,o.PaidAmount,b.Name,b.Phone,b.Zalo,
-       COALESCE(ba.VaAccountNumber, CASE WHEN ba.IsNotifyAccountNumber=1 THEN ba.AccountNumber END),o.ExpiresAt
+       COALESCE(ba.VaAccountNumber, CASE WHEN ba.IsNotifyAccountNumber=1 THEN ba.AccountNumber END),o.ExpiresAt,
+       (SELECT TOP 1 COALESCE(d.VaAccountNumber, CASE WHEN d.IsNotifyAccountNumber=1 THEN d.AccountNumber END) FROM dbo.CustomerBankAccounts d
+        WHERE d.CustomerId=o.CustomerId AND d.IsDefault=1 AND d.Status='ACTIVE')
 FROM dbo.CustomerOrders o
 JOIN dbo.Customers c ON c.Id=o.CustomerId AND c.IsDeleted=0 AND c.IsActive=1
 LEFT JOIN dbo.CustomerBuyers b ON b.Id=o.ContactId AND b.CustomerId=o.CustomerId
@@ -732,7 +734,7 @@ WHERE o.CustomerId=@c AND o.Id=@o AND o.Status IN ('AWAITING_PAYMENT','PARTIALLY
         if (!await r.ReadAsync(ct)) return null;
         string? S(int i) => r.IsDBNull(i) ? null : r.GetString(i);
         return new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), S(3), r.GetDecimal(4), r.GetDecimal(5), S(6), S(7), S(8), S(9),
-            r.IsDBNull(10) ? null : DateTime.SpecifyKind(r.GetDateTime(10), DateTimeKind.Utc));
+            r.IsDBNull(10) ? null : DateTime.SpecifyKind(r.GetDateTime(10), DateTimeKind.Utc), S(11));
     }
 
     public async Task<bool> MarkInvoiceSentAsync(Guid orderId, string userId, string result, CancellationToken ct = default)
@@ -748,7 +750,11 @@ ELSE BEGIN INSERT dbo.ZaloOaInvoiceSends(OrderId,UserId,Result) VALUES(@o,@u,@r)
 }
 
 /// <summary>T.A's SYSTEM Zalo OA as the chat uses it: on, App ID, OA Secret Key, the shared companies, the verification code.</summary>
-public sealed record ZaloOaChatSettings(NotificationChannel Channel, string AppId, string? OaSecretKey, IReadOnlySet<string> TaxCodes, string? Verifier);
+public sealed record ZaloOaChatSettings(NotificationChannel Channel, string AppId, string? OaSecretKey, IReadOnlySet<string> TaxCodes, string? Verifier)
+{
+    /// <summary>The OA owner's tax code: the first one in "sharedTaxCodes" (T.A itself).</summary>
+    public string? OwnerTaxCode => System.Text.RegularExpressions.Regex.Match(Channel.Settings.GetValueOrDefault("sharedTaxCodes") ?? "", "[0-9]{10}(-[0-9]{3})?") is { Success: true } m ? m.Value : null;
+}
 
 /// <summary>Receives the OA webhook and answers the buyers (see the top of this file).</summary>
 public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protector, INotificationTransport transport, IZaloOaChatStore chats, TimeProvider clock,
@@ -1056,13 +1062,17 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         if (await SettingsAsync(ct) is not { } settings) return new(null, null, null, null, "Chưa bật Zalo OA.");
         var template = settings.Channel.Settings.GetValueOrDefault("transferTemplateId")?.Trim();
         var account = settings.Channel.Settings.GetValueOrDefault("transferAccount")?.Trim();
-        if (string.IsNullOrEmpty(template) || string.IsNullOrEmpty(account) || !NotificationCatalog.TemplateId(template))
+        if (string.IsNullOrEmpty(template) || !NotificationCatalog.TemplateId(template))
             return new(settings, null, null, null, "Chưa cấu hình mẫu ZNS yêu cầu chuyển khoản.");
         if (await chats.TransferOrderAsync(customerId, orderId, ct) is not { } order) return new(settings, null, null, template, "Đơn không còn chờ thanh toán bằng mã QR.");
         var phone = new[] { order.BuyerZalo, order.BuyerPhone }.Select(NotificationCatalog.ZaloPhone).FirstOrDefault(p => p is not null);
         string? why = null;
         if (order.TaxCode is not { } tax || !settings.TaxCodes.Contains(tax.Trim())) why = "Doanh nghiệp không dùng chung Zalo OA của Hóa đơn tự động.";
-        else if (!string.Equals(order.ReceiveAccount?.Trim(), account, StringComparison.OrdinalIgnoreCase)) why = "Đơn nhận tiền vào tài khoản khác tài khoản của mẫu yêu cầu chuyển khoản.";
+        else if (string.IsNullOrEmpty(account) && !string.Equals(tax.Trim(), settings.OwnerTaxCode, StringComparison.Ordinal))
+            why = "Chỉ doanh nghiệp chủ Zalo OA (mã số thuế đầu tiên trong danh sách dùng chung) được gửi mẫu yêu cầu chuyển khoản khi chưa khai tài khoản của mẫu.";
+        else if (!string.Equals(order.ReceiveAccount?.Trim(), string.IsNullOrEmpty(account) ? order.DefaultReceiveAccount?.Trim() : account, StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrEmpty(order.ReceiveAccount))
+            why = "Đơn nhận tiền vào tài khoản khác tài khoản của mẫu yêu cầu chuyển khoản.";
         else if (order.Remaining is < TransferRequestZns.MinAmount or >= TransferRequestZns.MaxAmount) why = "Số tiền còn phải trả nằm ngoài giới hạn của Zalo (từ 2.000 đ đến dưới 500 triệu đ).";
         else if (phone is null) why = "Khách hàng chưa có số điện thoại di động.";
         return new(settings, order, phone, template, why);

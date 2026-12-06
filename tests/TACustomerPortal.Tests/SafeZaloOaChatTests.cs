@@ -550,10 +550,14 @@ public sealed class SafeZaloOaChatTests
             ["appId"] = AppId, ["appSecret"] = "s", ["refreshToken"] = "r", ["otpTemplateId"] = "674675", ["oaSecretKey"] = OaKey,
             ["sharedTaxCodes"] = "4202032682", ["transferTemplateId"] = "676990"
         };
-        // Admin: the template and its account go together.
-        Assert.Contains("Mẫu yêu cầu chuyển khoản cần cả mã mẫu và số tài khoản nhận của mẫu.",
-            await settings.SaveAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, true, [], fields, [], Actor));
+        // Admin: the account may be left empty: then the OA owner's (first shared tax code) default receive account is the template's.
+        Assert.Empty(await settings.SaveAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, true, [], fields, [], Actor));
+        Assert.Null(await chat.TransferZnsPhoneAsync(order.CustomerId, order.OrderId));                  // no default account known
+        chats.TransferOrders[0] = transfer with { DefaultReceiveAccount = "VQRQANIFW1102" };
+        Assert.Equal("0912345678", await chat.TransferZnsPhoneAsync(order.CustomerId, order.OrderId));
+        chats.TransferOrders[0] = transfer with { DefaultReceiveAccount = "VQRQAOCZX9500" };              // order on a non-default account
         Assert.Null(await chat.TransferZnsPhoneAsync(order.CustomerId, order.OrderId));
+        chats.TransferOrders[0] = transfer;
         fields["transferAccount"] = "VQRQANIFW1102";
         Assert.Empty(await settings.SaveAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, true, [], fields, [], Actor));
 
