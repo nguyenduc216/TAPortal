@@ -3,10 +3,10 @@
     "change_id": "LOGIN-CAPTCHA-CHG-20261207T110701Z-E9DCC1",
     "created_at": "2026-12-07T11:07:01.091984+00:00",
     "title": "Captcha anh khi dang nhap T.A Portal va Hoa don tu dong",
-    "status": "PLANNED",
-    "commit_sha": null,
-    "migration_status": "NOT_EXECUTED",
-    "publish_status": "NOT_PUBLISHED",
-    "merge_status": "PENDING_APPROVAL"
+    "status": "DEPLOYED",
+    "commit_sha": "6656bb5b3d60ac86be74b664979d7395e52c047e",
+    "migration_status": "NOT_APPLICABLE",
+    "publish_status": "DEPLOYED portal+invoice 2026-12-07T12:01Z",
+    "merge_status": "MERGED 6656bb5b3d60ac86be74b664979d7395e52c047e"
   }
 ]

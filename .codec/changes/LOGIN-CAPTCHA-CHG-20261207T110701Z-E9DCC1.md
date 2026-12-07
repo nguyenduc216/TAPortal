@@ -4,7 +4,7 @@
 - Change ID: `LOGIN-CAPTCHA-CHG-20261207T110701Z-E9DCC1`
 - Created UTC: 2026-12-07T11:07:01.091984+00:00
 - Tiêu đề: Captcha ảnh khi đăng nhập T.A Portal và Hóa đơn tự động
-- Trạng thái: IMPLEMENTED (chưa deploy)
+- Trạng thái: DEPLOYED
 
 ## Yêu cầu và phạm vi
 Operator 2026-12-07: "sửa trên cả cái TA Portal đến cả cái hóa đơn tự động, đó là thêm cái captcha, nhập captcha vào cho lúc đăng nhập".
@@ -41,21 +41,22 @@ Operator 2026-12-07: "sửa trên cả cái TA Portal đến cả cái hóa đơ
 - Chạy thử local (2026-12-07): cả 2 trang đăng nhập hiện ảnh captcha, `/account/captcha.png` và `/Account/Captcha` trả PNG + cookie `ta_login_captcha` (HttpOnly, path đăng nhập), "Đổi mã khác" ra ảnh mới, nhập sai mã bị chặn với thông báo.
 
 ## Publish
-- Project:
-- Destination (chỉ từ config):
-- Trạng thái: NOT_PUBLISHED
-- Artifact SHA256:
-- Smoke test:
+- Operator 2026-12-07: "Merge main deploy lên 2 trang nhá." Trước deploy: server portal/invoice chạy f030c49, là tổ tiên của HEAD.
+- `Deploy-TARemote.ps1 -Target portal,invoice` (audit PASS), 2026-12-07 12:00-12:01 UTC, source commit 6656bb5b3d60ac86be74b664979d7395e52c047e
+- portal (TAPortal.Web): DEPLOYED, artifact SHA256 e2350e5ff6efafb57dd7cb5ce46b343adfca50c5ca9621c35471abedf85c9c89, package SHA256 50B92A68C491BDF35DFE60271C139EC3DC8676BF9910F6E3031C024888B5A5F5, health HTTP 200
+- invoice (TACustomerPortal.Web): DEPLOYED, artifact SHA256 74828b6029519265e3a4745326327a02b4b5f8052b0ec8665d466ade1b68b288, package SHA256 EAAE1A9AA87752332055D2AA5E3D386557C44FCFE9FCD9EED73B747F587D3E57, health HTTP 200
+- Smoke test production: /Account/Captcha và /account/captcha.png trả PNG + cookie ta_login_captcha; cả 2 trang đăng nhập có ô captchaAnswer.
+- Webhooks/Website: chưa deploy lại (chỉ nhận thêm SkiaSharp, không dùng captcha).
 
 ## Git
-- Branch:
-- Commit SHA:
-- PR:
-- Merge: PENDING_APPROVAL
-- Merge SHA:
+- Branch: feature/login-captcha
+- Commit SHA: 6656bb5b3d60ac86be74b664979d7395e52c047e
+- PR: không có
+- Merge: MERGED (fast-forward vào main)
+- Merge SHA: 6656bb5b3d60ac86be74b664979d7395e52c047e
 
 ## Rủi ro, quyết định và việc còn lại
 - Shared đổi ⇒ khi deploy cần publish lại `portal` và `invoice` (Webhooks/Website chỉ nhận thêm SkiaSharp, không dùng; deploy lại khi tiện).
 - Admin `/Account/Captcha` không gắn rate limiter riêng (admin không có AddRateLimiter); vẽ ảnh rẻ, đáp án không lộ.
 - Tài khoản mỗi ảnh dùng 1 lần lưu trong IMemoryCache: app pool tái khởi động thì ảnh đã dùng trong ≤10 phút có thể dùng lại 1 lần nữa (giống /pay) - chấp nhận.
-- Chưa deploy, chưa merge main: chờ operator đồng ý vì thay đổi ảnh hưởng mọi người đăng nhập.
+- Operator đã đồng ý merge main và deploy portal + invoice (2026-12-07).

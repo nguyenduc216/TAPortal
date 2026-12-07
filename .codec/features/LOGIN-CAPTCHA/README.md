@@ -12,4 +12,4 @@
 
 | Change ID | Ngày UTC | Nội dung | Commit SHA | Migration | Publish | Merge |
 |---|---|---|---|---|---|---|
-| `LOGIN-CAPTCHA-CHG-20261207T110701Z-E9DCC1` | 2026-12-07 | Captcha anh khi dang nhap T.A Portal va Hoa don tu dong | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `LOGIN-CAPTCHA-CHG-20261207T110701Z-E9DCC1` | 2026-12-07 | Captcha ảnh khi đăng nhập T.A Portal và Hóa đơn tự động | 6656bb5b | NOT_APPLICABLE | DEPLOYED portal+invoice | MERGED |
