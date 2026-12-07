@@ -1530,3 +1530,7 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-slider__dots { position: absolute; z-index: 1; left: 50%; transform: translateX(-50%); bottom: 8px; padding: 4px 8px; border-radius: 999px; background: rgba(255, 255, 255, .75); display: flex; justify-content: center; gap: 6px; }
 .cp-slider__dots button { width: 8px; height: 8px; padding: 0; border-radius: 50%; border: 0; background: rgba(15, 23, 42, .3); cursor: pointer; }
 .cp-slider__dots button.is-active { background: #0f172a; width: 20px; border-radius: 999px; }
+/* Picture captcha (sign-in, /pay lookup; operator 2026-12-07): on a phone the picture shrinks and "Đổi mã khác" stays on one line. */
+.cp-captcha { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.cp-captcha__img { flex: 0 1 180px; min-width: 0; width: 180px; max-width: 100%; height: auto; aspect-ratio: 3 / 1; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; }
+.cp-captcha .cp-btn { flex: 0 0 auto; white-space: nowrap; }
