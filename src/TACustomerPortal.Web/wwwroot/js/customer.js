@@ -1616,3 +1616,74 @@ document.addEventListener("click", event => {
         if (count) count.textContent = words.length ? `${shown}/${items.length} mục khớp` : "";
     });
 })();
+
+// Field notes as "?" tooltips (operator 2026-12-07: "làm một cái dấu chấm hỏi với cả cái tiêu đề … click vào thì nó sẽ hiện các
+// tooltip để cho không chiếm nhiều cái nội dung", for the whole system). Inside the signed-in pages (#cpMain), a plain
+// .cp-hint under a field that has a label becomes a "?" button next to the label; hover, focus or a tap shows the note.
+// Notes kept inline: those the page script updates (data-*, id, role, aria-live, hidden), those holding a control, those
+// outside a labelled field, and any marked data-cp-hint-inline. The button sits beside the label, not in it, so scripts that
+// rewrite a label's text keep working. Runs on each page load and soft page swap (ta:load).
+(() => {
+    let seq = 0;
+    const plain = hint => [...hint.attributes].every(a => a.name === "class" || a.name === "style")
+        && !hint.querySelector("input, select, textarea, button");
+    const close = except => document.querySelectorAll(".cp-tip.is-open").forEach(t => { if (t !== except) { t.classList.remove("is-open"); t.querySelector("button")?.setAttribute("aria-expanded", "false"); } });
+    const place = tip => {
+        const bubble = tip.querySelector(".cp-tip__bubble");
+        bubble.style.setProperty("--cp-tip-shift", "0px");
+        const r = bubble.getBoundingClientRect(), room = document.documentElement.clientWidth - 8;
+        const shift = r.right > room ? room - r.right : r.left < 8 ? 8 - r.left : 0;
+        bubble.style.setProperty("--cp-tip-shift", shift + "px");
+    };
+    const open = tip => { close(tip); tip.classList.add("is-open"); tip.querySelector("button").setAttribute("aria-expanded", "true"); place(tip); };
+    const build = root => {
+        root.querySelectorAll(".cp-hint").forEach(hint => {
+            if (hint.closest("[data-cp-hint-inline]") || !plain(hint)) return;
+            const field = hint.closest(".cp-field");
+            const label = field?.querySelector(".cp-label");
+            if (!label || label.closest(".cp-field") !== field || label.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_PRECEDING) return;
+            let tip = label.nextElementSibling?.classList.contains("cp-tip") ? label.nextElementSibling : null;
+            if (!tip) {
+                const id = "cp-tip-" + (++seq);
+                const row = document.createElement("div");
+                row.className = "cp-label-row";
+                label.replaceWith(row);
+                row.append(label);
+                tip = document.createElement("span");
+                tip.className = "cp-tip";
+                const name = (label.textContent || "").replace(/\*/g, "").trim();
+                tip.innerHTML = `<button type="button" class="cp-tip__btn" aria-expanded="false" aria-describedby="${id}">?</button><span class="cp-tip__bubble" role="tooltip" id="${id}"></span>`;
+                tip.querySelector("button").setAttribute("aria-label", "Giải thích" + (name ? ": " + name : ""));
+                row.append(tip);
+            }
+            const bubble = tip.querySelector(".cp-tip__bubble");
+            const part = document.createElement("span");
+            part.className = "cp-tip__part";
+            part.append(...hint.childNodes);
+            bubble.append(part);
+            hint.remove();
+        });
+    };
+    const run = () => { const main = document.getElementById("cpMain"); if (main) build(main); };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", run); else run();
+    document.addEventListener("ta:load", run);
+    document.addEventListener("click", e => {
+        const btn = e.target.closest?.(".cp-tip__btn");
+        if (!btn) { if (!e.target.closest?.(".cp-tip__bubble")) close(null); return; }
+        e.preventDefault();
+        const tip = btn.closest(".cp-tip");
+        if (tip.classList.contains("is-open") && tip.dataset.pinned) { delete tip.dataset.pinned; close(null); }
+        else { tip.dataset.pinned = "1"; open(tip); }
+    });
+    document.addEventListener("keydown", e => { if (e.key === "Escape") close(null); });
+    document.addEventListener("mouseover", e => { const tip = e.target.closest?.(".cp-tip"); if (tip && !tip.classList.contains("is-open")) open(tip); });
+    document.addEventListener("mouseout", e => {
+        const tip = e.target.closest?.(".cp-tip");
+        if (tip && !tip.contains(e.relatedTarget) && !tip.dataset.pinned) { tip.classList.remove("is-open"); tip.querySelector("button")?.setAttribute("aria-expanded", "false"); }
+    });
+    document.addEventListener("focusin", e => { const btn = e.target.closest?.(".cp-tip__btn"); if (btn) open(btn.closest(".cp-tip")); });
+    document.addEventListener("focusout", e => {
+        const tip = e.target.closest?.(".cp-tip");
+        if (tip && !tip.contains(e.relatedTarget) && !tip.dataset.pinned) { tip.classList.remove("is-open"); tip.querySelector("button")?.setAttribute("aria-expanded", "false"); }
+    });
+})();
