@@ -9,7 +9,12 @@
             <div><h2 style="margin:0">Lịch sử đơn hàng</h2><p class="cp-muted" style="margin:2px 0 0">@Model.Count mục · bấm để xem ai làm gì, lúc nào và tin đã gửi cho khách</p></div>
             <span class="cp-badge cp-badge--soft" style="margin-left:auto">Xem</span>
         </summary>
-        <ol class="cp-card__body" style="list-style:none;margin:0;padding:8px 16px 16px">
+        @* Operator 2026-12-07: search the history by its text (title, who, detail and the message that was sent), accents optional. *@
+        <div class="cp-history__search">
+            <div class="cp-input-wrap">@UiIcon.Render("search")<input class="cp-input" type="search" placeholder="Tìm trong lịch sử: nội dung, người làm, số điện thoại…" aria-label="Tìm trong lịch sử đơn hàng" autocomplete="off" data-cp-history-search /></div>
+            <span class="cp-muted cp-history__count" data-cp-history-count role="status"></span>
+        </div>
+        <ol class="cp-card__body" style="list-style:none;margin:0;padding:8px 16px 16px" data-cp-history-list>
             @foreach (var h in Model)
             {
                 <li style="display:flex;gap:10px;padding:10px 0;border-top:1px solid #eef2f7" data-cp-history-item>
@@ -20,7 +25,7 @@
                         @if (h.Detail is string detail) {<div style="font-size:13px;margin-top:2px@(h.Failed ? ";color:#b91c1c" : "")">@detail</div>}
                         @if (h.Content is string content)
                         {
-                            <details style="margin-top:4px">
+                            <details style="margin-top:4px" data-cp-history-content>
                                 <summary class="cp-linkbtn" style="cursor:pointer">Xem nội dung đã gửi</summary>
                                 <pre class="cp-notice__body" style="white-space:pre-wrap;margin-top:6px">@content</pre>
                             </details>
@@ -28,6 +33,7 @@
                     </div>
                 </li>
             }
+            <li class="cp-muted" style="padding:10px 0;border-top:1px solid #eef2f7" data-cp-history-empty hidden>Không có mục nào khớp nội dung tìm kiếm.</li>
         </ol>
     </details>
 }

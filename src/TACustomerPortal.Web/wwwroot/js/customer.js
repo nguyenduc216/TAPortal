@@ -1590,3 +1590,29 @@ document.addEventListener("click", event => {
         const img = document.createElement("img"); img.src = URL.createObjectURL(file); img.alt = ""; cover.append(img);
     });
 })();
+
+// Lịch sử đơn hàng (operator 2026-12-07): search by the text of each entry, including the message sent to the buyer (folded);
+// accents are optional ("gui qr" finds "Gửi mã QR"). A match inside a sent message opens it. Delegated (soft page swaps).
+(() => {
+    const fold = text => (text || "").replace(/[đĐ]/g, "d").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ");
+    document.addEventListener("input", e => {
+        const input = e.target;
+        if (!input.matches?.("[data-cp-history-search]")) return;
+        const box = input.closest("[data-cp-order-history]");
+        if (!box) return;
+        const words = fold(input.value).trim().split(" ").filter(Boolean);
+        let shown = 0;
+        const items = box.querySelectorAll("[data-cp-history-item]");
+        items.forEach(item => {
+            const hit = words.every(w => fold(item.textContent).includes(w));
+            item.hidden = !hit;
+            if (hit) shown++;
+            const content = item.querySelector("[data-cp-history-content]");
+            if (content) content.open = words.length > 0 && hit && words.some(w => fold(content.querySelector("pre")?.textContent).includes(w));
+        });
+        const empty = box.querySelector("[data-cp-history-empty]");
+        if (empty) empty.hidden = shown > 0;
+        const count = box.querySelector("[data-cp-history-count]");
+        if (count) count.textContent = words.length ? `${shown}/${items.length} mục khớp` : "";
+    });
+})();

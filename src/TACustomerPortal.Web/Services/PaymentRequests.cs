@@ -64,25 +64,37 @@ public sealed record PaymentRequestLine(string Name, string? Unit, decimal? Quan
 /// <summary>What one payment request shows: an order or a payment collection, its buyer, the receiving account and the QR.</summary>
 public sealed record PaymentRequestData(string DocNo, DateTime CreatedUtc, DateTime? DueUtc, string? Description, decimal Total, decimal Paid, decimal Due,
     PaymentRequestSeller Seller, string? LogoDataUri, string? BuyerName, string? BuyerTaxCode, string? BuyerAddress, string? BuyerPhone, string? BuyerEmail,
-    string? BankName, string? AccountNumber, string? AccountName, string? QrPayload, string? PayUrl, IReadOnlyList<PaymentRequestLine> Lines, bool IsCollection)
+    string? BankName, string? AccountNumber, string? AccountName, string? QrPayload, string? PayUrl, IReadOnlyList<PaymentRequestLine> Lines, bool IsCollection, string? VaAccount = null)
 {
+    /// <summary>
+    /// Operator 2026-12-07: "Số tài khoản" is the bank account itself; when the QR pays into a virtual account (VA, letters and
+    /// digits) that VA goes on its own line "Số tài khoản VA" (same rule as the QR picture on the order page).
+    /// </summary>
+    public static (string? Account, string? Va) Accounts(BankAccount? bank, string? qrAccount)
+    {
+        var key = qrAccount ?? bank?.ReceiveAccount;
+        return key is not null && !key.All(char.IsAsciiDigit) && !string.IsNullOrWhiteSpace(bank?.AccountNumber) ? (bank!.AccountNumber, key) : (key, null);
+    }
+
     public static PaymentRequestData FromOrder(Order order, string status, Contact? contact, BankAccount? bank, PaymentRequestSeller seller, string? logo, string? payUrl)
     {
         var open = status is OrderStatus.Awaiting or OrderStatus.Partial && order.QrPayload is not null && order.Remaining > 0;
+        var (account, va) = Accounts(bank, order.QrAccount);
         return new(order.OrderNo, order.CreatedAt, open ? order.ExpiresAt : null, order.Description, order.Amount, order.PaidAmount, order.Remaining,
             seller, logo, contact?.LegalName ?? contact?.Name ?? order.ContactName, contact?.TaxCode, contact?.Address, contact?.Phone, contact?.Email,
-            bank?.BankName, bank?.ReceiveAccount, bank?.AccountName, open ? order.QrPayload : null, payUrl,
-            order.Lines.Select(l => new PaymentRequestLine(l.ItemName, l.UnitName, l.Quantity, l.UnitPrice, l.Total)).ToList(), false);
+            bank?.BankName, account, bank?.AccountName, open ? order.QrPayload : null, payUrl,
+            order.Lines.Select(l => new PaymentRequestLine(l.ItemName, l.UnitName, l.Quantity, l.UnitPrice, l.Total)).ToList(), false, va);
     }
 
     public static PaymentRequestData FromCollection(Collection c, string status, Contact? contact, BankAccount? bank, PaymentRequestSeller seller, string? logo, string? payUrl)
     {
         var open = PaymentCollectionStatus.IsOpen(status) && c.QrPayload is not null && c.Due > 0;
+        var (account, va) = Accounts(bank, c.QrAccount);
         return new(c.CollectionNo, c.CreatedAt, open ? c.ExpiresAt : null, c.Description, c.Amount, c.PaidAmount, c.Due,
             seller, logo, contact?.LegalName ?? contact?.Name ?? c.ContactName, contact?.TaxCode, contact?.Address, contact?.Phone, contact?.Email,
-            bank?.BankName, bank?.ReceiveAccount, bank?.AccountName, open ? c.QrPayload : null, payUrl,
+            bank?.BankName, account, bank?.AccountName, open ? c.QrPayload : null, payUrl,
             c.Orders.OrderBy(o => o.Position).Select(o => new PaymentRequestLine("Đơn " + o.OrderNo, null, null, null, o.DueAtCreate,
-                (o.Description is null ? "" : o.Description + " · ") + o.CreatedAt.AddHours(7).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture))).ToList(), true);
+                (o.Description is null ? "" : o.Description + " · ") + o.CreatedAt.AddHours(7).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture))).ToList(), true, va);
     }
 
     /// <summary>Made-up data for the preview of a template (the company's own name and logo, a sample buyer and order).</summary>
@@ -90,7 +102,7 @@ public sealed record PaymentRequestData(string DocNo, DateTime CreatedUtc, DateT
         new("DH0001", nowUtc, nowUtc.AddDays(3), "Thanh toán đơn hàng tháng này", 3_300_000, 300_000, 3_000_000, seller, logo,
             "Công ty TNHH Khách Hàng Mẫu", "0101234567", "12 Nguyễn Trãi, Thanh Xuân, Hà Nội", "0901234567", "ketoan@khachhangmau.vn",
             "Vietcombank", "1234567890", "CONG TY MAU", "00020101021238570010A000000727012700069704360113123456789010208QRIBFTTA53037045405300005802VN62100806DH00016304ABCD",
-            "https://app.hoadontudong.vn/pay/vi-du", [new("Dịch vụ tư vấn kế toán", "Tháng", 1, 2_000_000, 2_200_000), new("Phí xử lý hóa đơn", "Gói", 1, 1_000_000, 1_100_000)], false);
+            "https://app.hoadontudong.vn/pay/vi-du", [new("Dịch vụ tư vấn kế toán", "Tháng", 1, 2_000_000, 2_200_000), new("Phí xử lý hóa đơn", "Gói", 1, 1_000_000, 1_100_000)], false, "VQRQMAU0001");
 }
 
 public static class PaymentRequestLibrary
@@ -106,6 +118,7 @@ public static class PaymentRequestLibrary
 <div style="font-weight:bold;margin-bottom:4px">Thông tin chuyển khoản</div>
 {{#NganHang}}<div>Ngân hàng: <b>{{NganHang}}</b></div>{{/NganHang}}
 {{#SoTaiKhoan}}<div>Số tài khoản: <b>{{SoTaiKhoan}}</b></div>{{/SoTaiKhoan}}
+{{#SoTaiKhoanVA}}<div>Số tài khoản VA: <b>{{SoTaiKhoanVA}}</b></div>{{/SoTaiKhoanVA}}
 {{#ChuTaiKhoan}}<div>Chủ tài khoản: <b>{{ChuTaiKhoan}}</b></div>{{/ChuTaiKhoan}}
 <div>Nội dung chuyển khoản: <b>{{NoiDungChuyenKhoan}}</b></div>
 {{#LinkThanhToan}}<div style="margin-top:4px">Thanh toán trực tuyến: {{LinkThanhToan}}</div>{{/LinkThanhToan}}
@@ -182,7 +195,7 @@ public static class PaymentRequestLibrary
 <div style="font-size:26px;font-weight:bold;color:{{MauChuDao}}">{{SoTien}}</div><div style="font-style:italic;font-size:12px">{{SoTienBangChu}}</div>
 {{#HanThanhToan}}<div style="font-size:12px">Hạn thanh toán: {{HanThanhToan}}</div>{{/HanThanhToan}}</div>
 <div style="text-align:center">{{QR}}</div>
-<div style="text-align:center;font-size:12.5px">{{#NganHang}}{{NganHang}} · {{/NganHang}}{{#SoTaiKhoan}}STK <b>{{SoTaiKhoan}}</b>{{/SoTaiKhoan}}{{#ChuTaiKhoan}}<br>{{ChuTaiKhoan}}{{/ChuTaiKhoan}}<br>Nội dung: <b>{{NoiDungChuyenKhoan}}</b></div>
+<div style="text-align:center;font-size:12.5px">{{#NganHang}}{{NganHang}} · {{/NganHang}}{{#SoTaiKhoan}}STK <b>{{SoTaiKhoan}}</b>{{/SoTaiKhoan}}{{#SoTaiKhoanVA}} · VA <b>{{SoTaiKhoanVA}}</b>{{/SoTaiKhoanVA}}{{#ChuTaiKhoan}}<br>{{ChuTaiKhoan}}{{/ChuTaiKhoan}}<br>Nội dung: <b>{{NoiDungChuyenKhoan}}</b></div>
 {{#GhiChuCuoi}}<p style="text-align:center;font-size:12px;color:#555;margin-top:12px">{{GhiChuCuoi}}</p>{{/GhiChuCuoi}}
 </div>
 """;
@@ -223,6 +236,7 @@ public static class PaymentRequestFields
         new("SoTienBangChu", "Số tiền bằng chữ", "Ba triệu đồng"),
         new("NganHang", "Ngân hàng nhận tiền", "Vietcombank"),
         new("SoTaiKhoan", "Số tài khoản nhận tiền", "1234567890"),
+        new("SoTaiKhoanVA", "Số tài khoản VA (tài khoản ảo của mã QR)", "VQRQMAU0001"),
         new("ChuTaiKhoan", "Chủ tài khoản", "CONG TY MAU"),
         new("NoiDungChuyenKhoan", "Nội dung chuyển khoản", "DH0001"),
         new("QR", "Mã QR thanh toán", "", Html: true),
@@ -284,6 +298,7 @@ public static partial class PaymentRequestRenderer
             ["SoTienBangChu"] = E(VietnameseMoney.Words(d.Due)),
             ["NganHang"] = E(d.BankName),
             ["SoTaiKhoan"] = E(d.AccountNumber),
+            ["SoTaiKhoanVA"] = E(d.VaAccount),
             ["ChuTaiKhoan"] = E(d.AccountName),
             ["NoiDungChuyenKhoan"] = E(OrderMath.TransferContent(d.DocNo)),
             ["QR"] = d.QrPayload is not null && d.Due > 0

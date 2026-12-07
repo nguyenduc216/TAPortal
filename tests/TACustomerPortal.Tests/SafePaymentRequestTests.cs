@@ -27,6 +27,30 @@ public sealed class SafePaymentRequestTests
 
     private static PaymentRequestTemplate Library(string code = "CHUAN") => PaymentRequestTemplate.BuiltIn with { Id = Guid.NewGuid(), LibraryCode = code };
 
+    // Operator 2026-12-07: "Bổ sung số tài khoản gốc, số tài khoản hiện tại là số tài khoản VA".
+    [Theory]
+    [InlineData("CHUAN")]
+    [InlineData("HIEN-DAI")]
+    [InlineData("GON")]
+    public void EveryLibraryTemplateShowsTheBankAccountAndTheVaApart(string code)
+    {
+        var bank = new BankAccount(Guid.NewGuid(), "970422", "MBB", "MB Bank", "business-account", "000111222888", "CONG TY TNHH A", "VQRQABCD1102", false, null,
+            BankStatus.Active, null, null, null, null, true, DateTime.UtcNow);
+        var data = PaymentRequestData.FromOrder(OpenOrder() with { QrAccount = "VQRQABCD1102" }, OrderStatus.Partial, null, bank, Seller, null, null);
+        Assert.Equal("000111222888", data.AccountNumber);
+        Assert.Equal("VQRQABCD1102", data.VaAccount);
+        var html = PaymentRequestRenderer.Render(Library(code), data);
+        Assert.Contains("000111222888", html);
+        Assert.Contains("VQRQABCD1102", html);
+        Assert.DoesNotContain("{{", html);
+
+        // A QR paying straight into the account number: one line, no VA.
+        var plain = PaymentRequestData.FromOrder(OpenOrder() with { QrAccount = "000111222888" }, OrderStatus.Partial, null, bank with { VaAccountNumber = null, IsNotifyAccountNumber = true }, Seller, null, null);
+        Assert.Equal("000111222888", plain.AccountNumber);
+        Assert.Null(plain.VaAccount);
+        Assert.DoesNotContain("Số tài khoản VA", PaymentRequestRenderer.Render(Library(code), plain));
+    }
+
     [Theory]
     [InlineData("CHUAN")]
     [InlineData("HIEN-DAI")]

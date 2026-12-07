@@ -1530,3 +1530,9 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-slider__dots { position: absolute; z-index: 1; left: 50%; transform: translateX(-50%); bottom: 8px; padding: 4px 8px; border-radius: 999px; background: rgba(255, 255, 255, .75); display: flex; justify-content: center; gap: 6px; }
 .cp-slider__dots button { width: 8px; height: 8px; padding: 0; border-radius: 50%; border: 0; background: rgba(15, 23, 42, .3); cursor: pointer; }
 .cp-slider__dots button.is-active { background: #0f172a; width: 20px; border-radius: 999px; }
+
+/* Order history (operator 2026-12-07): a gap before the cards below, and the search box at the top of the opened list. */
+.cp-history { margin-bottom: 14px; }
+.cp-history__search { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 16px 0; border-top: 1px solid #eef2f7; }
+.cp-history__search .cp-input-wrap { flex: 1 1 260px; }
+.cp-history__count:empty { display: none; }
