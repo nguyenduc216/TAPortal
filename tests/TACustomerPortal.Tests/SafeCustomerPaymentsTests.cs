@@ -740,10 +740,15 @@ public sealed class SafeCustomerPaymentsTests
         store.Orders.Add((A, untouched));
         var c = Client(f);
         var token = await Token(c, "/orders");
-        await Post(c, $"/orders/cancel/{paidSome.Id}", token, new());
+        await Post(c, $"/orders/cancel/{paidSome.Id}", token, new() { ["reason"] = "Khách đổi ý" });
+        // Operator 2026-12-07: no reason (or only spaces), no cancellation.
         await Post(c, $"/orders/cancel/{untouched.Id}", token, new());
+        await Post(c, $"/orders/cancel/{untouched.Id}", token, new() { ["reason"] = "   " });
+        Assert.Equal(OrderStatus.Awaiting, store.Orders.Single(o => o.Order.Id == untouched.Id).Order.Status);
+        await Post(c, $"/orders/cancel/{untouched.Id}", token, new() { ["reason"] = "  Nhập sai số tiền " });
         Assert.Equal(OrderStatus.Partial, store.Orders.Single(o => o.Order.Id == paidSome.Id).Order.Status);
         Assert.Equal(OrderStatus.Cancelled, store.Orders.Single(o => o.Order.Id == untouched.Id).Order.Status);
+        Assert.Equal("Nhập sai số tiền", Assert.Single(store.Events, e => e.Kind == TAPortal.Integrations.OrderEventKinds.Cancelled).Content);
     }
 
     [Fact]

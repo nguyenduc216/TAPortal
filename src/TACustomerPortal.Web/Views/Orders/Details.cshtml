@@ -23,6 +23,7 @@
     var askFirstQr = canIssue && firstQr;
     // "Hoàn thành đơn hàng" (operator 2026-12-01): the buyer paid outside the QR (cash or another transfer).
     var canComplete = Model.CanManage && OrderMath.CanComplete(Model.Status) && Model.InCollection is null;
+    var canCancel = Model.CanManage && OrderStatus.IsOpen(o.Status) && o.PaidAmount == 0;
 }
 @* Tiến độ đơn hàng on top, left to right (operator 2026-11-30): green done, red stopped, yellow skipped, grey not yet. *@
 <section class="cp-card cp-flow-card" aria-label="Tiến độ đơn hàng" data-cp-timeline>
@@ -135,7 +136,8 @@
                 @if (signDraft) {<button type="button" class="cp-btn cp-btn--primary" data-cp-show-dialog="draftDialog" data-cp-sign-draft-open>@UiIcon.Render("send")<span>Phát hành hóa đơn</span></button>}
                 else if (canInvoice) {<form method="post" asp-action="IssueInvoice" asp-route-id="@o.Id" onsubmit="return confirm('Xuất hóa đơn điện tử cho đơn @o.OrderNo? Hóa đơn được ký và gửi cơ quan thuế.')"><button class="cp-btn cp-btn--primary" type="submit">@UiIcon.Render("send")<span>@(o.InvoiceStatus is OrderInvoiceStatus.Failed or OrderInvoiceStatus.Draft ? "Xuất lại hóa đơn" : "Xuất hóa đơn")</span></button></form>}
                 @if (canComplete) {<button class="cp-btn cp-btn--primary" type="button" data-cp-show-dialog="completeDialog" data-cp-complete-open>@UiIcon.Render("circle-check")<span>Hoàn thành đơn</span></button>}
-                @if (Model.CanManage && OrderStatus.IsOpen(o.Status) && o.PaidAmount == 0) {<form method="post" asp-action="Cancel" asp-route-id="@o.Id" style="margin-left:auto" onsubmit="return confirm('Hủy đơn @o.OrderNo? Mã QR sẽ không còn dùng được.')"><button class="cp-btn cp-btn--danger" type="submit">@UiIcon.Render("ban")<span>Hủy đơn</span></button></form>}
+                @* Operator 2026-12-07: cancelling asks for the reason (kept in the order's history). *@
+                @if (canCancel) {<button class="cp-btn cp-btn--danger" type="button" style="margin-left:auto" data-cp-show-dialog="cancelDialog" data-cp-cancel-open>@UiIcon.Render("ban")<span>Hủy đơn</span></button>}
             </div>
         </section>
         <section class="cp-card">
@@ -195,8 +197,12 @@
                         // Operator 2026-12-05: a buyer the OA cannot chat with gets the ZNS "Yêu cầu chuyển khoản" when it applies.
                         var zaloZnsPhone = ViewData["ZaloZnsPhone"] as string;
                         var zaloOpen = zaloBuyer.State == TAPortal.Integrations.Notifications.ZaloOaBuyerState.Open || zaloZnsPhone is not null;
-                        <form method="post" asp-action="SendZalo" asp-route-id="@o.Id" class="cp-qr__zalo" data-cp-qr-zalo="@zaloBuyer.State" style="display:grid;gap:6px;justify-items:center;width:100%">
-                            <button class="cp-btn cp-btn--primary cp-btn--sm" type="submit" disabled="@(!zaloOpen)" aria-disabled="@(zaloOpen ? "false" : "true")" style="@(zaloOpen ? null : "opacity:.5;cursor:not-allowed")">@UiIcon.Render("send")<span>Gửi QR qua Zalo</span></button>
+                        // Operator 2026-12-07: nothing is sent when the QR is made; once this QR was sent the button is green and sends again.
+                        var zaloSentAt = ViewData["ZaloSentAt"] as DateTime?;
+                        <form method="post" asp-action="SendZalo" asp-route-id="@o.Id" class="cp-qr__zalo" data-cp-qr-zalo="@zaloBuyer.State" data-cp-qr-zalo-sent="@(zaloSentAt is null ? "false" : "true")" style="display:grid;gap:6px;justify-items:center;width:100%"
+                              onsubmit="@(zaloSentAt is DateTime sentBefore ? "return confirm('Mã QR này đã gửi qua Zalo lúc " + PaymentText.VietnamTime(sentBefore) + ". Gửi lại cho khách?')" : null)">
+                            <button class="cp-btn @(zaloSentAt is null ? "cp-btn--primary" : "cp-btn--sent") cp-btn--sm" type="submit" disabled="@(!zaloOpen)" aria-disabled="@(zaloOpen ? "false" : "true")" style="@(zaloOpen ? null : "opacity:.5;cursor:not-allowed")">@UiIcon.Render(zaloSentAt is null ? "send" : "circle-check")<span>@(zaloSentAt is null ? "Gửi QR qua Zalo" : "Đã gửi Zalo · Gửi lại")</span></button>
+                            @if (zaloSentAt is DateTime sentAt) {<span class="cp-qr__share-hint cp-qr__zalo-sent" data-cp-qr-zalo-sent-at>Đã gửi mã QR này qua Zalo lúc @PaymentText.VietnamTime(sentAt)</span>}
                             <span class="cp-muted cp-qr__share-hint" data-cp-qr-zalo-note>@(zaloZnsPhone is not null ? TAPortal.Integrations.Notifications.ZaloOaChatText.TransferZnsNote(zaloZnsPhone) : TAPortal.Integrations.Notifications.ZaloOaChatText.BuyerNote(zaloBuyer))</span>
                         </form>
                     }
@@ -299,6 +305,23 @@
             <div class="cp-dialog__foot">
                 <button type="button" class="cp-btn cp-btn--ghost" data-cp-dialog-close>Để sau</button>
                 <button type="submit" class="cp-btn cp-btn--primary" data-cp-complete-submit>@UiIcon.Render("circle-check")<span>Xác nhận hoàn thành</span></button>
+            </div>
+        </form>
+    </dialog>
+}
+@if (canCancel)
+{
+    <dialog class="cp-dialog" id="cancelDialog" aria-labelledby="cancelDialogTitle" data-cp-cancel-dialog>
+        <div class="cp-dialog__head"><strong id="cancelDialogTitle">Hủy đơn @o.OrderNo?</strong><button type="button" class="cp-dialog__close" data-cp-dialog-close aria-label="Đóng">×</button></div>
+        <form method="post" asp-action="Cancel" asp-route-id="@o.Id" data-cp-cancel-form>
+            <p class="cp-muted" style="margin:0 0 12px">@(o.QrPayload is null ? "Đơn sẽ không dùng được nữa." : "Mã QR của đơn sẽ không còn dùng được.") Lý do được lưu vào lịch sử đơn hàng.</p>
+            <div class="cp-field">
+                <label class="cp-label" for="cancelReason">Lý do hủy đơn</label>
+                <div class="cp-input-wrap cp-input-wrap--top">@UiIcon.Render("pencil")<textarea class="cp-input" id="cancelReason" name="reason" rows="3" required maxlength="@TACustomerPortal.Web.Controllers.OrdersController.CancelReasonMax" placeholder="VD: khách đổi ý, nhập sai số tiền, tạo trùng đơn…" data-cp-cancel-reason></textarea></div>
+            </div>
+            <div class="cp-dialog__foot">
+                <button type="button" class="cp-btn cp-btn--ghost" data-cp-dialog-close>Để sau</button>
+                <button type="submit" class="cp-btn cp-btn--danger" data-cp-cancel-submit>@UiIcon.Render("ban")<span>Xác nhận hủy đơn</span></button>
             </div>
         </form>
     </dialog>

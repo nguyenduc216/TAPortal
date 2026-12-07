@@ -78,3 +78,4 @@ Database sẵn sàng cho phần thanh toán (verify PASS). Tiếp theo: operator
 | `TINGEE-INTEGRATION-CHG-20261125T234234Z-EAFC57` | 2026-11-25 | SoftDreams EasyInvoice provider, integrated directly (migration 068) | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `TINGEE-INTEGRATION-CHG-20261126T212751Z-496ABA` | 2026-11-26 | EasyInvoice: unknown Ikey (ErrorCode 128) means no invoice; neutral login hint | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `TINGEE-INTEGRATION-CHG-20261127T130319Z-E75A07` | 2026-11-27 | Payment collections: one QR for several unpaid orders, allocated oldest first | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `TINGEE-INTEGRATION-CHG-20261207T142719Z-E02EF5` | 2026-12-07 | Hủy đơn bắt buộc lý do; QR chỉ gửi Zalo khi bấm nút, nút xanh khi đã gửi; tìm kiếm lịch sử đơn | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |

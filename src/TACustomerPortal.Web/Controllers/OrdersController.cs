@@ -173,6 +173,8 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         // Operator 2026-12-02: the order's history (who, when, messages sent to the buyer and their text), folded on the page.
         var historyData = await store.OrderHistoryAsync(m.CustomerId, order.Id);
         ViewData["History"] = OrderHistory.Build(order, activity, historyData);
+        // Operator 2026-12-07: "Gửi QR qua Zalo" turns green once the current QR has been sent; pressing it again sends again.
+        ViewData["ZaloSentAt"] = OrderHistory.ZaloQrSentAt(historyData);
         // Operator 2026-12-04: the sale page buyer's invoice choice, shown with the order's e-invoice line.
         ViewData["BuyerInvoiceChoice"] = historyData.Events.LastOrDefault(e => e.Kind is OrderEventKinds.BuyerNoInvoice or OrderEventKinds.BuyerWantsInvoice)?.Content;
         return View(new OrderDetailsVm(m, CanManage(m), order, status, bank, contact, qr, now, banks, invoiceSettings.IsReady,
@@ -430,14 +432,23 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         return RedirectToAction(nameof(Details), new { id });
     }
 
+    public const int CancelReasonMax = 500;
+
+    /// <summary>Cancels the order; the reason is required (operator 2026-12-07) and kept in the order's history.</summary>
     [HttpPost]
-    public async Task<IActionResult> Cancel(Guid id)
+    public async Task<IActionResult> Cancel(Guid id, string? reason)
     {
         if (await Current() is not { } m) return SelectCustomer();
         if (!CanManage(m)) return Forbid();
         var order = await store.OrderAsync(m.CustomerId, id);
         if (order is null) return NotFound();
-        var result = await payments.CancelAsync(m.CustomerId, await store.MerchantIdAsync(m.CustomerId), order, Actor);
+        reason = reason?.Trim();
+        if (string.IsNullOrEmpty(reason) || reason.Length > CancelReasonMax)
+        {
+            Flash(string.IsNullOrEmpty(reason) ? "Nhập lý do hủy đơn." : $"Lý do hủy đơn tối đa {CancelReasonMax} ký tự.", error: true);
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        var result = await payments.CancelAsync(m.CustomerId, await store.MerchantIdAsync(m.CustomerId), order, Actor, reason);
         Flash(result.Error ?? $"Đã hủy đơn {order.OrderNo}.", error: result.Error is not null);
         return RedirectToAction(nameof(Details), new { id });
     }

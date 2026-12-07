@@ -1590,3 +1590,30 @@ document.addEventListener("click", event => {
         const img = document.createElement("img"); img.src = URL.createObjectURL(file); img.alt = ""; cover.append(img);
     });
 })();
+
+// Order history search (operator 2026-12-07): filters the entries by any text in them (title, who, detail and the message
+// sent to the buyer), accents and case ignored; an entry matching only in its sent text opens that text.
+document.addEventListener("input", event => {
+    const box = event.target.closest?.("[data-cp-history-search]");
+    if (!box) return;
+    const history = box.closest("[data-cp-order-history]");
+    const fold = text => (text || "").replace(/[đĐ]/g, "d").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+    const words = fold(box.value).split(" ").filter(Boolean);
+    let shown = 0;
+    const items = history.querySelectorAll("[data-cp-history-item]");
+    items.forEach(item => {
+        const text = fold(item.textContent);
+        const match = words.every(w => text.includes(w));
+        item.hidden = !match;
+        if (match) shown++;
+        const sent = item.querySelector("details");
+        if (sent) {
+            const inSent = words.length > 0 && match && !words.every(w => fold(item.textContent.replace(sent.textContent, "")).includes(w));
+            if (inSent) sent.open = true;
+        }
+    });
+    const empty = history.querySelector("[data-cp-history-empty]");
+    if (empty) empty.hidden = shown > 0;
+    const count = history.querySelector("[data-cp-history-count]");
+    if (count) count.textContent = words.length ? `${shown}/${items.length} mục khớp` : "";
+});

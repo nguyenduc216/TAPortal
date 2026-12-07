@@ -265,14 +265,15 @@ public sealed class OrderPayments(IPaymentStore store, ITingeeApi tingee, TimePr
         }
     }
 
-    public async Task<OrderPaymentResult> CancelAsync(Guid customerId, long? merchantId, Order order, Guid actor)
+    /// <summary>Cancels an order with nothing paid; <paramref name="reason"/> (operator 2026-12-07, required on the order page) goes to its history.</summary>
+    public async Task<OrderPaymentResult> CancelAsync(Guid customerId, long? merchantId, Order order, Guid actor, string? reason = null)
     {
         if (order.Status is OrderStatus.Paid or OrderStatus.Cancelled) return new(order, "Đơn hàng đã hoàn tất hoặc đã hủy.");
         if (order.PaidAmount > 0) return new(order, "Đơn hàng đã nhận một phần tiền: không thể hủy trên Portal, vui lòng xử lý hoàn tiền/đối soát trước.");
         if (merchantId is long id) await CloseQrAsync(id, order);
         var cancelled = order with { Status = OrderStatus.Cancelled, LastError = null };
         await store.UpdateOrderAsync(customerId, cancelled, actor);
-        await LogAsync(customerId, order.Id, TAPortal.Integrations.OrderEventKinds.Cancelled, actor, null, null);
+        await LogAsync(customerId, order.Id, TAPortal.Integrations.OrderEventKinds.Cancelled, actor, string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(), null);
         return new(cancelled, null);
     }
 

@@ -3,12 +3,17 @@
    the buyer (Zalo OA chat, email, ZNS) with the text that was sent, e-invoice, cancellation. Newest first. *@
 @if (Model.Count > 0)
 {
+    @* Operator 2026-12-07: a gap below (it sat on the cards under it), and a search over the entries' text. *@
     <details class="cp-card cp-history" data-cp-order-history>
         <summary class="cp-card__head" style="cursor:pointer;list-style:none">
             <span class="cp-blob cp-blob--ink">@UiIcon.Render("clock")</span>
             <div><h2 style="margin:0">Lịch sử đơn hàng</h2><p class="cp-muted" style="margin:2px 0 0">@Model.Count mục · bấm để xem ai làm gì, lúc nào và tin đã gửi cho khách</p></div>
             <span class="cp-badge cp-badge--soft" style="margin-left:auto">Xem</span>
         </summary>
+        <div class="cp-history__search">
+            <div class="cp-input-wrap">@UiIcon.Render("search")<input class="cp-input" type="search" placeholder="Tìm trong lịch sử: nội dung, người làm, số điện thoại…" aria-label="Tìm trong lịch sử đơn hàng" autocomplete="off" data-cp-history-search /></div>
+            <span class="cp-muted cp-history__count" data-cp-history-count role="status"></span>
+        </div>
         <ol class="cp-card__body" style="list-style:none;margin:0;padding:8px 16px 16px">
             @foreach (var h in Model)
             {
@@ -28,6 +33,7 @@
                     </div>
                 </li>
             }
+            <li class="cp-muted" style="padding:10px 0;border-top:1px solid #eef2f7" data-cp-history-empty hidden>Không có mục nào khớp với từ khóa.</li>
         </ol>
     </details>
 }

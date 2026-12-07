@@ -950,7 +950,7 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         return true;
     }
 
-    /// <summary>Answers the stored events and sends the new orders' QR to linked chats; returns how many messages were sent.</summary>
+    /// <summary>Answers the stored events and announces new invoices to linked chats; returns how many messages were sent.</summary>
     public async Task<int> ProcessAsync(CancellationToken ct = default)
     {
         var pending = await chats.PendingEventsAsync(20, ct);
@@ -973,7 +973,8 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
             catch (Exception ex) when (ex is not OperationCanceledException) { result = "Lỗi: " + ex.GetType().Name; logger.LogWarning(ex, "ZALO_OA_EVENT_FAILED id={Id}", e.Id); }
             await chats.MarkEventAsync(e.Id, result, ct);
         }
-        if (settings is not null) sent += await SendNewOrdersAsync(settings, ct);
+        // Operator 2026-12-07: a new order's QR is no longer sent on its own when the QR is made; the seller presses
+        // "Gửi QR qua Zalo" on the order (a buyer naming the order code, or linking the phone, still gets it).
         if (settings is not null) sent += await SendIssuedInvoicesAsync(settings, ct);
         return sent;
     }
@@ -1280,14 +1281,6 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         return error is null ? null : "Zalo không nhận tin ZNS: " + error;
     }
 
-    private async Task<int> SendNewOrdersAsync(ZaloOaChatSettings settings, CancellationToken ct)
-    {
-        if (settings.TaxCodes.Count == 0) return 0;
-        var now = clock.GetUtcNow().UtcDateTime;
-        var users = await chats.ChatUsersAsync(now - ZaloOaChatText.ChatWindow + TimeSpan.FromMinutes(5), ct);
-        return users.Count == 0 ? 0 : await SendOrdersAsync(settings, now - NewOrderWindow, users, ct);
-    }
-
     /// <summary>The QR of each open order since <paramref name="sinceUtc"/> whose buyer phone is linked to a chat (phone → user), once per order.</summary>
     private async Task<int> SendOrdersAsync(ZaloOaChatSettings settings, DateTime sinceUtc, IReadOnlyDictionary<string, string> users, CancellationToken ct)
     {
@@ -1301,7 +1294,7 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
             var text = ZaloOaChatText.QrCaption(o);
             var buttons = PayButtons(o.Token);
             var error = await ReplyAsync(settings, user, text, QrUrl(o.Token), ct, buttons);
-            await LogAsync(o.CustomerId, o.OrderId, OrderEventKinds.ZaloQr, "Tự động gửi khi tạo QR", null, o.BuyerPhone, ZaloOaChatText.WithLinks(text, buttons) + WithQrPicture, error, ct);
+            await LogAsync(o.CustomerId, o.OrderId, OrderEventKinds.ZaloQr, "Tự động gửi khi khách liên kết Zalo", null, o.BuyerPhone, ZaloOaChatText.WithLinks(text, buttons) + WithQrPicture, error, ct);
             if (error is null) sent++;
             else logger.LogWarning("ZALO_OA_ORDER_QR_FAILED order={Order} error={Error}", o.OrderId, error);
         }

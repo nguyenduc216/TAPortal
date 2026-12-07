@@ -35,7 +35,8 @@ public static class OrderHistory
                 OrderEventKinds.BuyerNoInvoice => new(e.At, "alert-triangle","Người mua chọn không xuất hóa đơn", e.Recipient is { Length: > 0 } b2 ? $"SĐT {b2}" : who, e.Content, null, false),
                 OrderEventKinds.QrIssued => new(e.At, "qrcode", "Tạo mã QR thanh toán", who, e.Content, null, false),
                 OrderEventKinds.QrFailed => new(e.At, "alert-triangle", "Tạo mã QR không thành công", who, Join(e.Content, e.Error is null ? null : PartnerText.Scrub(e.Error)), null, true),
-                OrderEventKinds.Cancelled => new(e.At, "ban", "Hủy đơn hàng", who, null, null, false),
+                // Operator 2026-12-07: the reason typed when cancelling.
+                OrderEventKinds.Cancelled => new(e.At, "ban", "Hủy đơn hàng", who, e.Content is { Length: > 0 } reason ? "Lý do: " + reason : null, null, false),
                 OrderEventKinds.InvoiceRequested => new(e.At, "file-text", e.Ok ? "Yêu cầu xuất hóa đơn" : "Xuất hóa đơn không thành công", who,
                     Join(e.Content, e.Error is null ? null : PartnerText.Scrub(e.Error)), null, !e.Ok),
                 OrderEventKinds.ZaloQr => new(e.At, "send", e.Ok ? "Gửi mã QR qua Zalo OA" : "Không gửi được mã QR qua Zalo OA", who, Join(to, e.Error), e.Content, !e.Ok),
@@ -84,6 +85,19 @@ public static class OrderHistory
         if (o.InvoiceEmailedAt is DateTime mailed && !data.Events.Any(e => e.Kind == OrderEventKinds.InvoiceEmailed))
             items.Add(new(mailed, "mail", "Gửi hóa đơn qua email cho người mua", System, null, null, false));
         return items.OrderByDescending(i => i.At).ToList();
+    }
+
+    /// <summary>
+    /// Operator 2026-12-07: when the order's current QR last reached the buyer's Zalo (OA chat picture or ZNS), so "Gửi QR qua
+    /// Zalo" turns green and reads "Gửi lại"; null when not sent since the QR was made (a new QR has to be sent again).
+    /// </summary>
+    public static DateTime? ZaloQrSentAt(OrderHistoryData data)
+    {
+        var qrAt = data.Events.Where(e => e.Kind == OrderEventKinds.QrIssued).Select(e => (DateTime?)e.At).Max() ?? DateTime.MinValue;
+        var sends = data.Events.Where(e => e.Kind == OrderEventKinds.ZaloQr && e.Ok).Select(e => e.At)
+            .Concat(data.ChatSends.Where(s => !s.Invoice).Select(s => s.At))
+            .Where(at => at >= qrAt).ToList();
+        return sends.Count == 0 ? null : sends.Max();
     }
 
     private static string? Join(string? a, string? b, string separator = " · ") =>
