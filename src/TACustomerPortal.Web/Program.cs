@@ -35,6 +35,7 @@ builder.Services.AddScoped<OrderPayments>();
 builder.Services.AddScoped<IOrderPageStore, SqlOrderPageStore>();
 builder.Services.AddMemoryCache();   // /pay invoice lookup: captcha answers used once
 builder.Services.AddSingleton<PayCaptcha>();
+builder.Services.AddSingleton<LoginCaptcha>(); // sign-in page captcha (operator 2026-12-07)
 builder.Services.AddScoped<ProductSales>();   // product sale pages (/sp/{token}, operator 2026-12-03)
 builder.Services.AddScoped<IPaymentCollectionStore, SqlPaymentCollectionStore>();
 builder.Services.AddScoped<CollectionPayments>();

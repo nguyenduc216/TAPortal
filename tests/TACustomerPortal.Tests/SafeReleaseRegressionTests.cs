@@ -88,6 +88,9 @@ public sealed class SafeReleaseRegressionTests
         using var f = Admin();
         var anonymous = Inventory(f.Services).Where(e => e.Anonymous).Select(e => e.Name).ToHashSet();
         Assert.Equal(new HashSet<string> { "Account.Login:GET", "Account.Login:POST", "Account.AccessDenied:ANY", "Home.Error:ANY",
+            // Sign-in captcha picture (LOGIN-CAPTCHA, operator 2026-12-07; reviewed: draws a random picture, its answer only in a
+            // protected cookie for the sign-in path, accepted once; no data read).
+            "Account.Captcha:GET",
             // Web app manifest (operator 2026-11-16; reviewed: static JSON, no data; browsers fetch it without cookies).
             "Push.Manifest:GET" }, anonymous);
         Assert.All(Inventory(f.Services).Where(e => !e.Anonymous), e => Assert.True(e.Protected, $"{e.Name} has no authorization metadata"));
@@ -101,6 +104,9 @@ public sealed class SafeReleaseRegressionTests
         var endpoints = Inventory(f.Services);
         var anonymous = endpoints.Where(e => e.Anonymous).Select(e => e.Name).ToHashSet();
         Assert.Equal(new HashSet<string> { "Account.Login:GET", "Account.Login:POST", "Account.AccessDenied:GET", "Account.Error:ANY",
+            // Sign-in captcha picture (LOGIN-CAPTCHA, operator 2026-12-07; reviewed: rate-limited, random picture, its answer only in a
+            // protected cookie for the sign-in path, accepted once; no data read).
+            "Account.Captcha:GET",
             // Password recovery by email (reviewed: no enumeration, rate-limited, one-time hashed tokens).
             "Account.ForgotPassword:GET", "Account.ForgotPassword:POST", "Account.ResetPassword:GET", "Account.ResetPassword:POST",
             // Self sign-up (operator 2026-11-06; reviewed: antiforgery, rate-limited, unique tax code/email checked under locks)

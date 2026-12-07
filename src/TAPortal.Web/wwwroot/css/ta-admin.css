@@ -528,3 +528,6 @@
 .ta-filter-chips .ta-chip.is-active { border-color: var(--ta-blue-strong, #1d4ed8); background: var(--ta-blue-soft, #e8f1fe); color: var(--ta-blue-strong, #1d4ed8); }
 /* Read-only form body of a self-registered customer (operator 2026-12-03). */
 fieldset.card-body { border: 0; margin: 0; min-width: 0; }
+/* Sign-in captcha (operator 2026-12-07): the picture and "Đổi mã khác" side by side above the answer box. */
+.ta-login-captcha { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+.ta-login-captcha__img { border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; }

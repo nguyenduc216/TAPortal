@@ -153,6 +153,7 @@ builder.Services.AddSingleton(sp =>
 });
 builder.Services.AddSingleton<AdminLoginThrottle>();
 builder.Services.AddSingleton<IAdminLoginThrottle>(sp => sp.GetRequiredService<AdminLoginThrottle>());
+builder.Services.AddSingleton<AdminLoginCaptcha>(); // sign-in page captcha (operator 2026-12-07); answers used once in the memory cache
 builder.Services.AddScoped<IAdminAuthStore>(sp => sp.GetRequiredService<PortalDb>());
 // AUD-24: X-Forwarded-For/Proto are trusted only from ReverseProxy:KnownProxies (exact IPs, one hop). Empty = ignored.
 builder.Services.AddOptions<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>().Configure<IConfiguration>((options, configuration) =>

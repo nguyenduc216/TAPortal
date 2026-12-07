@@ -8,6 +8,8 @@
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.0.2" />
     <!-- Pins the transitive dependency of Microsoft.Data.SqlClient above 8.0.1 (GHSA-846f-f764-76mx, High). -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="8.0.2" />
+    <!-- Picture captcha (ImageCaptcha): /pay lookup and the sign-in pages of both portals. -->
+    <PackageReference Include="SkiaSharp" Version="3.116.1" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 </Project>

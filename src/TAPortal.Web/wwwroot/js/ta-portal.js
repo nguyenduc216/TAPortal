@@ -471,3 +471,12 @@ document.addEventListener('submit', (event) => {
         }
     });
 })();
+
+// Sign-in captcha (operator 2026-12-07): "Đổi mã khác" draws a new picture and clears the answer.
+document.addEventListener('click', function (event) {
+    if (!event.target.closest('[data-ta-login-captcha-refresh]')) return;
+    var img = document.querySelector('[data-ta-login-captcha-img]');
+    if (img) img.src = img.src.split('?')[0] + '?t=' + Date.now();
+    var input = document.getElementById('captchaAnswer');
+    if (input) { input.value = ''; input.focus(); }
+});

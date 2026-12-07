@@ -16,12 +16,27 @@ namespace TACustomerPortal.Web.Controllers;
 [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
 public sealed class AccountController(ICustomerStore store, PasswordService passwords, LoginAttemptLimiter attempts, IPasswordResetStore resets,
     IEmailSender email, IOptions<EmailOptions> emailOptions, IPortalContentStore content, ILogger<AccountController> logger,
-    IPasswordSecurityStore passwordSecurity) : Controller
+    IPasswordSecurityStore passwordSecurity, LoginCaptcha captcha, IConfiguration configuration) : Controller
 {
     // Perform the same expensive password verification for unknown usernames.
     private static readonly string DummyHash = new PasswordService().Hash(Guid.NewGuid() + "Aa1!");
     [AllowAnonymous, HttpGet("login")]
     public IActionResult Login() => View(new LoginVm());
+
+    // Operator 2026-12-07: the sign-in form asks for the code in a picture. The answer rides in a protected cookie that is sent
+    // only with the sign-in POST; each picture is accepted once, right or wrong.
+    [AllowAnonymous, HttpGet("captcha.png"), EnableRateLimiting("lookup")]
+    public IActionResult Captcha()
+    {
+        var (png, cookie) = captcha.Create();
+        Response.Cookies.Append(LoginCaptchaRules.CookieName, cookie, new CookieOptions
+        {
+            HttpOnly = true, Secure = Request.IsHttps, SameSite = SameSiteMode.Lax, Path = Url.Content("~/account/login"),
+            MaxAge = ImageCaptcha.Lifetime, IsEssential = true
+        });
+        return File(png, "image/png");
+    }
+
     [AllowAnonymous, HttpPost("login"), EnableRateLimiting("login")]
     public async Task<IActionResult> Login(LoginVm vm)
     {
@@ -33,6 +48,17 @@ public sealed class AccountController(ICustomerStore store, PasswordService pass
             Response.StatusCode = StatusCodes.Status429TooManyRequests;
             ModelState.AddModelError("", "Bạn đã thử đăng nhập quá nhiều lần. Vui lòng đợi 1 phút rồi thử lại.");
             return View(vm);
+        }
+        // Checked before any account lookup or password hashing, so a bot without the picture's answer costs nothing.
+        if (LoginCaptchaRules.IsRequired(configuration))
+        {
+            var passed = captcha.Check(Request.Cookies[LoginCaptchaRules.CookieName], Request.Form[LoginCaptchaRules.AnswerField]);
+            Response.Cookies.Delete(LoginCaptchaRules.CookieName, new CookieOptions { Path = Url.Content("~/account/login") });
+            if (!passed)
+            {
+                ModelState.AddModelError("", LoginCaptchaRules.WrongAnswer);
+                return View(vm);
+            }
         }
 
         CustomerUser? user;

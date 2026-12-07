@@ -1,4 +1,5 @@
 @model LoginVm
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{ ViewData["Title"] = "Đăng nhập"; }
 <div class="cp-auth">
     <section class="cp-auth__panel" aria-hidden="true">
@@ -31,6 +32,18 @@
                     <label asp-for="Password" class="cp-label">Mật khẩu</label>
                     <div class="cp-input-wrap">@UiIcon.Render("lock")<input asp-for="Password" id="password" type="password" class="cp-input" autocomplete="current-password" required maxlength="256" placeholder="Nhập mật khẩu" /><button class="cp-toggle" type="button" onclick="taTogglePassword('password',this)" aria-label="Hiện mật khẩu" aria-pressed="false">@UiIcon.Render("eye", "ta-icon-show")@UiIcon.Render("eye-off", "ta-icon-hide")</button></div>
                 </div>
+                @if (TAPortal.Shared.LoginCaptchaRules.IsRequired(Configuration))
+                {
+                    @* Operator 2026-12-07: sign-in asks for the code in the picture (same picture captcha as /pay). *@
+                    <div class="cp-field">
+                        <label class="cp-label" for="captchaAnswer">Mã xác nhận</label>
+                        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+                            <img src="@Url.Content("~/account/captcha.png")?t=@DateTime.UtcNow.Ticks" width="180" height="60" alt="Mã xác nhận" style="border:1px solid #e2e8f0;border-radius:8px" data-cp-login-captcha-img />
+                            <button type="button" class="cp-btn cp-btn--ghost cp-btn--sm" data-cp-login-captcha-refresh>@UiIcon.Render("refresh")<span>Đổi mã khác</span></button>
+                        </div>
+                        <div class="cp-input-wrap">@UiIcon.Render("shield-check")<input class="cp-input" id="captchaAnswer" name="captchaAnswer" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" required placeholder="Nhập 5 ký tự trong ảnh" /></div>
+                    </div>
+                }
                 <p class="cp-auth__forgot"><a asp-action="ForgotPassword">Quên mật khẩu?</a></p>
                 <button type="submit" class="cp-btn cp-btn--primary cp-btn--block">@UiIcon.Render("login-2")<span>Đăng nhập</span></button>
             </form>

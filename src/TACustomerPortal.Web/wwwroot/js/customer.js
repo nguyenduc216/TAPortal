@@ -1371,6 +1371,15 @@ document.addEventListener("submit", event => {
     setTimeout(() => { const img = document.querySelector("[data-cp-captcha-img]"); if (img) img.src = "/pay/captcha.png?t=" + Date.now(); const a = document.getElementById("captchaAnswer"); if (a) a.value = ""; }, 1500);
 });
 
+// Sign-in captcha (operator 2026-12-07): "Đổi mã khác" draws a new picture (same address, so it follows the path base).
+document.addEventListener("click", event => {
+    if (!event.target.closest("[data-cp-login-captcha-refresh]")) return;
+    const img = document.querySelector("[data-cp-login-captcha-img]");
+    if (img) img.src = img.src.split("?")[0] + "?t=" + Date.now();
+    const input = document.getElementById("captchaAnswer");
+    if (input) { input.value = ""; input.focus(); }
+});
+
 // Sign-up (operator 2026-12-02): the sign-in name is suggested from the company name ("CÔNG TY TNHH TƯ VẤN GIẢI PHÁP T.A" ->
 // "tuvangiaiphapta") until the user types their own; the server checks it is free.
 {

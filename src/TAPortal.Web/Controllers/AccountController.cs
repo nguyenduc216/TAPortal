@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TAPortal.Shared;
 using TAPortal.Web.Models;
 using TAPortal.Web.Security;
 using TAPortal.Web.Services;
@@ -10,7 +11,7 @@ using TAPortal.Web.Services;
 namespace TAPortal.Web.Controllers;
 
 public sealed partial class AccountController(PortalDb db, IAdminAuthStore auth, PasswordService passwords, IAdminLoginThrottle throttle, ILogger<AccountController> logger,
-    IPasswordSecurityStore passwordSecurity, IServiceProvider services) : Controller
+    IPasswordSecurityStore passwordSecurity, IServiceProvider services, AdminLoginCaptcha captcha, IConfiguration configuration) : Controller
 {
     // Unknown, ineligible or hash-less accounts still pay the full PBKDF2 cost so response time does not reveal which accounts exist.
     private static readonly string DummyHash = new PasswordService().Hash(Guid.NewGuid() + "Aa1!");
@@ -34,6 +35,23 @@ public sealed partial class AccountController(PortalDb db, IAdminAuthStore auth,
         return View(new LoginVm());
     }
 
+    // Operator 2026-12-07: the sign-in form asks for the code in a picture. The answer rides in a protected cookie sent only
+    // with the sign-in POST; each picture is accepted once, right or wrong.
+    [AllowAnonymous]
+    [HttpGet]
+    public IActionResult Captcha()
+    {
+        var (png, cookie) = captcha.Create();
+        Response.Cookies.Append(LoginCaptchaRules.CookieName, cookie, new CookieOptions
+        {
+            HttpOnly = true, Secure = Request.IsHttps, SameSite = SameSiteMode.Lax, Path = LoginPath, MaxAge = ImageCaptcha.Lifetime, IsEssential = true
+        });
+        Response.Headers.CacheControl = "no-store";
+        return File(png, "image/png");
+    }
+
+    private string LoginPath => Url.Action(nameof(Login), "Account") ?? "/";
+
     [AllowAnonymous]
     [HttpPost]
     [ValidateAntiForgeryToken]
@@ -51,6 +69,18 @@ public sealed partial class AccountController(PortalDb db, IAdminAuthStore auth,
             ModelState.AddModelError(string.Empty, $"Bạn đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau khoảng {Math.Max(1, (int)Math.Ceiling(decision.RetryAfter.TotalMinutes))} phút.");
             vm.Password = string.Empty;
             return View(vm);
+        }
+        // After the throttle (wrong pictures count as attempts) and before any lookup or hashing.
+        if (LoginCaptchaRules.IsRequired(configuration))
+        {
+            var passed = captcha.Check(Request.Cookies[LoginCaptchaRules.CookieName], Request.Form[LoginCaptchaRules.AnswerField]);
+            Response.Cookies.Delete(LoginCaptchaRules.CookieName, new CookieOptions { Path = LoginPath });
+            if (!passed)
+            {
+                ModelState.AddModelError(string.Empty, LoginCaptchaRules.WrongAnswer);
+                vm.Password = string.Empty;
+                return View(vm);
+            }
         }
 
         if (!ModelState.IsValid) return View(vm);
