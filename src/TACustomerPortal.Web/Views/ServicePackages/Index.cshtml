@@ -46,6 +46,8 @@
     .cp-tier--1 { --t1: #3B82F6; --t2: #1D4ED8; --t-soft: #EFF6FF; }
     .cp-tier--2 { --t1: #F59E0B; --t2: #EA580C; --t-soft: #FFF7ED; border-color: #F59E0B; box-shadow: 0 18px 40px -18px rgba(234, 88, 12, .55); }
     .cp-tier--3 { --t1: #10B981; --t2: #047857; --t-soft: #ECFDF5; }
+    /* Operator 2026-12-07: the fourth plan ("Đặc biệt") gets its own colour, no longer the same green as "Nâng cao". */
+    .cp-tier--4 { --t1: #8B5CF6; --t2: #6D28D9; --t-soft: #F5F3FF; }
     .cp-tier__ribbon { position: absolute; top: 18px; right: -40px; width: 160px; padding: 3px 0; transform: rotate(35deg); background: #fff; color: #EA580C; font-size: 11px; font-weight: 800; text-align: center; letter-spacing: .03em; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
     .cp-tier--current { outline: 3px solid var(--t1); outline-offset: 2px; }
     .cp-tier__now { display: inline-block; margin-left: auto; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.25); font-size: 11.5px; font-weight: 700; }
@@ -55,14 +57,20 @@
     .cp-plan-common li { display: flex; gap: 8px; }
     .cp-plan-common .ta-icon { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--cp-green-700); }
     /* Operator 2026-12-07: "cho nó gọn gàng lại": the three figures stacked on the left, the current plan on the right. */
-    .sp-overview { display: grid; gap: 14px; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); align-items: stretch; }
+    .sp-overview { display: grid; gap: 14px; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); align-items: start; }
     .sp-overview--solo { grid-template-columns: minmax(0, 1fr); }
     .sp-overview__stats { display: grid; gap: 10px; align-content: start; }
     .sp-overview--solo .sp-overview__stats { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
     .sp-overview__stats .cp-stat { padding: 12px 14px; }
     .sp-overview__stats .cp-stat__value { margin-top: 4px; font-size: 16px; }
-    .sp-overview .cp-plan--current { margin: 0; display: flex; flex-direction: column; }
-    .sp-overview .cp-plan--current .cp-plan__list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; flex: 1; align-content: space-evenly; }
+    /* Operator 2026-12-07 (second pass): the current plan stays compact; the price list's heading and "Mọi gói đều có" move up
+       under it, so the right column is used instead of left empty. */
+    .sp-overview__main { display: grid; gap: 12px; min-width: 0; }
+    .sp-overview .cp-plan--current { margin: 0; padding: 14px 18px; }
+    .sp-overview .cp-plan--current .cp-plan__head { margin-bottom: 8px; }
+    .sp-overview .cp-plan--current .cp-plan__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 18px; margin: 0; }
+    .sp-overview .cp-section { margin: 4px 0 0; }
+    .sp-overview [data-sp-common] .cp-plan-common { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
     @@media (max-width: 900px) { .sp-overview { grid-template-columns: minmax(0, 1fr); } }
     @@media (max-width: 600px) { .sp-overview .cp-plan--current .cp-plan__list { grid-template-columns: minmax(0, 1fr); } }
 </style>
@@ -94,6 +102,7 @@
         <div class="cp-stat__hint">@(b.NextExpiry is null ? "Không có số lượng sắp hết hạn" : "Số lượng của lần mua này hết hạn trước")</div>
     </section>
 </div>
+<div class="sp-overview__main">
 @if (current?.Plan is { } ct)
 {
     <section class="cp-card cp-plan cp-plan--tier cp-plan--current" data-sp-current-plan="@current.PackageCode">
@@ -104,8 +113,6 @@
         </ul>
     </section>
 }
-</div>
-
 @if (plans.Count > 0)
 {
     <div class="cp-section"><h2>Bảng giá gói dịch vụ</h2><p>Giá đã gồm VAT, dùng trong 12 tháng. Phí Zalo OA/ZNS doanh nghiệp trả trực tiếp cho nhà cung cấp.</p></div>
@@ -119,6 +126,11 @@
             <li>@UiIcon.Render("check")<span>Cảnh báo trả dư, nhận trùng tiền cho kế toán</span></li>
         </ul>
     </section>
+}
+</div>
+</div>
+@if (plans.Count > 0)
+{
     <div class="cp-tiers" data-sp-group="PLAN">
         @for (var n = 0; n < plans.Count; n++)
         {
@@ -126,7 +138,7 @@
             var t = p.Plan!;
             var off = t.DiscountPercent(p.Price);
             var isCurrent = current?.PackageId == p.Id;
-            var tone = Math.Min(n, 2) + 1;   // blue, orange (most popular), green
+            var tone = Math.Min(n, 3) + 1;   // blue, orange (most popular), green, purple
             var popular = plans.Count >= 3 && n == 1;
             <article class="cp-tier cp-tier--@tone @(isCurrent ? "cp-tier--current" : "")" data-sp-package="@p.Code">
                 @if (popular) {<span class="cp-tier__ribbon" data-sp-popular>KHUYÊN DÙNG</span>}
