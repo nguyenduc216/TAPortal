@@ -12,4 +12,4 @@
 
 | Change ID | Ngày UTC | Nội dung | Commit SHA | Migration | Publish | Merge |
 |---|---|---|---|---|---|---|
-| `ORDER-PAGE-CHG-20261207T142035Z-E918EA` | 2026-12-07 | Lịch sử đơn: khoảng cách + tìm kiếm; phiếu đề nghị: số tài khoản gốc và số VA | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `ORDER-PAGE-CHG-20261207T142035Z-E918EA` | 2026-12-07 | Lịch sử đơn: khoảng cách + tìm kiếm; phiếu đề nghị: số tài khoản gốc và số VA | 1ef1e26 | NOT_APPLICABLE | DEPLOYED invoice | MERGED |
