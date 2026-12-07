@@ -54,8 +54,20 @@
     .cp-plan-common { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 18px; margin: 0; padding: 0; list-style: none; font-size: 13.5px; }
     .cp-plan-common li { display: flex; gap: 8px; }
     .cp-plan-common .ta-icon { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--cp-green-700); }
+    /* Operator 2026-12-07: "cho nó gọn gàng lại": the three figures stacked on the left, the current plan on the right. */
+    .sp-overview { display: grid; gap: 14px; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); align-items: stretch; }
+    .sp-overview--solo { grid-template-columns: minmax(0, 1fr); }
+    .sp-overview__stats { display: grid; gap: 10px; align-content: start; }
+    .sp-overview--solo .sp-overview__stats { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    .sp-overview__stats .cp-stat { padding: 12px 14px; }
+    .sp-overview__stats .cp-stat__value { margin-top: 4px; font-size: 16px; }
+    .sp-overview .cp-plan--current { margin: 0; display: flex; flex-direction: column; }
+    .sp-overview .cp-plan--current .cp-plan__list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; flex: 1; align-content: space-evenly; }
+    @@media (max-width: 900px) { .sp-overview { grid-template-columns: minmax(0, 1fr); } }
+    @@media (max-width: 600px) { .sp-overview .cp-plan--current .cp-plan__list { grid-template-columns: minmax(0, 1fr); } }
 </style>
-<div class="cp-grid" data-sp-balance>
+<div class="sp-overview@(current?.Plan is null ? " sp-overview--solo" : "")" data-sp-overview>
+<div class="sp-overview__stats" data-sp-balance>
     <section class="cp-card cp-stat" data-sp-balance-transactions="@b.Transactions">
         <div class="cp-stat__top"><span class="cp-stat__label">Giao dịch tra soát còn khả dụng</span><span class="cp-blob">@UiIcon.Render("arrows-exchange")</span></div>
         @if (ViewData["Unlimited"] is true)
@@ -82,10 +94,9 @@
         <div class="cp-stat__hint">@(b.NextExpiry is null ? "Không có số lượng sắp hết hạn" : "Số lượng của lần mua này hết hạn trước")</div>
     </section>
 </div>
-
 @if (current?.Plan is { } ct)
 {
-    <section class="cp-card cp-plan cp-plan--tier cp-plan--current" style="margin-top:14px" data-sp-current-plan="@current.PackageCode">
+    <section class="cp-card cp-plan cp-plan--tier cp-plan--current" data-sp-current-plan="@current.PackageCode">
         <div class="cp-plan__head"><span class="cp-blob">@UiIcon.Render("package")</span><h4>Gói hiện tại: @current.PackageName</h4><span class="cp-badge cp-badge--green">Đang dùng</span></div>
         <ul class="cp-plan__list">
             @foreach (var line in ct.Lines()) {<li>@UiIcon.Render("check")<span>@line</span></li>}
@@ -93,6 +104,7 @@
         </ul>
     </section>
 }
+</div>
 
 @if (plans.Count > 0)
 {
