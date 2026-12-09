@@ -4,7 +4,7 @@
 - Change ID: `INVOICE-DRAFT-CONFIRM-CHG-20261209T160453Z-EE4A36`
 - Created UTC: 2026-12-09T16:04:53.747961+00:00
 - Tiêu đề: Hoa don nhap cho khach xac nhan truoc khi ky phat hanh
-- Trạng thái: IMPLEMENTED (chưa chạy migration, chưa deploy)
+- Trạng thái: MIGRATED (chờ deploy)
 
 ## Yêu cầu và phạm vi
 Operator 2026-12-09: đơn chọn "xuất hóa đơn nháp" → sau khi chuyển khoản, người mua nhận link hóa đơn (cùng link trang thanh toán `/pay/<token>#invoice`), trang hiện HÓA ĐƠN NHÁP và nút "Xác nhận hóa đơn chính xác" (có hộp xác nhận "Đồng ý"). Đồng ý → hệ thống ký phát hành bản nháp và gửi lại link (cùng link, giờ hiện hóa đơn chính). Dùng chung mẫu ZNS hóa đơn, gửi 2 lần (nháp, rồi hóa đơn chính).
@@ -27,7 +27,7 @@ Mặc định đã chốt với operator: có nút "Thông tin chưa đúng" (gh
 - Database: TAPortalSys
 - Script: `database/migrations/107-invoice-draft-confirm.sql` (sau 106). Thêm 3 cột nullable vào dbo.CustomerOrders và bảng mới dbo.ZaloOaInvoiceDraftSends; không đổi dòng nào.
 - Verify: `database/scripts/199-verify-invoice-draft-confirm.sql`; Rollback: `database/scripts/200-rollback-invoice-draft-confirm.sql`
-- Execution: NOT_EXECUTED
+- Execution: EXECUTED 2026-12-09T16:28:20Z qua Invoke-TAMigrations.ps1 (precheck NOT_APPLIED; dry-run exit 0, afterMigration PASS, afterRollback NOT_APPLIED, trancount 0; gates 1169 Safe PASS; real run VERIFY_STATUS=PASS). Log: .codec/reports/INVOICE-DRAFT-CONFIRM-CHG-20261209T160453Z-EE4A36-migrations-20261209T162714Z.log
 
 ## Test và kết quả
 - `dotnet build TAPortal.sln -c Release`: 0 lỗi.

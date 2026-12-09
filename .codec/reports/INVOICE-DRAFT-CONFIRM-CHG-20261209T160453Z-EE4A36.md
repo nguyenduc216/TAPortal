@@ -14,7 +14,7 @@ B. Audit Summary:
 C. Customer Portal Account Management: NOT_APPLICABLE.
 D. Admin CRUD: NOT_APPLICABLE (TAPortal.Web chỉ build lại vì Integrations đổi).
 E. Changed Files: xem `.codec/changes/INVOICE-DRAFT-CONFIRM-CHG-20261209T160453Z-EE4A36.md`.
-F. Database: migration 107 + verify 199 + rollback 200; NOT_EXECUTED.
+F. Database: migration 107 + verify 199 + rollback 200; EXECUTED 2026-12-09T16:28:20Z, VERIFY PASS (dry-run có rollback đạt trước).
 G. Build & Tests: Release build 0 lỗi; Safe tests 1169/1169 PASS; codec unittest OK; codec validate FAIL (F2, có sẵn); git diff --check OK.
 H. Admin Publish: NOT_RUN (chờ operator đồng ý deploy).
 I. Customer Publish: NOT_RUN (chờ operator đồng ý deploy).
