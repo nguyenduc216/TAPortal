@@ -234,6 +234,48 @@ public sealed class SafeZaloOaChatTests
     }
 
     [Fact]
+    public async Task AnIssuedInvoiceGoesAsTheApprovedZnsToABuyerTheOaCannotChatWith()
+    {
+        // Operator 2026-12-09: template 678643 "Thanh toán thành công và hóa đơn điện tử" is approved; a buyer who never chatted
+        // with the OA (or is outside the 7-day window) gets it on their phone, once; a buyer in the chat still gets the free chat.
+        var store = new SafeNotificationTests.MemoryNotificationStore();
+        var transport = new ChatTransport();
+        var chats = new MemoryChatStore();
+        var settings = new NotificationSettings(store, new SafeNotificationTests.PlainProtector(), transport, TimeProvider.System);
+        var chat = new ZaloOaChat(store, new SafeNotificationTests.PlainProtector(), transport, chats, new FixedClock(chats.Now),
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["CustomerPortal:PublicBaseUrl"] = "https://app.example.vn/" }).Build(),
+            NullLogger<ZaloOaChat>.Instance);
+        Assert.Empty(await settings.SaveAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, true, [], new Dictionary<string, string?>
+        {
+            ["appId"] = AppId, ["appSecret"] = "s", ["refreshToken"] = "r", ["otpTemplateId"] = "674675", ["invoiceTemplateId"] = "678643",
+            ["sharedTaxCodes"] = "4020032682", ["oaSecretKey"] = OaKey
+        }, [], Actor));
+        chats.Users["881"] = ("0912345678", chats.Now.AddHours(-1));
+        var inChat = new ZaloOaInvoice(Guid.NewGuid(), Guid.NewGuid(), "DH261209-0001", "Công ty A", "tok_1", "0912345678", "00000125", "A1B2C3D4E5",
+            new DateTime(2026, 12, 9, 2, 30, 0, DateTimeKind.Utc), 2_160_000m, "Nguyễn Văn An");
+        var noChat = inChat with { OrderId = Guid.NewGuid(), OrderNo = "DH261209-0002", Token = "tok_2", BuyerPhone = "0900000000", BuyerName = null, LookupCode = null };
+        chats.Invoices.Add(inChat);
+        chats.Invoices.Add(noChat);
+
+        Assert.Equal(2, await chat.ProcessAsync());
+        Assert.Equal("881", Assert.Single(transport.Chats).User);
+        var zns = Assert.Single(transport.Zns);
+        Assert.Equal("84900000000", zns.Phone);
+        Assert.Equal("678643", zns.Template);
+        Assert.Equal("Quý khách", zns.Data!["customer_name"]);
+        Assert.Equal("Công ty A", zns.Data["shop_name"]);
+        Assert.Equal("DH261209-0002", zns.Data["order_code"]);
+        Assert.Equal("2.160.000", zns.Data["amount"]);
+        Assert.Equal("00000125", zns.Data["invoice_no"]);
+        Assert.Equal("Xem qua nút bên dưới", zns.Data["lookup_code"]);
+        Assert.Equal("09:30:00 09/12/2026", zns.Data["issued_time"]);
+        Assert.Equal("tok_2", zns.Data["pay_token"]);
+        Assert.Equal("zns:0900000000", chats.InvoiceSent[noChat.OrderId]);
+        Assert.Equal(0, await chat.ProcessAsync());                                    // once only
+        Assert.Single(transport.Zns);
+    }
+
+    [Fact]
     public async Task AnIssuedInvoiceIsSentOnceToTheBuyersChatWithTheViewLink()
     {
         // Operator 2026-12-02: once an order's e-invoice is issued, the buyer's linked chat gets its number, lookup code and link.

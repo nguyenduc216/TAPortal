@@ -231,6 +231,24 @@ public sealed class NotificationSettings(INotificationStore store, ISecretProtec
         return text;
     }
 
+    /// <summary>
+    /// Admin "Gửi thử hóa đơn điện tử" (operator 2026-12-09): the ZNS "Thanh toán thành công và hóa đơn điện tử" for a sample
+    /// order TEST (2.000 đ, invoice 00000000), same limit as the other tests. Its button opens a page that does not exist.
+    /// </summary>
+    public async Task<string> TestInvoiceAsync(string? recipient, CancellationToken ct = default)
+    {
+        var c = (await store.ChannelsAsync(NotificationScope.System, null, ct)).FirstOrDefault(x => x.Channel == NotificationChannelKind.ZaloOa && x.IsEnabled);
+        if (c?.Settings.GetValueOrDefault("invoiceTemplateId")?.Trim() is not { Length: > 0 } templateId) return "Chưa có mã mẫu ZNS thanh toán thành công và hóa đơn điện tử (hoặc kênh Zalo OA hệ thống đang tắt).";
+        if (NotificationCatalog.ZaloPhone(recipient) is not string phone) return "Vui lòng nhập số điện thoại di động nhận thử (ví dụ 0912345678).";
+        if (!TryTest(NotificationScope.System, null)) return "Bạn đã gửi thử quá nhiều lần, vui lòng thử lại sau một phút.";
+        var data = InvoiceIssuedZns.Data(new ZaloOaInvoice(Guid.Empty, Guid.Empty, "TEST", "Hóa đơn tự động", "test", phone, "00000000", "TEST",
+            clock.GetUtcNow().UtcDateTime, TransferRequestZns.MinAmount, "Khách hàng thử"));
+        var error = await SendSystemZnsAsync(phone, templateId, data, ct);
+        var text = error is null ? $"Gửi thử hóa đơn điện tử thành công tới {recipient!.Trim()} (đơn mẫu TEST, 2.000 đ)." : $"Gửi thử hóa đơn điện tử thất bại: {error}";
+        await store.RecordTestAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, text, ct);
+        return text;
+    }
+
     private bool TryTest(string scope, Guid? customerId)
     {
         var now = clock.GetUtcNow().UtcDateTime;

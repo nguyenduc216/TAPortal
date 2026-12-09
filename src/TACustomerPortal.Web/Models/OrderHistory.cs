@@ -38,11 +38,14 @@ public static class OrderHistory
                 OrderEventKinds.Cancelled => new(e.At, "ban", "Hủy đơn hàng", who, null, null, false),
                 OrderEventKinds.InvoiceRequested => new(e.At, "file-text", e.Ok ? "Yêu cầu xuất hóa đơn" : "Xuất hóa đơn không thành công", who,
                     Join(e.Content, e.Error is null ? null : PartnerText.Scrub(e.Error)), null, !e.Ok),
+                // Operator 2026-12-09: a ZNS (paid template message to the buyer's phone) is named as such, apart from the OA chat.
+                OrderEventKinds.ZaloQr when Zns(e) => new(e.At, "send", e.Ok ? "Gửi tin ZNS yêu cầu chuyển khoản qua Zalo" : "Không gửi được tin ZNS yêu cầu chuyển khoản", who, Join(to, e.Error), e.Content, !e.Ok),
                 OrderEventKinds.ZaloQr => new(e.At, "send", e.Ok ? "Gửi mã QR qua Zalo OA" : "Không gửi được mã QR qua Zalo OA", who, Join(to, e.Error), e.Content, !e.Ok),
                 OrderEventKinds.InvoiceIssued => new(e.At, "file-text", "Xuất hóa đơn điện tử", who, e.Content, null, false),
                 OrderEventKinds.InvoiceDraft => new(e.At, "file-text", "Tạo hóa đơn nháp", who, e.Content, null, false),
                 OrderEventKinds.InvoiceFailed => new(e.At, "alert-triangle", "Xuất hóa đơn không thành công", who, e.Content is null ? null : PartnerText.Scrub(e.Content), null, true),
                 OrderEventKinds.InvoiceEmailed => new(e.At, "mail", "Gửi hóa đơn qua email cho người mua", who, e.Content, null, false),
+                OrderEventKinds.ZaloInvoice when Zns(e) => new(e.At, "send", e.Ok ? "Gửi tin ZNS thanh toán thành công và hóa đơn điện tử qua Zalo" : "Không gửi được tin ZNS hóa đơn điện tử", who, Join(to, e.Error), e.Content, !e.Ok),
                 OrderEventKinds.ZaloInvoice => new(e.At, "send", e.Ok ? "Gửi hóa đơn qua Zalo OA" : "Không gửi được hóa đơn qua Zalo OA", who, Join(to, e.Error), e.Content, !e.Ok),
                 // Operator 2026-12-03: a paid package order activates the package on the buyer's account and sends the sign-in details.
                 OrderEventKinds.PackageActivated => new(e.At, "package", e.Ok ? "Kích hoạt gói dịch vụ cho người mua" : "Kích hoạt gói dịch vụ chưa hoàn tất", who, Join(to, e.Error), e.Content, !e.Ok),
@@ -50,7 +53,8 @@ public static class OrderHistory
             });
         }
         // Zalo chat sends from before the history existed: the time only.
-        var logged = data.Events.Where(e => e.Kind is OrderEventKinds.ZaloQr or OrderEventKinds.ZaloInvoice && e.Ok).ToList();
+        // A send that failed is in the history already (with why): its claim row is no second entry.
+        var logged = data.Events.Where(e => e.Kind is OrderEventKinds.ZaloQr or OrderEventKinds.ZaloInvoice).ToList();
         foreach (var s in data.ChatSends)
         {
             var kind = s.Invoice ? OrderEventKinds.ZaloInvoice : OrderEventKinds.ZaloQr;
@@ -85,6 +89,8 @@ public static class OrderHistory
             items.Add(new(mailed, "mail", "Gửi hóa đơn qua email cho người mua", System, null, null, false));
         return items.OrderByDescending(i => i.At).ToList();
     }
+
+    private static bool Zns(OrderEventRow e) => e.Content?.StartsWith("Tin ZNS", StringComparison.Ordinal) == true || e.Error?.Contains("ZNS", StringComparison.Ordinal) == true;
 
     private static string? Join(string? a, string? b, string separator = " · ") =>
         a is { Length: > 0 } && b is { Length: > 0 } ? a + separator + b : a is { Length: > 0 } ? a : b is { Length: > 0 } ? b : null;

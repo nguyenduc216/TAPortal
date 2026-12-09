@@ -55,11 +55,14 @@ public sealed class NotificationSettingsController(NotificationSettings settings
             "otp" => await settings.TestOtpAsync(recipient, await otpTemplate.TemplateIdAsync(HttpContext.RequestAborted), zalo.Value.OtpTemplateParam, HttpContext.RequestAborted),
             "password" => await settings.TestPasswordAsync(recipient, HttpContext.RequestAborted),
             "transfer" => await settings.TestTransferAsync(recipient, HttpContext.RequestAborted),
+            // Operator 2026-12-09: "Gửi thử hóa đơn điện tử" sends the payment-success + e-invoice template for a sample order.
+            "invoice" => await settings.TestInvoiceAsync(recipient, HttpContext.RequestAborted),
             _ => await settings.TestAsync(s, null, channel, recipient, HttpContext.RequestAborted)
         };
         TempData[result.StartsWith("Gửi thử thành công", StringComparison.Ordinal) || result.StartsWith("Gửi thử OTP thành công", StringComparison.Ordinal)
             || result.StartsWith("Gửi thử mật khẩu tạm thành công", StringComparison.Ordinal)
-            || result.StartsWith("Gửi thử yêu cầu chuyển khoản thành công", StringComparison.Ordinal) ? "Success" : "Error"] = result;
+            || result.StartsWith("Gửi thử yêu cầu chuyển khoản thành công", StringComparison.Ordinal)
+            || result.StartsWith("Gửi thử hóa đơn điện tử thành công", StringComparison.Ordinal) ? "Success" : "Error"] = result;
         return RedirectToAction(nameof(Index), new { tab = TabOf(s, channel) });
     }
 

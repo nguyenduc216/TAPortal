@@ -118,6 +118,7 @@
                     <button class="btn btn-sm" type="submit" name="kind" value="otp" data-ns-test-otp>@UiIcon.Render("key")<span>Gửi thử OTP</span></button>
                     <button class="btn btn-sm" type="submit" name="kind" value="password" data-ns-test-password>@UiIcon.Render("lock")<span>Gửi thử mật khẩu tạm</span></button>
                     <button class="btn btn-sm" type="submit" name="kind" value="transfer" data-ns-test-transfer title="Gửi mẫu yêu cầu chuyển khoản với đơn mẫu TEST, số tiền 2.000 đ (Zalo tính phí 1 tin)">@UiIcon.Render("file-text")<span>Gửi thử yêu cầu chuyển khoản</span></button>
+                    <button class="btn btn-sm" type="submit" name="kind" value="invoice" data-ns-test-invoice title="Gửi mẫu thanh toán thành công và hóa đơn điện tử với đơn mẫu TEST (Zalo tính phí 1 tin)">@UiIcon.Render("file-text")<span>Gửi thử hóa đơn điện tử</span></button>
                 }
                 @if (c.LastTestResult is string t) {<span class="text-secondary small">@Local(c.LastTestAtUtc): @t</span>}
             </form>
