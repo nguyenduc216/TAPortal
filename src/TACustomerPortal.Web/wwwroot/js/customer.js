@@ -430,13 +430,6 @@ document.addEventListener("click", event => {
     if (form && event.target.closest("[data-cp-tax-lookup]")) setTimeout(() => syncDirty(form), 1500);
 });
 document.addEventListener("change", event => { const form = event.target.closest?.("form[data-cp-dirty-form]"); if (form) setTimeout(() => syncDirty(form), 1500); });
-// Order list: a long description shows one line; tapping it opens or closes the rest.
-document.addEventListener("click", event => {
-    const text = event.target.closest("[data-cp-clamp]");
-    if (!text) return;
-    const open = text.classList.toggle("is-open");
-    text.setAttribute("aria-expanded", open ? "true" : "false");
-});
 // Order details: copy the payment page link.
 document.addEventListener("click", event => {
     const button = event.target.closest("[data-cp-copy]");
@@ -457,11 +450,6 @@ document.addEventListener("change", event => {
     img.hidden = false;
     box.querySelector("[data-cp-logo-empty]")?.setAttribute("hidden", "");
 });
-// Status cards that slide on phones: bring the selected one into view without scrolling the page.
-const showCurrentStat = () => document.querySelectorAll(".cp-stats").forEach(row => {
-    const current = row.querySelector("[aria-current=page]");
-    if (current && row.scrollWidth > row.clientWidth) row.scrollLeft = current.offsetLeft - row.offsetLeft - 12;
-});
-const initPayPage = () => { startCountdowns(); initDirtyForms(); showCurrentStat(); };
+const initPayPage = () => { startCountdowns(); initDirtyForms(); };
 document.addEventListener("ta:load", initPayPage);
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initPayPage); else initPayPage();
