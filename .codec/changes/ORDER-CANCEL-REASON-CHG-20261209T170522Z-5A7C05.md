@@ -4,7 +4,7 @@
 - Change ID: `ORDER-CANCEL-REASON-CHG-20261209T170522Z-5A7C05`
 - Created UTC: 2026-12-09T17:05:22Z
 - Tiêu đề: Hủy đơn hàng bắt buộc nhập lý do
-- Trạng thái: IMPLEMENTED
+- Trạng thái: DEPLOYED
 
 ## Yêu cầu và phạm vi
 Operator 2026-12-10: "hủy đơn sao không thấy yêu cầu nhập lý do hủy". Nút "Hủy đơn" trên trang chi tiết đơn mở hộp thoại bắt nhập lý do (3-500 ký tự); server từ chối hủy khi không có lý do. Lý do lưu vào CustomerOrderEvents.Content của sự kiện CANCELLED (không cần migration) và hiện trong Lịch sử đơn hàng ("Lý do: ..."). Hủy tự động của thu định kỳ (trùng đơn) giữ nguyên, không có lý do.
@@ -24,3 +24,6 @@ Operator 2026-12-10: "hủy đơn sao không thấy yêu cầu nhập lý do h�
 
 ## Publish
 - Project: TACustomerPortal.Web (target invoice)
+
+## Deploy
+- invoice 03d096a DEPLOYED 2026-12-10, health app.hoadontudong.vn 200.
