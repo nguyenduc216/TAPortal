@@ -71,13 +71,14 @@ public sealed class PayController(IOrderPageStore pages, ILogoStore logos, IPaym
 
     /// <summary>
     /// The issued e-invoice as a PDF, read inline by the payment page to draw it (operator 2026-12-02/03; Zalo's in-app browser
-    /// cannot open a PDF itself). Only an issued invoice of this order; a draft stays with the seller.
+    /// cannot open a PDF itself). Only an issued invoice of this order, or (INVOICE-DRAFT-CONFIRM, operator 2026-12-09) a draft
+    /// made for the buyer to check; a draft left because signing failed stays with the seller.
     /// </summary>
     [HttpGet("invoice.pdf")]
     public async Task<IActionResult> InvoicePdf(string token)
     {
         if (await Find(token) is not { } page || await store.OrderAsync(page.CustomerId, page.OrderId) is not { } order
-            || order.InvoiceStatus != OrderInvoiceStatus.Issued || order.InvoiceCode is not string code) return NotFound();
+            || !PayInvoiceView.ShowsPdf(order) || order.InvoiceCode is not string code) return NotFound();
         var result = await InvoicePdfs.FetchAsync(HttpContext.RequestServices, store, page.CustomerId, code, HttpContext.RequestAborted);
         if (result.Pdf is { } pdf) return File(pdf, "application/pdf");
         // The seller's reason may name their invoice software or setup: the buyer gets a plain message.
@@ -102,6 +103,42 @@ public sealed class PayController(IOrderPageStore pages, ILogoStore logos, IPaym
         if (result.Pdf is { } pdf) return File(pdf, "application/pdf", $"Hoa-don-{order.OrderNo}.pdf");
         // The seller's reason may name their invoice software or setup: the buyer gets a plain message.
         TempData["Error"] = "Chưa mở được hóa đơn lúc này. Vui lòng thử lại sau ít phút, hoặc liên hệ người bán.";
+        return Redirect(Url.Action(nameof(Index), new { token }) + "#invoice");
+    }
+
+    /// <summary>
+    /// INVOICE-DRAFT-CONFIRM (operator 2026-12-09): the buyer agreed (in the page's confirmation box) that the draft e-invoice is
+    /// correct. The answer is kept, then the draft is signed and issued when the seller's invoice software allows it; otherwise
+    /// the seller signs it. The issued invoice then reaches the buyer by Zalo with the same link.
+    /// </summary>
+    [HttpPost("invoice/confirm"), EnableRateLimiting("lookup")]
+    public async Task<IActionResult> InvoiceConfirm(string token, [FromServices] OrderInvoicer invoicer)
+    {
+        if (await Find(token) is not { } page || await store.OrderAsync(page.CustomerId, page.OrderId) is null) return NotFound();
+        var result = await invoicer.BuyerConfirmAsync(page.CustomerId, page.OrderId, HttpContext.RequestAborted);
+        // The seller's reasons may name their invoice software: the buyer gets plain messages.
+        TempData[result is null ? "Error" : "Success"] = result is null
+            ? "Hóa đơn này không còn chờ xác nhận. Vui lòng tải lại trang."
+            : result.Issued ? "Cảm ơn quý khách đã xác nhận. Hóa đơn điện tử đã được ký và phát hành."
+            : "Cảm ơn quý khách đã xác nhận. Người bán sẽ ký và phát hành hóa đơn; quý khách sẽ nhận được hóa đơn qua Zalo.";
+        return Redirect(Url.Action(nameof(Index), new { token }) + "#invoice");
+    }
+
+    /// <summary>INVOICE-DRAFT-CONFIRM: the buyer says the draft is not correct and what to change; the seller sees it on the order.</summary>
+    [HttpPost("invoice/wrong"), EnableRateLimiting("lookup")]
+    public async Task<IActionResult> InvoiceWrong(string token, string? note, [FromServices] IOrderInvoiceStore invoices)
+    {
+        if (await Find(token) is not { } page || await store.OrderAsync(page.CustomerId, page.OrderId) is null) return NotFound();
+        note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        if (note is null)
+        {
+            TempData["Error"] = "Vui lòng ghi rõ thông tin nào chưa đúng để người bán sửa lại.";
+            return Redirect(Url.Action(nameof(Index), new { token }) + "#invoice");
+        }
+        var saved = await invoices.BuyerCheckAsync(page.CustomerId, page.OrderId, confirmed: false, note.Length <= InvoiceBuyerChecks.NoteMax ? note : note[..InvoiceBuyerChecks.NoteMax], HttpContext.RequestAborted);
+        TempData[saved ? "Success" : "Error"] = saved
+            ? "Đã gửi cho người bán. Người bán sẽ sửa và gửi lại hóa đơn nháp để quý khách xác nhận."
+            : "Hóa đơn này không còn chờ xác nhận. Vui lòng tải lại trang.";
         return Redirect(Url.Action(nameof(Index), new { token }) + "#invoice");
     }
 

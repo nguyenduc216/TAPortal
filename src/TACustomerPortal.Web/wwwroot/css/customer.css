@@ -1550,3 +1550,8 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-tip__part { display: block; }
 .cp-tip__part + .cp-tip__part { margin-top: 6px; }
 .cp-tip__bubble a { color: #93c5fd; }
+/* INVOICE-DRAFT-CONFIRM (operator 2026-12-09): the draft e-invoice the buyer checks on the payment page. */
+.cp-pay__draft-banner { display: flex; gap: 10px; align-items: flex-start; margin: 8px 0; padding: 10px 12px; border: 1px solid #fca5a5; border-radius: 10px; background: #fef2f2; color: #991b1b; font-size: 14px; }
+.cp-pay__draft-banner .ta-icon { flex: none; margin-top: 2px; }
+.cp-pay__inv-pages--draft canvas { border-color: #fca5a5; }
+[data-cp-inv-draft] ~ .cp-btn--block { margin-top: 8px; }

@@ -43,6 +43,11 @@ public static class OrderHistory
                 OrderEventKinds.ZaloQr => new(e.At, "send", e.Ok ? "Gửi mã QR qua Zalo OA" : "Không gửi được mã QR qua Zalo OA", who, Join(to, e.Error), e.Content, !e.Ok),
                 OrderEventKinds.InvoiceIssued => new(e.At, "file-text", "Xuất hóa đơn điện tử", who, e.Content, null, false),
                 OrderEventKinds.InvoiceDraft => new(e.At, "file-text", "Tạo hóa đơn nháp", who, e.Content, null, false),
+                // INVOICE-DRAFT-CONFIRM (operator 2026-12-09): the buyer's answer on the draft, and the draft sent to the buyer.
+                OrderEventKinds.InvoiceBuyerConfirmed => new(e.At, "circle-check", "Người mua xác nhận hóa đơn nháp chính xác", who, null, null, false),
+                OrderEventKinds.InvoiceBuyerDisputed => new(e.At, "alert-triangle", "Người mua báo hóa đơn nháp chưa đúng", who, e.Content, null, true),
+                OrderEventKinds.ZaloInvoiceDraft when Zns(e) => new(e.At, "send", e.Ok ? "Gửi tin ZNS hóa đơn nháp để người mua xác nhận" : "Không gửi được tin ZNS hóa đơn nháp", who, Join(to, e.Error), e.Content, !e.Ok),
+                OrderEventKinds.ZaloInvoiceDraft => new(e.At, "send", e.Ok ? "Gửi hóa đơn nháp qua Zalo OA để người mua xác nhận" : "Không gửi được hóa đơn nháp qua Zalo OA", who, Join(to, e.Error), e.Content, !e.Ok),
                 OrderEventKinds.InvoiceFailed => new(e.At, "alert-triangle", "Xuất hóa đơn không thành công", who, e.Content is null ? null : PartnerText.Scrub(e.Content), null, true),
                 OrderEventKinds.InvoiceEmailed => new(e.At, "mail", "Gửi hóa đơn qua email cho người mua", who, e.Content, null, false),
                 OrderEventKinds.ZaloInvoice when Zns(e) => new(e.At, "send", e.Ok ? "Gửi tin ZNS thanh toán thành công và hóa đơn điện tử qua Zalo" : "Không gửi được tin ZNS hóa đơn điện tử", who, Join(to, e.Error), e.Content, !e.Ok),

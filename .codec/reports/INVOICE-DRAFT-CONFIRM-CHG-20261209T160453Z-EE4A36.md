@@ -1,0 +1,23 @@
+# CODEC DELIVERY REPORT — INVOICE-DRAFT-CONFIRM-CHG-20261209T160453Z-EE4A36
+
+Feature ID: `INVOICE-DRAFT-CONFIRM`
+Change ID: `INVOICE-DRAFT-CONFIRM-CHG-20261209T160453Z-EE4A36`
+
+A. Identification: branch `feature/invoice-draft-confirm` từ origin/main 56ce4085; máy LF (worktree TAPortal-draftconfirm-wt).
+B. Audit Summary:
+
+| ID | Project | Module | Severity | Problem | Root Cause | Fix | Files | Test | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| F1 | TACustomerPortal.Web / Integrations | Hóa đơn nháp | MEDIUM | Người mua không xem và xác nhận được hóa đơn nháp | Chưa có chức năng | Trang /pay hiện bản nháp + xác nhận/báo sai, ký khi xác nhận, gửi Zalo 2 lần | xem change | SafeInvoiceDraftConfirmTests | FIXED |
+| F2 | Codec | config | LOW | `codec.py validate` báo đường dẫn publish sai | Config ghi đường dẫn của máy cũ | Không sửa trong change này | .codec/config.json | validate | OPEN |
+
+C. Customer Portal Account Management: NOT_APPLICABLE.
+D. Admin CRUD: NOT_APPLICABLE (TAPortal.Web chỉ build lại vì Integrations đổi).
+E. Changed Files: xem `.codec/changes/INVOICE-DRAFT-CONFIRM-CHG-20261209T160453Z-EE4A36.md`.
+F. Database: migration 107 + verify 199 + rollback 200; NOT_EXECUTED.
+G. Build & Tests: Release build 0 lỗi; Safe tests 1169/1169 PASS; codec unittest OK; codec validate FAIL (F2, có sẵn); git diff --check OK.
+H. Admin Publish: NOT_RUN (chờ operator đồng ý deploy).
+I. Customer Publish: NOT_RUN (chờ operator đồng ý deploy).
+J. Security and Acceptance: 2 action ẩn danh mới (Pay.InvoiceConfirm, Pay.InvoiceWrong) chỉ mở bằng token trang, có antiforgery và rate limit "lookup", đã thêm vào danh sách review; PDF bản nháp chỉ trả cho bản nháp chờ người mua. Không secret/PII trong Git.
+K. Git Delivery: push nhánh feature; merge main PENDING_APPROVAL.
+L. Operator Handoff: cần đồng ý chạy migration 107 và deploy invoice + portal + webhooks (thay đổi ảnh hưởng mọi doanh nghiệp dùng chế độ nháp).

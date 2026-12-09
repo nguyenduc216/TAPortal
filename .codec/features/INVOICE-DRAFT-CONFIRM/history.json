@@ -1,0 +1,12 @@
+[
+  {
+    "change_id": "INVOICE-DRAFT-CONFIRM-CHG-20261209T160453Z-EE4A36",
+    "created_at": "2026-12-09T16:04:53.747961+00:00",
+    "title": "Hoa don nhap cho khach xac nhan truoc khi ky phat hanh",
+    "status": "IMPLEMENTED",
+    "commit_sha": null,
+    "migration_status": "NOT_EXECUTED (107)",
+    "publish_status": "NOT_PUBLISHED",
+    "merge_status": "PENDING_APPROVAL"
+  }
+]

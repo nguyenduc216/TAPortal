@@ -838,8 +838,27 @@ public sealed class SafeCustomerEInvoiceTests
         public Task<bool> DraftRemovedAsync(Guid customerId, Guid orderId, string newInvoiceCode, CancellationToken ct = default)
         {
             if (Payments.Orders.FirstOrDefault(x => x.Customer == customerId && x.Order.Id == orderId).Order is not { InvoiceStatus: OrderInvoiceStatus.Draft }) return Task.FromResult(false);
-            Update(orderId, o => o with { InvoiceStatus = OrderInvoiceStatus.None, InvoiceCode = newInvoiceCode, AutoIssueInvoice = false, InvoiceIssueMode = null, InvoiceError = null });
+            Update(orderId, o => o with { InvoiceStatus = OrderInvoiceStatus.None, InvoiceCode = newInvoiceCode, AutoIssueInvoice = false, InvoiceIssueMode = null, InvoiceError = null, InvoiceBuyerCheck = null, InvoiceBuyerCheckAt = null });
             NextAttempt.Remove(orderId);
+            return Task.FromResult(true);
+        }
+
+        // INVOICE-DRAFT-CONFIRM: the buyer's check of a draft made on purpose, as dbo.CustomerOrders keeps it.
+        public List<Guid> DraftAnnouncementsForgotten { get; } = [];
+        public Task AwaitBuyerCheckAsync(Guid customerId, Guid orderId, CancellationToken ct = default)
+        {
+            if (Order(orderId).InvoiceStatus != OrderInvoiceStatus.Draft) return Task.CompletedTask;
+            Update(orderId, o => o with { InvoiceBuyerCheck = InvoiceBuyerChecks.Waiting, InvoiceBuyerCheckAt = DateTime.UtcNow, InvoiceBuyerNote = null });
+            DraftAnnouncementsForgotten.Add(orderId);
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> BuyerCheckAsync(Guid customerId, Guid orderId, bool confirmed, string? note, CancellationToken ct = default)
+        {
+            if (Payments.Orders.FirstOrDefault(x => x.Customer == customerId && x.Order.Id == orderId).Order is not
+                { InvoiceStatus: OrderInvoiceStatus.Draft, InvoiceBuyerCheck: InvoiceBuyerChecks.Waiting or InvoiceBuyerChecks.Disputed }) return Task.FromResult(false);
+            Update(orderId, o => o with { InvoiceBuyerCheck = confirmed ? InvoiceBuyerChecks.Confirmed : InvoiceBuyerChecks.Disputed, InvoiceBuyerCheckAt = DateTime.UtcNow,
+                InvoiceBuyerNote = confirmed ? null : note });
             return Task.FromResult(true);
         }
 

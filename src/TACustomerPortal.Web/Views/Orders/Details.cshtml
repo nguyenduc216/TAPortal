@@ -117,6 +117,16 @@
                 @if (Model.InCollection is { } inside) {<aside class="cp-note" style="margin-top:12px" data-cp-in-collection>@UiIcon.Render("cash")<div>Đơn này đang nằm trong phiếu thu gộp <a class="cp-link" asp-controller="Collections" asp-action="Details" asp-route-id="@inside.Id">@inside.CollectionNo</a>: tiền khách trả qua mã QR của phiếu thu cũng được trừ vào đơn này.</div></aside>}
                 @if (o.LastError is string err) {<div class="cp-error" style="margin-top:10px">@err</div>}
                 @if (o.InvoiceError is string invoiceError) {<div class="@(issued || draft ? "cp-muted" : "cp-error")" style="margin-top:10px" data-cp-invoice-error>Hóa đơn: @PartnerText.Scrub(invoiceError)</div>}
+                @* INVOICE-DRAFT-CONFIRM (operator 2026-12-09): the buyer's answer on the draft sent for checking. *@
+                @if (draft && o.InvoiceBuyerCheck is string buyerCheck)
+                {
+                    <div class="@(buyerCheck == InvoiceBuyerChecks.Disputed ? "cp-error" : "cp-muted")" style="margin-top:6px" data-cp-invoice-buyer-check="@buyerCheck">@(buyerCheck switch
+                    {
+                        InvoiceBuyerChecks.Confirmed => "Người mua đã xác nhận hóa đơn nháp" + (o.InvoiceBuyerCheckAt is DateTime okAt ? " lúc " + PaymentText.VietnamTime(okAt) : "") + ": ký và phát hành hóa đơn.",
+                        InvoiceBuyerChecks.Disputed => "Người mua báo hóa đơn nháp chưa đúng" + (o.InvoiceBuyerNote is { Length: > 0 } wrong ? ": “" + wrong + "”" : "") + ". Hủy bản nháp, sửa đơn rồi xuất lại hóa đơn nháp.",
+                        _ => "Đang chờ người mua kiểm tra và xác nhận hóa đơn nháp trên trang thanh toán.",
+                    })</div>
+                }
                 @if (o.Status == OrderStatus.Paid && !Model.InvoiceReady && !issued) {<div class="cp-muted" style="margin-top:10px">Chưa cài đặt hóa đơn điện tử. <a class="cp-link" asp-controller="EInvoice" asp-action="Index">Kết nối phần mềm hóa đơn</a></div>}
                 @if (Model.Status is OrderStatus.ExpiredPaid or OrderStatus.CancelledPaid || o.Overpaid > 0 || o.PartnerDiffers || o.HasRepeatPayment)
                 {
@@ -290,7 +300,7 @@
                 <span class="cp-label">Hóa đơn điện tử <span class="cp-muted">(khi đơn đã thu đủ)</span></span>
                 <div class="cp-seg" role="radiogroup" aria-label="Hóa đơn điện tử" style="margin-bottom:0">
                     <label><input type="radio" name="InvoiceMode" value="@InvoiceIssueModes.Signed" checked="@(invoiceDefault == InvoiceIssueModes.Signed)" disabled="@(!Model.InvoiceReady)" /><strong>@UiIcon.Render("file-invoice") Xuất hóa đơn</strong><small>Ký số, gửi cơ quan thuế</small></label>
-                    <label><input type="radio" name="InvoiceMode" value="@InvoiceIssueModes.Draft" checked="@(invoiceDefault == InvoiceIssueModes.Draft)" disabled="@(!Model.InvoiceReady)" /><strong>@UiIcon.Render("pencil") Xuất hóa đơn nháp</strong><small>Chờ duyệt, ký thủ công</small></label>
+                    <label><input type="radio" name="InvoiceMode" value="@InvoiceIssueModes.Draft" checked="@(invoiceDefault == InvoiceIssueModes.Draft)" disabled="@(!Model.InvoiceReady)" /><strong>@UiIcon.Render("pencil") Xuất hóa đơn nháp</strong><small>Người mua xác nhận rồi mới ký</small></label>
                     <label><input type="radio" name="InvoiceMode" value="@InvoiceIssueModes.None" checked="@(invoiceDefault == InvoiceIssueModes.None)" /><strong>@UiIcon.Render("ban") Không xuất</strong><small>Chỉ hoàn thành đơn</small></label>
                 </div>
                 <div class="cp-hint" style="margin-bottom:12px">@(Model.InvoiceReady ? "Hệ thống xuất ngay khi đơn đủ tiền: hóa đơn đã ký, hoặc bản nháp để duyệt và ký trên " + (Model.InvoiceProvider ?? "nhà cung cấp hóa đơn") + "." : "Chưa cài đặt hóa đơn điện tử nên chỉ hoàn thành đơn, không xuất hóa đơn.")</div>

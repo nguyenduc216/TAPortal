@@ -76,6 +76,16 @@ public static partial class ZaloOaChatText
         (i.LookupCode is { Length: > 0 } code ? $"Mã tra cứu: {code}\n" : "") +
         "Bấm \"Xem hóa đơn\" để xem ngay, không cần nhập mã tra cứu.";
 
+    /// <summary>
+    /// INVOICE-DRAFT-CONFIRM (operator 2026-12-09): a draft made on purpose is shown to the buyer first, to confirm before it is
+    /// signed; <paramref name="reminder"/>: the one reminder a day later when the buyer has not answered.
+    /// </summary>
+    public static string DraftCaption(ZaloOaInvoice i, bool reminder) =>
+        (reminder ? "Nhắc lại: " : "") +
+        $"Hóa đơn nháp đơn hàng {i.OrderNo} của {i.CompanyName} đang chờ quý khách xác nhận.\n" +
+        $"Tổng tiền: {Money(i.Amount)}\n" +
+        "Bấm \"Xem hóa đơn\" để kiểm tra thông tin, rồi bấm \"Xác nhận hóa đơn chính xác\" để hóa đơn được ký và phát hành (hoặc báo cho người bán nếu thông tin chưa đúng).";
+
     public const string NotFound = "Không tìm thấy đơn hàng đang chờ thanh toán với mã này cho số điện thoại Zalo của bạn. Vui lòng kiểm tra lại mã đơn, hoặc mở đường dẫn thanh toán trong tin nhắn người bán gửi.";
     /// <summary>The event result recorded when the share-phone card was sent (also how "asked in the last 7 days" is found).</summary>
     public const string AskedResult = "Đã gửi yêu cầu chia sẻ số điện thoại";
@@ -345,6 +355,9 @@ public sealed record ZaloOaMenuProduct(Guid ProductId, string Name, decimal Pric
 public sealed record ZaloOaInvoice(Guid OrderId, Guid CustomerId, string OrderNo, string CompanyName, string? Token, string? BuyerPhone,
     string? InvoiceNumber, string? LookupCode, DateTime? IssuedAtUtc, decimal Amount, string? BuyerName = null, string? BuyerZalo = null, string? ExtraPhones = null);
 
+/// <summary>INVOICE-DRAFT-CONFIRM: a draft waiting for the buyer, to announce (IssuedAtUtc: when the draft was made) or, a day later, to remind once.</summary>
+public sealed record ZaloOaDraftInvoice(ZaloOaInvoice Invoice, bool Reminder);
+
 /// <summary>
 /// Operator 2026-12-09: a buyer can have more Zalo numbers that also get the payment request or the e-invoice link (ZNS),
 /// stored per kind as "0912345678, 0987654321" (dbo.CustomerBuyers.ZaloPaymentPhones / ZaloInvoicePhones).
@@ -398,6 +411,16 @@ public static class InvoiceIssuedZns
         ["lookup_code"] = Cut(i.LookupCode, 30, "Xem qua nút bên dưới"),
         ["issued_time"] = (i.IssuedAtUtc ?? DateTime.UtcNow).AddHours(7).ToString("HH:mm:ss dd/MM/yyyy", CultureInfo.InvariantCulture),
         ["pay_token"] = i.Token ?? "",
+    };
+
+    /// <summary>
+    /// INVOICE-DRAFT-CONFIRM (operator 2026-12-09: "vẫn sử dụng chung một mẫu ZNS … gửi 2 lần, lần đầu là nháp, lần sau là hóa
+    /// đơn chính"): the same template for the draft, whose number and lookup code say it is a draft to confirm.
+    /// </summary>
+    public static Dictionary<string, string> DraftData(ZaloOaInvoice i) => new(Data(i))
+    {
+        ["invoice_no"] = "Bản nháp - chờ xác nhận",
+        ["lookup_code"] = "Bấm nút bên dưới để xác nhận",
     };
 
     /// <summary>What the order history shows for a sent message (the buyer already sees all of it).</summary>
@@ -459,6 +482,14 @@ public interface IZaloOaChatStore
         Task.FromResult<IReadOnlyList<ZaloOaInvoice>>([]);
     /// <summary>Records that the order's issued invoice went to a chat; false when it was recorded already (sent once only).</summary>
     Task<bool> MarkInvoiceSentAsync(Guid orderId, string userId, string result, CancellationToken ct = default) => Task.FromResult(false);
+    /// <summary>
+    /// INVOICE-DRAFT-CONFIRM: drafts waiting for the buyer's check of those companies, with a buyer phone: made since
+    /// <paramref name="sinceUtc"/> and not announced yet, or announced before <paramref name="remindBeforeUtc"/> and not reminded yet.
+    /// </summary>
+    Task<IReadOnlyList<ZaloOaDraftInvoice>> DraftInvoicesAsync(DateTime sinceUtc, DateTime remindBeforeUtc, IReadOnlySet<string> taxCodes, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<ZaloOaDraftInvoice>>([]);
+    /// <summary>Records the draft's announcement (or its one reminder); false when it was recorded already.</summary>
+    Task<bool> MarkDraftSentAsync(Guid orderId, string userId, string result, bool reminder, CancellationToken ct = default) => Task.FromResult(false);
     /// <summary>Active products marked "Hiện trong lựa chọn Zalo OA" of the companies sharing the OA (their sale token is made when missing).</summary>
     Task<IReadOnlyList<ZaloOaMenuProduct>> MenuProductsAsync(IReadOnlySet<string> taxCodes, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<ZaloOaMenuProduct>>([]);
@@ -893,6 +924,50 @@ WHERE o.CustomerId=@c AND o.Id=@o AND o.Status IN ('AWAITING_PAYMENT','PARTIALLY
             r.IsDBNull(11) ? null : DateTime.SpecifyKind(r.GetDateTime(11), DateTimeKind.Utc), S(12), S(9));
     }
 
+    public async Task<IReadOnlyList<ZaloOaDraftInvoice>> DraftInvoicesAsync(DateTime sinceUtc, DateTime remindBeforeUtc, IReadOnlySet<string> taxCodes, CancellationToken ct = default)
+    {
+        if (taxCodes.Count == 0) return [];
+        var args = new List<(string, object?)> { ("@since", sinceUtc), ("@remind", remindBeforeUtc) };
+        var filter = TaxFilter(taxCodes, args);
+        await using var cn = await Open(ct);
+        // Before migration 107 the table is missing: nothing to send rather than an error every few seconds.
+        await using var cmd = Command(cn, $"""
+IF OBJECT_ID(N'dbo.ZaloOaInvoiceDraftSends', N'U') IS NOT NULL
+EXEC sp_executesql N'SELECT TOP (50) {OrderColumns},o.InvoiceBuyerCheckAt,b.Name,b.Zalo,b.ZaloInvoicePhones,CAST(CASE WHEN s.OrderId IS NULL THEN 0 ELSE 1 END AS bit)
+{OrderJoins.Replace("'", "''")}
+LEFT JOIN dbo.ZaloOaInvoiceDraftSends s ON s.OrderId=o.Id
+WHERE o.InvoiceStatus=''DRAFT'' AND o.InvoiceBuyerCheck=''WAITING'' AND (b.Phone IS NOT NULL OR b.Zalo IS NOT NULL OR b.ZaloInvoicePhones IS NOT NULL) AND {filter.Replace("'", "''")}
+  AND ((s.OrderId IS NULL AND o.InvoiceBuyerCheckAt>=@since) OR (s.RemindedAt IS NULL AND s.SentAt<@remind))
+ORDER BY o.InvoiceBuyerCheckAt', N'{string.Join(",", args.Select(a => a.Item1 + (a.Item1 is "@since" or "@remind" ? " datetime2" : " varchar(20)")))}', {string.Join(",", args.Select(a => a.Item1 + "=" + a.Item1))}
+""", [.. args]);
+        var list = new List<ZaloOaDraftInvoice>();
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+            while (await r.ReadAsync(ct))
+                list.Add(new(new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.IsDBNull(6) ? null : r.GetString(6), r.IsDBNull(7) ? null : r.GetString(7),
+                    null, null, r.IsDBNull(8) ? null : DateTime.SpecifyKind(r.GetDateTime(8), DateTimeKind.Utc), r.GetDecimal(4),
+                    r.IsDBNull(9) ? null : r.GetString(9), r.IsDBNull(10) ? null : r.GetString(10), r.IsDBNull(11) ? null : r.GetString(11)), r.GetBoolean(12)));
+        for (var i = 0; i < list.Count; i++)
+            if (list[i].Invoice.Token is null)
+            {
+                var o = list[i].Invoice;
+                list[i] = list[i] with { Invoice = o with { Token = await TokenAsync(cn, new ZaloOaOrder(o.OrderId, o.CustomerId, o.OrderNo, o.CompanyName, o.Amount, 0, null, o.BuyerPhone ?? o.BuyerZalo), ct) } };
+            }
+        return list;
+    }
+
+    public async Task<bool> MarkDraftSentAsync(Guid orderId, string userId, string result, bool reminder, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, reminder
+            ? "UPDATE dbo.ZaloOaInvoiceDraftSends SET RemindedAt=SYSUTCDATETIME(),Result=@r WHERE OrderId=@o AND RemindedAt IS NULL; SELECT @@ROWCOUNT;"
+            : """
+IF EXISTS (SELECT 1 FROM dbo.ZaloOaInvoiceDraftSends WHERE OrderId=@o) SELECT 0;
+ELSE BEGIN INSERT dbo.ZaloOaInvoiceDraftSends(OrderId,UserId,Result) VALUES(@o,@u,@r); SELECT 1; END
+""", ("@o", orderId), ("@u", userId), ("@r", result.Length <= 500 ? result : result[..500]));
+        try { return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct)) == 1; }
+        catch (SqlException ex) when (ex.Number is 2601 or 2627) { return false; }
+    }
+
     public async Task<bool> MarkInvoiceSentAsync(Guid orderId, string userId, string result, CancellationToken ct = default)
     {
         await using var cn = await Open(ct);
@@ -1037,6 +1112,7 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         }
         if (settings is not null) sent += await SendNewOrdersAsync(settings, ct);
         if (settings is not null) sent += await SendIssuedInvoicesAsync(settings, ct);
+        if (settings is not null) sent += await SendDraftInvoicesAsync(settings, ct);
         return sent;
     }
 
@@ -1456,6 +1532,68 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         await LogAsync(i.CustomerId, i.OrderId, OrderEventKinds.ZaloInvoice, "Tự động gửi khi xuất hóa đơn", null, local,
             InvoiceIssuedZns.Summary(template, data, PayUrl(i.Token!)), error is null ? null : "Zalo không nhận tin ZNS: " + error, ct);
         if (error is not null) logger.LogWarning("ZALO_ZNS_INVOICE_FAILED order={Order} error={Error}", i.OrderId, error);
+        return error is null;
+    }
+
+    /// <summary>INVOICE-DRAFT-CONFIRM: the buyer has not answered a draft for this long: one reminder (operator 2026-12-09: "nhắc sau 1 ngày").</summary>
+    public static readonly TimeSpan DraftReminderAfter = TimeSpan.FromDays(1);
+
+    /// <summary>
+    /// INVOICE-DRAFT-CONFIRM (operator 2026-12-09): a draft made on purpose goes to the buyer like an issued invoice (linked chat
+    /// inside Zalo's 7-day window, else the invoice ZNS on each number), with the same "Xem hóa đơn" link where the buyer checks
+    /// and confirms it; once signed, the issued invoice is announced again by <see cref="SendIssuedInvoicesAsync"/>. A buyer who
+    /// has not answered a day later is reminded once. Each send, or why it failed, is kept in the order history.
+    /// </summary>
+    private async Task<int> SendDraftInvoicesAsync(ZaloOaChatSettings settings, CancellationToken ct)
+    {
+        if (settings.TaxCodes.Count == 0) return 0;
+        var now = clock.GetUtcNow().UtcDateTime;
+        var template = settings.Channel.Settings.GetValueOrDefault("invoiceTemplateId")?.Trim();
+        if (string.IsNullOrEmpty(template) || !NotificationCatalog.TemplateId(template)) template = null;
+        var users = await chats.ChatUsersAsync(now - ZaloOaChatText.ChatWindow + TimeSpan.FromMinutes(5), ct);
+        if (users.Count == 0 && template is null) return 0;
+        var sent = 0;
+        foreach (var (i, reminder) in await chats.DraftInvoicesAsync(now - NewOrderWindow, now - DraftReminderAfter, settings.TaxCodes, ct))
+        {
+            if (i.Token is null) continue;
+            var what = reminder ? "Tự động nhắc xác nhận hóa đơn nháp" : "Tự động gửi khi tạo hóa đơn nháp";
+            var phones = new[] { i.BuyerPhone, i.BuyerZalo }.Select(NotificationCatalog.ZaloPhone).Where(p => p is not null).Cast<string>().ToList();
+            var user = phones.Select(p => users.TryGetValue(TemporaryPasswordZns.LocalPhone(p), out var u) ? u : null).FirstOrDefault(u => u is not null);
+            var extras = ZaloExtraPhones.Parse(i.ExtraPhones).Where(p => !phones.Contains(p)).ToList();
+            if (user is not null)
+            {
+                // Claimed before sending: a second worker or a restart never sends the same draft (or reminder) twice.
+                if (!await chats.MarkDraftSentAsync(i.OrderId, user, "Đang gửi", reminder, ct)) continue;
+                if (template is not null) foreach (var extra in extras) if (await SendDraftZnsAsync(settings, template, i, extra, what, ct)) sent++;
+                var text = ZaloOaChatText.DraftCaption(i, reminder);
+                var buttons = InvoiceButtons(i.Token);
+                var error = await ReplyAsync(settings, user, text, null, ct, buttons);
+                await LogAsync(i.CustomerId, i.OrderId, OrderEventKinds.ZaloInvoiceDraft, what, null, i.BuyerPhone ?? i.BuyerZalo, ZaloOaChatText.WithLinks(text, buttons), error, ct);
+                if (error is null) sent++;
+                else logger.LogWarning("ZALO_OA_INVOICE_DRAFT_FAILED order={Order} error={Error}", i.OrderId, error);
+                continue;
+            }
+            var phone = new[] { i.BuyerZalo, i.BuyerPhone }.Select(NotificationCatalog.ZaloPhone).FirstOrDefault(p => p is not null);
+            var targets = (phone is null ? extras : extras.Prepend(phone)).ToList();
+            if (template is null || targets.Count == 0) continue;
+            if (!await chats.MarkDraftSentAsync(i.OrderId, "zns:" + TemporaryPasswordZns.LocalPhone(targets[0]), "Đang gửi tin ZNS hóa đơn nháp", reminder, ct)) continue;
+            foreach (var target in targets) if (await SendDraftZnsAsync(settings, template, i, target, what, ct)) sent++;
+        }
+        return sent;
+    }
+
+    /// <summary>The invoice ZNS for a draft (<see cref="InvoiceIssuedZns.DraftData"/>) to <paramref name="phone"/>, kept in the order history; true when sent.</summary>
+    private async Task<bool> SendDraftZnsAsync(ZaloOaChatSettings settings, string template, ZaloOaInvoice i, string phone, string what, CancellationToken ct)
+    {
+        var local = TemporaryPasswordZns.LocalPhone(phone);
+        var data = InvoiceIssuedZns.DraftData(i);
+        var channel = settings.Channel with { Settings = new Dictionary<string, string>(settings.Channel.Settings) { ["templateId"] = template } };
+        var message = new OutboxMessage($"invoice-draft:{i.OrderId:N}:{Guid.NewGuid():N}", NotificationScope.System, null, NotificationChannelKind.ZaloOa, phone, null, "", data, null);
+        var (result, _) = await Dispatch.SendAsync(store, protector, transport, channel, message, ct);
+        var error = result.Ok ? null : result.Error ?? "Gửi tin ZNS thất bại.";
+        await LogAsync(i.CustomerId, i.OrderId, OrderEventKinds.ZaloInvoiceDraft, what, null, local,
+            InvoiceIssuedZns.Summary(template, data, PayUrl(i.Token!)), error is null ? null : "Zalo không nhận tin ZNS: " + error, ct);
+        if (error is not null) logger.LogWarning("ZALO_ZNS_INVOICE_DRAFT_FAILED order={Order} error={Error}", i.OrderId, error);
         return error is null;
     }
 

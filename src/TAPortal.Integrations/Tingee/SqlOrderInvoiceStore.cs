@@ -161,10 +161,37 @@ WHERE Id=@id AND CustomerId=@c AND InvoiceStatus='PENDING'
         await using var cn = await Open(ct);
         await using var cmd = Command(cn, null, """
 UPDATE dbo.CustomerOrders SET InvoiceStatus='NONE',InvoiceCode=@code,AutoIssueInvoice=0,InvoiceIssueMode=NULL,InvoiceError=NULL,
-  InvoiceNextAttemptAt=NULL,InvoiceLockedUntil=NULL,UpdatedAt=SYSUTCDATETIME()
+  InvoiceNextAttemptAt=NULL,InvoiceLockedUntil=NULL,InvoiceBuyerCheck=NULL,InvoiceBuyerCheckAt=NULL,UpdatedAt=SYSUTCDATETIME()
 WHERE Id=@id AND CustomerId=@c AND InvoiceStatus='DRAFT'
 """, ("@id", orderId), ("@c", customerId), ("@code", newInvoiceCode));
         return await cmd.ExecuteNonQueryAsync(ct) == 1;
+    }
+
+    public async Task AwaitBuyerCheckAsync(Guid customerId, Guid orderId, CancellationToken ct = default)
+    {
+        // A new draft (e.g. made again after the buyer said the first was wrong) is announced again: the old send is forgotten.
+        await Execute(ct, """
+UPDATE dbo.CustomerOrders SET InvoiceBuyerCheck='WAITING',InvoiceBuyerCheckAt=SYSUTCDATETIME(),InvoiceBuyerNote=NULL
+WHERE Id=@id AND CustomerId=@c AND InvoiceStatus='DRAFT';
+IF @@ROWCOUNT=1 DELETE dbo.ZaloOaInvoiceDraftSends WHERE OrderId=@id;
+""", ("@id", orderId), ("@c", customerId));
+    }
+
+    public async Task<bool> BuyerCheckAsync(Guid customerId, Guid orderId, bool confirmed, string? note, CancellationToken ct = default)
+    {
+        note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        await using var cn = await Open(ct);
+        // Confirming is allowed after "chưa đúng" too (the buyer changed their mind); a second "chưa đúng" only replaces the note.
+        await using var cmd = Command(cn, null, """
+UPDATE dbo.CustomerOrders SET InvoiceBuyerCheck=@state,InvoiceBuyerCheckAt=SYSUTCDATETIME(),InvoiceBuyerNote=@note,UpdatedAt=SYSUTCDATETIME()
+WHERE Id=@id AND CustomerId=@c AND InvoiceStatus='DRAFT' AND InvoiceBuyerCheck IN ('WAITING','DISPUTED')
+""", ("@id", orderId), ("@c", customerId), ("@state", confirmed ? InvoiceBuyerChecks.Confirmed : InvoiceBuyerChecks.Disputed),
+            ("@note", confirmed ? null : Cut(note, InvoiceBuyerChecks.NoteMax)));
+        if (await cmd.ExecuteNonQueryAsync(ct) != 1) return false;
+        await OrderEventLog.AddAsync(configuration["Database:ConnectionString"], new OrderEvent(customerId, orderId,
+            confirmed ? OrderEventKinds.InvoiceBuyerConfirmed : OrderEventKinds.InvoiceBuyerDisputed, Actor: "Người mua",
+            Content: confirmed ? "Người mua xác nhận hóa đơn nháp chính xác" : "Người mua báo hóa đơn nháp chưa đúng" + (note is null ? "" : ": " + Cut(note, InvoiceBuyerChecks.NoteMax))), ct);
+        return true;
     }
 
     public async Task RetryLaterAsync(Guid customerId, Guid orderId, DateTime nextAttemptAt, string error, CancellationToken ct = default)

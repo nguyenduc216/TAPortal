@@ -134,19 +134,33 @@
                     <div><dt>Mã số thuế</dt><dd>@(Model.Saved.TaxCode ?? "—")</dd></div>
                     <div><dt>Tên xuất hóa đơn</dt><dd>@(Model.Saved.Name ?? "—")</dd></div>
                 </dl>
-                <p class="cp-hint">@(o.InvoiceStatus == OrderInvoiceStatus.Issued ? "Hóa đơn điện tử đã được xuất cho đơn hàng này." : o.InvoiceStatus is OrderInvoiceStatus.Pending or OrderInvoiceStatus.Draft ? "Hóa đơn điện tử đang được xuất." : Model.Saved.TaxCode is not null && Model.Status is not (OrderStatus.Cancelled or OrderStatus.CancelledPaid) ? "Thông tin xuất hóa đơn do người bán cung cấp." : "Không thể thay đổi thông tin xuất hóa đơn của đơn hàng này.")</p>
-                @if (o.InvoiceStatus == OrderInvoiceStatus.Issued && o.InvoiceCode is not null)
+                <p class="cp-hint">@(o.InvoiceStatus == OrderInvoiceStatus.Issued ? "Hóa đơn điện tử đã được xuất cho đơn hàng này." : PayInvoiceView.ShowsDraft(o) ? PayInvoiceView.DraftHint(o) : o.InvoiceStatus is OrderInvoiceStatus.Pending or OrderInvoiceStatus.Draft ? "Hóa đơn điện tử đang được xuất." : Model.Saved.TaxCode is not null && Model.Status is not (OrderStatus.Cancelled or OrderStatus.CancelledPaid) ? "Thông tin xuất hóa đơn do người bán cung cấp." : "Không thể thay đổi thông tin xuất hóa đơn của đơn hàng này.")</p>
+                @if (PayInvoiceView.ShowsPdf(o) && o.InvoiceCode is not null)
                 {
+                    var draft = o.InvoiceStatus == OrderInvoiceStatus.Draft;
+                    @if (draft)
+                    {
+                        @* INVOICE-DRAFT-CONFIRM (operator 2026-12-09): the draft made for the buyer to check, marked as a draft; the buyer
+                           confirms it (asked again in a box) so it is signed, or says what is wrong. Only drafts still waiting get the buttons. *@
+                        <div class="cp-pay__draft-banner" role="note" data-cp-inv-draft>@UiIcon.Render("alert-triangle")<div><strong>HÓA ĐƠN NHÁP</strong> – chưa ký, chưa có giá trị pháp lý. Vui lòng kiểm tra tên, mã số thuế, hàng hóa/dịch vụ và số tiền.</div></div>
+                        @if (o.InvoiceBuyerCheck == InvoiceBuyerChecks.Disputed && o.InvoiceBuyerNote is { Length: > 0 } wrongNote)
+                        {
+                            <p class="cp-hint" data-cp-inv-wrong-note>Quý khách đã báo chưa đúng: “@wrongNote”</p>
+                        }
+                    }
+                    else
+                    {
                     @* Operator 2026-12-02: the issued invoice for the buyer (also linked from the Zalo message sent once it is issued). *@
                     <dl class="cp-pay__facts" data-cp-pay-invoice>
                         @if (o.InvoiceNumber is { Length: > 0 } no) {<div><dt>Số hóa đơn</dt><dd>@no</dd></div>}
                         @if (o.InvoiceIssuedAt is not null) {<div><dt>Ngày xuất</dt><dd>@PaymentText.VietnamTime(o.InvoiceIssuedAt)</dd></div>}
                         @if (o.InvoiceLookupCode is { Length: > 0 } lookup) {<div><dt>Mã tra cứu</dt><dd class="cp-pay__copy"><span class="cp-code">@lookup</span><button type="button" data-cp-copy-text="@lookup" title="Sao chép mã tra cứu" aria-label="Sao chép mã tra cứu" data-cp-inv-lookup-copy>@UiIcon.Render("copy")</button></dd></div>}
                     </dl>
+                    }
                     @* Operator 2026-12-03: the invoice shown right here, drawn page by page (pdf.js from this site; Zalo's in-app
                        browser cannot open a PDF). Downloading the PDF asks for the picture captcha, like the lookup at /pay. *@
                     <div class="cp-hint" aria-live="polite" data-cp-inv-status>Đang tải hóa đơn…</div>
-                    <div class="cp-pay__inv-pages" data-cp-inv-pages data-src="@pay/invoice.pdf" title="Bấm để xem toàn màn hình"></div>
+                    <div class="cp-pay__inv-pages@(draft ? " cp-pay__inv-pages--draft" : "")" data-cp-inv-pages data-src="@pay/invoice.pdf" title="Bấm để xem toàn màn hình"></div>
                     <button type="button" class="cp-btn cp-btn--ghost cp-btn--block" data-cp-inv-full-open hidden>@UiIcon.Render("eye")<span>Xem toàn màn hình</span></button>
                     @* Operator 2026-12-04: the invoice opens full screen (tap it), with zoom in / out, to read it on a phone. *@
                     <div class="cp-pay__inv-full" role="dialog" aria-modal="true" aria-label="Xem hóa đơn toàn màn hình" hidden data-cp-inv-full>
@@ -158,7 +172,46 @@
                         </div>
                         <div class="cp-pay__inv-full-body" data-cp-inv-full-body></div>
                     </div>
+                    @if (draft && PayInvoiceView.AwaitsBuyer(o))
+                    {
+                        <button type="button" class="cp-btn cp-btn--primary cp-btn--block" data-cp-inv-confirm-open>@UiIcon.Render("circle-check")<span>Xác nhận hóa đơn chính xác</span></button>
+                        <button type="button" class="cp-btn cp-btn--ghost cp-btn--block" data-cp-inv-wrong-open>@UiIcon.Render("pencil")<span>Thông tin chưa đúng</span></button>
+                        <form method="post" action="@pay/invoice/wrong" class="cp-pay__invoice" hidden data-cp-inv-wrong>
+                            @Html.AntiForgeryToken()
+                            <div class="cp-field">
+                                <label class="cp-label" for="wrongNote">Thông tin nào chưa đúng?</label>
+                                <div class="cp-input-wrap cp-input-wrap--top">@UiIcon.Render("pencil")<textarea class="cp-input" id="wrongNote" name="note" rows="3" maxlength="@InvoiceBuyerChecks.NoteMax" required placeholder="Ví dụ: sai tên công ty, sai mã số thuế, sai số lượng…"></textarea></div>
+                            </div>
+                            <button class="cp-btn cp-btn--primary cp-btn--block" type="submit">@UiIcon.Render("send")<span>Gửi cho người bán</span></button>
+                        </form>
+                        <dialog class="cp-dialog" id="invConfirm" aria-labelledby="invConfirmTitle" data-cp-inv-confirm>
+                            <form method="post" action="@pay/invoice/confirm">
+                                @Html.AntiForgeryToken()
+                                <div class="cp-dialog__head"><strong id="invConfirmTitle">Xác nhận hóa đơn</strong><button type="button" class="cp-dialog__close" aria-label="Đóng" data-cp-inv-confirm-close>×</button></div>
+                                <p>Quý khách xác nhận thông tin trên hóa đơn nháp đã chính xác? Sau khi đồng ý, hóa đơn sẽ được ký số và phát hành, không sửa được nữa.</p>
+                                <div class="cp-dialog__foot">
+                                    <button type="button" class="cp-btn cp-btn--ghost" data-cp-inv-confirm-close>Xem lại</button>
+                                    <button type="submit" class="cp-btn cp-btn--primary">@UiIcon.Render("circle-check")<span>Đồng ý</span></button>
+                                </div>
+                            </form>
+                        </dialog>
+                        <script>
+                            (() => {
+                                const dialog = document.querySelector("[data-cp-inv-confirm]");
+                                document.querySelector("[data-cp-inv-confirm-open]").addEventListener("click", () => dialog.showModal());
+                                dialog.querySelectorAll("[data-cp-inv-confirm-close]").forEach(b => b.addEventListener("click", () => dialog.close()));
+                                dialog.querySelector("form").addEventListener("submit", e => { e.submitter && (e.submitter.disabled = true); });
+                                document.querySelector("[data-cp-inv-wrong-open]").addEventListener("click", e => {
+                                    const form = document.querySelector("[data-cp-inv-wrong]");
+                                    form.hidden = false; e.currentTarget.hidden = true; form.querySelector("textarea").focus();
+                                });
+                            })();
+                        </script>
+                    }
+                    @if (!draft)
+                    {
                     <button type="button" class="cp-btn cp-btn--primary cp-btn--block" data-cp-inv-download-open>@UiIcon.Render("download")<span>Tải hóa đơn PDF</span></button>
+                    }
                     <form method="post" action="@pay/invoice/download" class="cp-pay__invoice" hidden data-cp-invoice-lookup data-cp-inv-download>
                         @Html.AntiForgeryToken()
                         <div class="cp-field">
@@ -187,6 +240,13 @@
                                     canvas.width = Math.floor(viewport.width); canvas.height = Math.floor(viewport.height);
                                     pages.appendChild(canvas);
                                     await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+                                    // INVOICE-DRAFT-CONFIRM: a draft carries "BẢN NHÁP" across each page, kept in the full-screen view too.
+                                    if (pages.classList.contains("cp-pay__inv-pages--draft")) {
+                                        const ctx = canvas.getContext("2d"), size = Math.round(canvas.width / 9);
+                                        ctx.save(); ctx.translate(canvas.width / 2, canvas.height / 2); ctx.rotate(-Math.PI / 6);
+                                        ctx.font = "800 " + size + "px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+                                        ctx.fillStyle = "rgba(220, 38, 38, .18)"; ctx.fillText("BẢN NHÁP", 0, 0); ctx.restore();
+                                    }
                                 }
                                 status.remove();
                                 const full = document.querySelector("[data-cp-inv-full]"), body = full.querySelector("[data-cp-inv-full-body]");

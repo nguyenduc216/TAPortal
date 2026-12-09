@@ -145,6 +145,18 @@ public static class OrderInvoiceStatus
     public const string None = "NONE", Pending = "PENDING", Issued = "ISSUED", Failed = "FAILED", Draft = "DRAFT";
 }
 
+/// <summary>
+/// dbo.CustomerOrders.InvoiceBuyerCheck (INVOICE-DRAFT-CONFIRM, operator 2026-12-09, migration 107). A draft made on purpose
+/// ("xuất hóa đơn nháp") waits for the buyer: the payment page shows it and the buyer confirms it is correct (then it is signed)
+/// or says what is wrong (then the seller fixes it). Null: no check (drafts left because signing failed, older orders).
+/// </summary>
+public static class InvoiceBuyerChecks
+{
+    public const string Waiting = "WAITING", Confirmed = "CONFIRMED", Disputed = "DISPUTED";
+    /// <summary>Longest note the buyer can leave when the draft is wrong.</summary>
+    public const int NoteMax = 500;
+}
+
 /// <param name="AmountBeforeTax">The line's stored amount before tax and <paramref name="TaxAmount"/> its tax (dbo.CustomerOrderLines): with prices that include VAT they are not quantity × price.</param>
 public sealed record OrderInvoiceLine(int LineNumber, string ItemName, string? UnitName, decimal Quantity, decimal UnitPrice, string TaxRateCode,
     decimal? AmountBeforeTax = null, decimal? TaxAmount = null);
@@ -177,6 +189,16 @@ public interface IOrderInvoiceStore
     /// new invoice code so a later invoice never reuses the deleted draft's key. False when the order is no longer a draft.
     /// </summary>
     Task<bool> DraftRemovedAsync(Guid customerId, Guid orderId, string newInvoiceCode, CancellationToken ct = default);
+    /// <summary>
+    /// INVOICE-DRAFT-CONFIRM: a draft made on purpose now waits for the buyer's check (<see cref="InvoiceBuyerChecks.Waiting"/>);
+    /// an earlier announcement of a deleted draft is forgotten so this draft is announced too.
+    /// </summary>
+    Task AwaitBuyerCheckAsync(Guid customerId, Guid orderId, CancellationToken ct = default) => Task.CompletedTask;
+    /// <summary>
+    /// INVOICE-DRAFT-CONFIRM: the buyer's answer on a draft still waiting (or said to be wrong, when confirming after all):
+    /// CONFIRMED, or DISPUTED with <paramref name="note"/>; kept in the order history. False when the order is no longer such a draft.
+    /// </summary>
+    Task<bool> BuyerCheckAsync(Guid customerId, Guid orderId, bool confirmed, string? note, CancellationToken ct = default) => Task.FromResult(false);
     /// <summary>Leaves the order PENDING and tries again from <paramref name="nextAttemptAt"/>.</summary>
     Task RetryLaterAsync(Guid customerId, Guid orderId, DateTime nextAttemptAt, string error, CancellationToken ct = default);
     Task FailAsync(Guid customerId, Guid orderId, string error, CancellationToken ct = default);
@@ -352,8 +374,7 @@ public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi in
             {
                 return await NotIssued(customerId, orderId, job, manual, ex, now.UtcDateTime, ct, settings.Info);
             }
-            return await Draft(customerId, orderId, job, manual, ct, OrderInvoiceRules.ManualDraftNote(settings.Info),
-                $"Đã tạo hóa đơn nháp trên {settings.Info.Name}, chờ duyệt và ký số thủ công.");
+            return await ManualDraft(customerId, orderId, job, manual, ct, settings.Info);
         }
         OrderInvoiceIssued result;
         try
@@ -452,7 +473,7 @@ public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi in
             else if (settings.Mode == InvoiceIssueModes.Draft)
             {
                 await easyInvoice.ImportDraftAsync(login, pattern, xml, job.InvoiceCode, ct);
-                return await Draft(customerId, orderId, job, manual, ct, OrderInvoiceRules.ManualDraftNote(p), $"Đã tạo hóa đơn nháp trên {p.Name}, chờ duyệt và ký số thủ công.");
+                return await ManualDraft(customerId, orderId, job, manual, ct, p);
             }
             else
             {
@@ -514,6 +535,32 @@ public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi in
             return new(OrderInvoiceStatus.None, "Đơn không còn ở trạng thái hóa đơn nháp.");
         logger.LogInformation("ORDER_INVOICE_DRAFT_REMOVED order={OrderNo} code={Code}", orderNo, invoiceCode);
         return new(OrderInvoiceStatus.None, $"Đã hủy hóa đơn nháp trên {p.Name}. Đơn chuyển sang không xuất hóa đơn; bấm Xuất hóa đơn nếu cần xuất lại.");
+    }
+
+    /// <summary>
+    /// INVOICE-DRAFT-CONFIRM (operator 2026-12-09): the buyer pressed "Xác nhận hóa đơn chính xác" on the payment page and agreed.
+    /// The answer is recorded first; then the draft is signed and issued as the seller's "Ký và xuất hóa đơn từ bản nháp" does
+    /// (EasyInvoice signs the unsigned invoice with the same key). When it cannot be signed here (no remote signature, or a
+    /// provider through the payment partner), the order stays a draft marked confirmed, for the seller to sign at the provider.
+    /// Null when the order is not a draft waiting for the buyer.
+    /// </summary>
+    public async Task<OrderInvoiceOutcome?> BuyerConfirmAsync(Guid customerId, Guid orderId, CancellationToken ct = default)
+    {
+        if (!await store.BuyerCheckAsync(customerId, orderId, confirmed: true, null, ct)) return null;
+        var settings = await store.SettingsAsync(customerId, ct);
+        if (settings.Info.ViaPartner)
+            return new(OrderInvoiceStatus.Draft, $"Người mua đã xác nhận hóa đơn nháp. Ký và phát hành bản nháp trên {settings.Info.Short}.");
+        var result = await IssueAsync(customerId, orderId, manual: true, ct, InvoiceIssueModes.Signed);
+        if (!result.Issued) logger.LogWarning("ORDER_INVOICE_CONFIRMED_NOT_SIGNED order={Order} status={Status}", orderId, result.Status);
+        return result;
+    }
+
+    /// <summary>A draft made on purpose: stored as DRAFT and, when it is new (not an earlier draft again), waiting for the buyer's check.</summary>
+    private async Task<OrderInvoiceOutcome> ManualDraft(Guid customerId, Guid orderId, OrderInvoiceJob job, bool manual, CancellationToken ct, CustomerInvoiceProvider p)
+    {
+        var outcome = await Draft(customerId, orderId, job, manual, ct, OrderInvoiceRules.ManualDraftNote(p), $"Đã tạo hóa đơn nháp trên {p.Name}, chờ người mua xác nhận rồi ký số.");
+        if (!job.FromDraft) await store.AwaitBuyerCheckAsync(customerId, orderId, ct);
+        return outcome;
     }
 
     private Task<OrderInvoiceOutcome> Draft(Guid customerId, Guid orderId, OrderInvoiceJob job, bool manual, CancellationToken ct, CustomerInvoiceProvider p) =>
