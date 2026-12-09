@@ -16,8 +16,8 @@ D. Admin CRUD: NOT_APPLICABLE (TAPortal.Web chỉ build lại vì Integrations �
 E. Changed Files: xem `.codec/changes/INVOICE-DRAFT-CONFIRM-CHG-20261209T160453Z-EE4A36.md`.
 F. Database: migration 107 + verify 199 + rollback 200; EXECUTED 2026-12-09T16:28:20Z, VERIFY PASS (dry-run có rollback đạt trước).
 G. Build & Tests: Release build 0 lỗi; Safe tests 1169/1169 PASS; codec unittest OK; codec validate FAIL (F2, có sẵn); git diff --check OK.
-H. Admin Publish: NOT_RUN (chờ operator đồng ý deploy).
-I. Customer Publish: NOT_RUN (chờ operator đồng ý deploy).
+H. Admin Publish: portal DEPLOYED, artifact 2979ab3f…, health 200.
+I. Customer Publish: invoice DEPLOYED artifact 5996dfda…, webhooks DEPLOYED artifact 22493910…, health 200. Source SHA ee98b5e1.
 J. Security and Acceptance: 2 action ẩn danh mới (Pay.InvoiceConfirm, Pay.InvoiceWrong) chỉ mở bằng token trang, có antiforgery và rate limit "lookup", đã thêm vào danh sách review; PDF bản nháp chỉ trả cho bản nháp chờ người mua. Không secret/PII trong Git.
 K. Git Delivery: push nhánh feature; merge main PENDING_APPROVAL.
-L. Operator Handoff: cần đồng ý chạy migration 107 và deploy invoice + portal + webhooks (thay đổi ảnh hưởng mọi doanh nghiệp dùng chế độ nháp).
+L. Operator Handoff: operator đồng ý deploy 2026-12-09. Còn lại: merge main; thử thật 1 đơn chế độ nháp; quyết định có tự ký sau X ngày không.

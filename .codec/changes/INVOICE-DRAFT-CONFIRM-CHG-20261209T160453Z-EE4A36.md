@@ -4,7 +4,7 @@
 - Change ID: `INVOICE-DRAFT-CONFIRM-CHG-20261209T160453Z-EE4A36`
 - Created UTC: 2026-12-09T16:04:53.747961+00:00
 - Tiêu đề: Hoa don nhap cho khach xac nhan truoc khi ky phat hanh
-- Trạng thái: MIGRATED (chờ deploy)
+- Trạng thái: DEPLOYED
 
 ## Yêu cầu và phạm vi
 Operator 2026-12-09: đơn chọn "xuất hóa đơn nháp" → sau khi chuyển khoản, người mua nhận link hóa đơn (cùng link trang thanh toán `/pay/<token>#invoice`), trang hiện HÓA ĐƠN NHÁP và nút "Xác nhận hóa đơn chính xác" (có hộp xác nhận "Đồng ý"). Đồng ý → hệ thống ký phát hành bản nháp và gửi lại link (cùng link, giờ hiện hóa đơn chính). Dùng chung mẫu ZNS hóa đơn, gửi 2 lần (nháp, rồi hóa đơn chính).
@@ -38,7 +38,8 @@ Mặc định đã chốt với operator: có nút "Thông tin chưa đúng" (gh
 
 ## Publish
 - Project: TACustomerPortal.Web, TAPortal.Web, TAPortal.Webhooks (Integrations đổi)
-- Trạng thái: NOT_PUBLISHED
+- Trạng thái: DEPLOYED 2026-12-09 ~16:34Z, source ee98b5e1; invoice artifact 5996dfda2dd1c6f5c4bcdd9eb48187ef4bffacf056ebcc1e21b9f2c0f4f0e0e9, portal 2979ab3fb9856c140ed1fd715227991faf0955552deed063e63d8aed7cbdd38c, webhooks 2249391037909b43c89a24dffe2aea5e4a279ea875a381163d0c5b2ba96a30d9; health HTTP 200 cả 3
+- Smoke test: app.hoadontudong.vn 302 (đăng nhập), /pay token sai 404, portal 302, webhook 200
 
 ## Git
 - Branch: feature/invoice-draft-confirm

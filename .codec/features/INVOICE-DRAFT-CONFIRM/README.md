@@ -12,4 +12,4 @@
 
 | Change ID | Ngày UTC | Nội dung | Commit SHA | Migration | Publish | Merge |
 |---|---|---|---|---|---|---|
-| `INVOICE-DRAFT-CONFIRM-CHG-20261209T160453Z-EE4A36` | 2026-12-09 | Hoa don nhap cho khach xac nhan truoc khi ky phat hanh | 0f4e55bf | EXECUTED (107) | NOT_PUBLISHED | PENDING_APPROVAL |
+| `INVOICE-DRAFT-CONFIRM-CHG-20261209T160453Z-EE4A36` | 2026-12-09 | Hoa don nhap cho khach xac nhan truoc khi ky phat hanh | ee98b5e1 | EXECUTED (107) | DEPLOYED | PENDING_APPROVAL |
