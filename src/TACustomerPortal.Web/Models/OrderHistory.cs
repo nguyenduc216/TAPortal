@@ -35,7 +35,7 @@ public static class OrderHistory
                 OrderEventKinds.BuyerNoInvoice => new(e.At, "alert-triangle","Người mua chọn không xuất hóa đơn", e.Recipient is { Length: > 0 } b2 ? $"SĐT {b2}" : who, e.Content, null, false),
                 OrderEventKinds.QrIssued => new(e.At, "qrcode", "Tạo mã QR thanh toán", who, e.Content, null, false),
                 OrderEventKinds.QrFailed => new(e.At, "alert-triangle", "Tạo mã QR không thành công", who, Join(e.Content, e.Error is null ? null : PartnerText.Scrub(e.Error)), null, true),
-                OrderEventKinds.Cancelled => new(e.At, "ban", "Hủy đơn hàng", who, null, null, false),
+                OrderEventKinds.Cancelled => new(e.At, "ban", "Hủy đơn hàng", who, e.Content is { Length: > 0 } why ? $"Lý do: {why}" : null, null, false),
                 OrderEventKinds.InvoiceRequested => new(e.At, "file-text", e.Ok ? "Yêu cầu xuất hóa đơn" : "Xuất hóa đơn không thành công", who,
                     Join(e.Content, e.Error is null ? null : PartnerText.Scrub(e.Error)), null, !e.Ok),
                 // Operator 2026-12-09: a ZNS (paid template message to the buyer's phone) is named as such, apart from the OA chat.

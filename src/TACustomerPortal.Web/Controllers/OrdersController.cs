@@ -431,13 +431,21 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
     }
 
     [HttpPost]
-    public async Task<IActionResult> Cancel(Guid id)
+    public async Task<IActionResult> Cancel(Guid id, string? reason)
     {
         if (await Current() is not { } m) return SelectCustomer();
         if (!CanManage(m)) return Forbid();
         var order = await store.OrderAsync(m.CustomerId, id);
         if (order is null) return NotFound();
-        var result = await payments.CancelAsync(m.CustomerId, await store.MerchantIdAsync(m.CustomerId), order, Actor);
+        // Operator 2026-12-09: cancelling asks why; the reason is kept in the order history.
+        var why = reason?.Trim();
+        if (string.IsNullOrEmpty(why) || why.Length < 3)
+        {
+            Flash("Vui lòng nhập lý do hủy đơn (ít nhất 3 ký tự).", error: true);
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        if (why.Length > 500) why = why[..500];
+        var result = await payments.CancelAsync(m.CustomerId, await store.MerchantIdAsync(m.CustomerId), order, Actor, why);
         Flash(result.Error ?? $"Đã hủy đơn {order.OrderNo}.", error: result.Error is not null);
         return RedirectToAction(nameof(Details), new { id });
     }

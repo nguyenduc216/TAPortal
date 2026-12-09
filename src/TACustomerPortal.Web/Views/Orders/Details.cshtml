@@ -21,6 +21,7 @@
     // the payment link is shown only once a QR exists.
     var hasQr = o.QrPayload is not null || o.PaidAmount > 0;
     var askFirstQr = canIssue && firstQr;
+    var canCancel = Model.CanManage && OrderStatus.IsOpen(o.Status) && o.PaidAmount == 0;
     // "Hoàn thành đơn hàng" (operator 2026-12-01): the buyer paid outside the QR (cash or another transfer).
     var canComplete = Model.CanManage && OrderMath.CanComplete(Model.Status) && Model.InCollection is null;
 }
@@ -145,7 +146,7 @@
                 @if (signDraft) {<button type="button" class="cp-btn cp-btn--primary" data-cp-show-dialog="draftDialog" data-cp-sign-draft-open>@UiIcon.Render("send")<span>Phát hành hóa đơn</span></button>}
                 else if (canInvoice) {<form method="post" asp-action="IssueInvoice" asp-route-id="@o.Id" onsubmit="return confirm('Xuất hóa đơn điện tử cho đơn @o.OrderNo? Hóa đơn được ký và gửi cơ quan thuế.')"><button class="cp-btn cp-btn--primary" type="submit">@UiIcon.Render("send")<span>@(o.InvoiceStatus is OrderInvoiceStatus.Failed or OrderInvoiceStatus.Draft ? "Xuất lại hóa đơn" : "Xuất hóa đơn")</span></button></form>}
                 @if (canComplete) {<button class="cp-btn cp-btn--primary" type="button" data-cp-show-dialog="completeDialog" data-cp-complete-open>@UiIcon.Render("circle-check")<span>Hoàn thành đơn</span></button>}
-                @if (Model.CanManage && OrderStatus.IsOpen(o.Status) && o.PaidAmount == 0) {<form method="post" asp-action="Cancel" asp-route-id="@o.Id" style="margin-left:auto" onsubmit="return confirm('Hủy đơn @o.OrderNo? Mã QR sẽ không còn dùng được.')"><button class="cp-btn cp-btn--danger" type="submit">@UiIcon.Render("ban")<span>Hủy đơn</span></button></form>}
+                @if (canCancel) {<button class="cp-btn cp-btn--danger" type="button" style="margin-left:auto" data-cp-show-dialog="cancelDialog">@UiIcon.Render("ban")<span>Hủy đơn</span></button>}
             </div>
         </section>
         <section class="cp-card">
@@ -309,6 +310,24 @@
             <div class="cp-dialog__foot">
                 <button type="button" class="cp-btn cp-btn--ghost" data-cp-dialog-close>Để sau</button>
                 <button type="submit" class="cp-btn cp-btn--primary" data-cp-complete-submit>@UiIcon.Render("circle-check")<span>Xác nhận hoàn thành</span></button>
+            </div>
+        </form>
+    </dialog>
+}
+@if (canCancel)
+{
+    <dialog class="cp-dialog" id="cancelDialog" aria-labelledby="cancelDialogTitle">
+        <div class="cp-dialog__head"><strong id="cancelDialogTitle">Hủy đơn @o.OrderNo</strong><button type="button" class="cp-dialog__close" data-cp-dialog-close aria-label="Đóng">×</button></div>
+        <form method="post" asp-action="Cancel" asp-route-id="@o.Id">
+            <p class="cp-muted" style="margin:0 0 12px">Sau khi hủy, mã QR của đơn không còn dùng được và đơn không mở lại được.</p>
+            <div class="cp-field">
+                <label class="cp-label" for="cancelReason">Lý do hủy đơn</label>
+                <div class="cp-input-wrap cp-input-wrap--top">@UiIcon.Render("pencil")<textarea class="cp-input" id="cancelReason" name="reason" rows="3" required minlength="3" maxlength="500" placeholder="VD: khách đổi ý, tạo nhầm đơn, sai số tiền…"></textarea></div>
+                <div class="cp-hint">Lý do được lưu trong lịch sử đơn hàng.</div>
+            </div>
+            <div class="cp-dialog__foot">
+                <button type="button" class="cp-btn cp-btn--ghost" data-cp-dialog-close>Để sau</button>
+                <button type="submit" class="cp-btn cp-btn--danger">@UiIcon.Render("ban")<span>Xác nhận hủy đơn</span></button>
             </div>
         </form>
     </dialog>

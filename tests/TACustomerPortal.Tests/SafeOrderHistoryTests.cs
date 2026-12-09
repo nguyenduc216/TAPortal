@@ -77,4 +77,15 @@ public sealed class SafeOrderHistoryTests
         Assert.Contains("nội dung không được lưu", sent.Detail);
         Assert.Equal("—", Assert.Single(items, i => i.Title == "Tạo đơn hàng").Who);
     }
+    // Operator 2026-12-09: cancelling asks for a reason, shown in the history.
+    [Fact]
+    public void ACancelledOrderShowsTheReasonGiven()
+    {
+        var order = new Order(Guid.NewGuid(), "DH261207-0001", null, null, null, null, 1_160_000m, 0, OrderStatus.Cancelled, null, null, null, null, 60,
+            T0.AddHours(1), true, "NONE", null, T0, []);
+        var data = new OrderHistoryData("Nguyễn Văn A",
+            [new(T0.AddMinutes(9), OrderEventKinds.Cancelled, "Nguyễn Văn A", null, null, null, "Khách đổi ý", true, null)], new Dictionary<long, string>(), []);
+        var cancelled = Assert.Single(OrderHistory.Build(order, OrderActivity.Empty, data), i => i.Title == "Hủy đơn hàng");
+        Assert.Equal("Lý do: Khách đổi ý", cancelled.Detail);
+    }
 }

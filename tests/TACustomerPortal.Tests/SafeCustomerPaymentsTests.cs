@@ -740,8 +740,10 @@ public sealed class SafeCustomerPaymentsTests
         store.Orders.Add((A, untouched));
         var c = Client(f);
         var token = await Token(c, "/orders");
-        await Post(c, $"/orders/cancel/{paidSome.Id}", token, new());
-        await Post(c, $"/orders/cancel/{untouched.Id}", token, new());
+        await Post(c, $"/orders/cancel/{paidSome.Id}", token, new() { ["reason"] = "Khách đổi ý" });
+        await Post(c, $"/orders/cancel/{untouched.Id}", token, new());                  // no reason: refused (operator 2026-12-09)
+        Assert.Equal(OrderStatus.Awaiting, store.Orders.Single(o => o.Order.Id == untouched.Id).Order.Status);
+        await Post(c, $"/orders/cancel/{untouched.Id}", token, new() { ["reason"] = "Khách đổi ý" });
         Assert.Equal(OrderStatus.Partial, store.Orders.Single(o => o.Order.Id == paidSome.Id).Order.Status);
         Assert.Equal(OrderStatus.Cancelled, store.Orders.Single(o => o.Order.Id == untouched.Id).Order.Status);
     }
