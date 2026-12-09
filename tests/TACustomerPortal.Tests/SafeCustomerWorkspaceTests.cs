@@ -107,6 +107,19 @@ public sealed class SafeCustomerWorkspaceTests
         Assert.Empty(missing);
     }
 
+    // Operator 2026-12-10: every field note sits in the "?" icon next to its label. customer.js moves a .cp-hint there; a
+    // note written as <small class="cp-muted"> inside a field would stay as text under the box.
+    [Fact]
+    public void FieldNotesUseTheHintThatBecomesAnIcon()
+    {
+        var src = Path.Combine(AppContext.BaseDirectory[..AppContext.BaseDirectory.IndexOf($"{Path.DirectorySeparatorChar}tests{Path.DirectorySeparatorChar}", StringComparison.Ordinal)], "src");
+        var wrong = Directory.EnumerateFiles(Path.Combine(src, "TACustomerPortal.Web", "Views"), "*.cshtml", SearchOption.AllDirectories)
+            .SelectMany(f => File.ReadAllLines(f).Select(l => (File: Path.GetFileName(f), Line: l)))
+            .Where(x => Regex.IsMatch(x.Line, "<small class=\"cp-muted\">") && !x.Line.Contains("cp-pay__line") && !x.Line.Contains("<td"))
+            .Select(x => x.File).ToList();
+        Assert.Empty(wrong);
+    }
+
     [Fact]
     public async Task EmptyAndInactiveCustomersShowExplicitStates()
     {

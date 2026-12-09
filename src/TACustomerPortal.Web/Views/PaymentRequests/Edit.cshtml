@@ -44,7 +44,7 @@
             @if (t.IsCustom)
             {
                 <div class="cp-field cp-span"><label class="cp-label" for="Html">Nội dung mẫu (HTML có mã trường)</label><div class="cp-input-wrap cp-input-wrap--top">@UiIcon.Render("file-text")<textarea class="cp-input" id="Html" name="Html" rows="16" spellcheck="false" style="font-family:ui-monospace,Consolas,monospace;font-size:12px" data-prq-html>@i.Html</textarea></div><span class="cp-error">@Html.ValidationMessage("Html")</span>
-                    <small class="cp-muted">Chỉ cần sửa khi bản xem thử đặt sai chỗ. Danh sách mã trường ở trang <a asp-action="Index">Mẫu phiếu</a>.</small></div>
+                    <div class="cp-hint">Chỉ cần sửa khi bản xem thử đặt sai chỗ. Danh sách mã trường ở trang <a asp-action="Index">Mẫu phiếu</a>.</div></div>
             }
             <input type="hidden" name="ShowLines" value="false" />
             <div class="cp-span" style="display:flex;gap:8px;flex-wrap:wrap">
