@@ -286,7 +286,7 @@ public sealed record ZaloOaOrder(Guid OrderId, Guid CustomerId, string OrderNo, 
 /// buyer, the account the order's bank receives on (VA, or the notified root account) and the QR's end.
 /// </summary>
 public sealed record ZaloOaTransferOrder(Guid OrderId, Guid CustomerId, string OrderNo, string? TaxCode, decimal Amount, decimal PaidAmount,
-    string? BuyerName, string? BuyerPhone, string? BuyerZalo, string? ReceiveAccount, DateTime? ExpiresAtUtc, string? DefaultReceiveAccount = null)
+    string? BuyerName, string? BuyerPhone, string? BuyerZalo, string? ReceiveAccount, DateTime? ExpiresAtUtc, string? DefaultReceiveAccount = null, string? ExtraPhones = null)
 {
     public decimal Remaining => Math.Max(0, Amount - PaidAmount);
 }
@@ -343,7 +343,36 @@ public sealed record ZaloOaMenuProduct(Guid ProductId, string Name, decimal Pric
 
 /// <summary>An order whose e-invoice was issued, as the chat announces it (operator 2026-12-02).</summary>
 public sealed record ZaloOaInvoice(Guid OrderId, Guid CustomerId, string OrderNo, string CompanyName, string? Token, string? BuyerPhone,
-    string? InvoiceNumber, string? LookupCode, DateTime? IssuedAtUtc, decimal Amount, string? BuyerName = null, string? BuyerZalo = null);
+    string? InvoiceNumber, string? LookupCode, DateTime? IssuedAtUtc, decimal Amount, string? BuyerName = null, string? BuyerZalo = null, string? ExtraPhones = null);
+
+/// <summary>
+/// Operator 2026-12-09: a buyer can have more Zalo numbers that also get the payment request or the e-invoice link (ZNS),
+/// stored per kind as "0912345678, 0987654321" (dbo.CustomerBuyers.ZaloPaymentPhones / ZaloInvoicePhones).
+/// </summary>
+public static class ZaloExtraPhones
+{
+    public const int Max = 5;
+
+    /// <summary>The numbers in ZNS form (84912345678), each once, at most <see cref="Max"/>.</summary>
+    public static IReadOnlyList<string> Parse(string? stored) =>
+        (stored ?? "").Split([',', ';', '\n', '/'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(NotificationCatalog.ZaloPhone).Where(p => p is not null).Cast<string>().Distinct().Take(Max).ToList();
+
+    /// <summary>What a form typed, as stored ("0912345678, 0987654321"; null when empty), or why it cannot be saved.</summary>
+    public static (string? Stored, string? Error) Normalize(string? typed)
+    {
+        var parts = (typed ?? "").Split([',', ';', '\n', '/'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var list = new List<string>();
+        foreach (var part in parts)
+        {
+            if (NotificationCatalog.ZaloPhone(part) is not string phone) return (null, $"\"{part}\" không phải số điện thoại di động (ví dụ 0912345678).");
+            var local = TemporaryPasswordZns.LocalPhone(phone);
+            if (!list.Contains(local)) list.Add(local);
+        }
+        if (list.Count > Max) return (null, $"Tối đa {Max} số.");
+        return (list.Count == 0 ? null : string.Join(", ", list), null);
+    }
+}
 
 /// <summary>
 /// Operator 2026-12-09: the parameters of the ZNS "Thanh toán thành công và hóa đơn điện tử" (template 678643 on T.A's OA,
@@ -719,8 +748,8 @@ public sealed partial class SqlZaloOaChatStore
         // Before migration 087 the table is missing: nothing to send rather than an error every few seconds.
         await using var cmd = Command(cn, $"""
 IF OBJECT_ID(N'dbo.ZaloOaInvoiceSends', N'U') IS NOT NULL
-SELECT TOP (50) {OrderColumns},o.InvoiceNumber,o.InvoiceLookupCode,o.InvoiceIssuedAt,b.Name,b.Zalo {OrderJoins}
-WHERE o.InvoiceStatus='ISSUED' AND o.InvoiceIssuedAt>=@since AND (b.Phone IS NOT NULL OR b.Zalo IS NOT NULL) AND {filter}
+SELECT TOP (50) {OrderColumns},o.InvoiceNumber,o.InvoiceLookupCode,o.InvoiceIssuedAt,b.Name,b.Zalo,b.ZaloInvoicePhones {OrderJoins}
+WHERE o.InvoiceStatus='ISSUED' AND o.InvoiceIssuedAt>=@since AND (b.Phone IS NOT NULL OR b.Zalo IS NOT NULL OR b.ZaloInvoicePhones IS NOT NULL) AND {filter}
   AND NOT EXISTS (SELECT 1 FROM dbo.ZaloOaInvoiceSends s WHERE s.OrderId=o.Id)
 ORDER BY o.InvoiceIssuedAt
 """, [.. args]);
@@ -730,7 +759,7 @@ ORDER BY o.InvoiceIssuedAt
                 list.Add(new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.IsDBNull(6) ? null : r.GetString(6), r.IsDBNull(7) ? null : r.GetString(7),
                     r.IsDBNull(8) ? null : r.GetString(8), r.IsDBNull(9) ? null : r.GetString(9),
                     r.IsDBNull(10) ? null : DateTime.SpecifyKind(r.GetDateTime(10), DateTimeKind.Utc), r.GetDecimal(4),
-                    r.IsDBNull(11) ? null : r.GetString(11), r.IsDBNull(12) ? null : r.GetString(12)));
+                    r.IsDBNull(11) ? null : r.GetString(11), r.IsDBNull(12) ? null : r.GetString(12), r.IsDBNull(13) ? null : r.GetString(13)));
         for (var i = 0; i < list.Count; i++)
             if (list[i].Token is null)
             {
@@ -847,7 +876,7 @@ ELSE BEGIN INSERT dbo.ZaloOaInvites(Token,Phone,ZaloUserId,ExpiresAt) VALUES(@t,
     {
         await using var cn = await Open(ct);
         await using var cmd = Command(cn, """
-SELECT o.Id,o.CustomerId,o.OrderNo,c.TaxCode,o.Amount,o.PaidAmount,b.Name,b.Phone,b.Zalo,
+SELECT o.Id,o.CustomerId,o.OrderNo,c.TaxCode,o.Amount,o.PaidAmount,b.Name,b.Phone,b.Zalo,b.ZaloPaymentPhones,
        COALESCE(ba.VaAccountNumber, CASE WHEN ba.IsNotifyAccountNumber=1 THEN ba.AccountNumber END),o.ExpiresAt,
        (SELECT TOP 1 COALESCE(d.VaAccountNumber, CASE WHEN d.IsNotifyAccountNumber=1 THEN d.AccountNumber END) FROM dbo.CustomerBankAccounts d
         WHERE d.CustomerId=o.CustomerId AND d.IsDefault=1 AND d.Status='ACTIVE')
@@ -860,8 +889,8 @@ WHERE o.CustomerId=@c AND o.Id=@o AND o.Status IN ('AWAITING_PAYMENT','PARTIALLY
         await using var r = await cmd.ExecuteReaderAsync(ct);
         if (!await r.ReadAsync(ct)) return null;
         string? S(int i) => r.IsDBNull(i) ? null : r.GetString(i);
-        return new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), S(3), r.GetDecimal(4), r.GetDecimal(5), S(6), S(7), S(8), S(9),
-            r.IsDBNull(10) ? null : DateTime.SpecifyKind(r.GetDateTime(10), DateTimeKind.Utc), S(11));
+        return new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), S(3), r.GetDecimal(4), r.GetDecimal(5), S(6), S(7), S(8), S(10),
+            r.IsDBNull(11) ? null : DateTime.SpecifyKind(r.GetDateTime(11), DateTimeKind.Utc), S(12), S(9));
     }
 
     public async Task<bool> MarkInvoiceSentAsync(Guid orderId, string userId, string result, CancellationToken ct = default)
@@ -1252,6 +1281,7 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         await LogAsync(customerId, orderId, OrderEventKinds.ZaloQr, actor, actorUserId, order.BuyerPhone ?? recipient, ZaloOaChatText.WithLinks(text, buttons) + WithQrPicture, error, ct);
         if (error is null) await chats.MarkOrderSentAsync(order.OrderId, user, "Người bán gửi", ct);
         else logger.LogWarning("ZALO_OA_ORDER_QR_FAILED order={Order} error={Error}", orderId, error);
+        await SendExtraTransferZnsAsync(customerId, orderId, list.Append(buyer.Phone), actorUserId, actor, ct);
         return error is null ? null : "Zalo không nhận tin: " + error;
     }
 
@@ -1279,7 +1309,7 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
             || string.IsNullOrEmpty(order.ReceiveAccount))
             why = "Đơn nhận tiền vào tài khoản khác tài khoản của mẫu yêu cầu chuyển khoản.";
         else if (order.Remaining is < TransferRequestZns.MinAmount or >= TransferRequestZns.MaxAmount) why = "Số tiền còn phải trả nằm ngoài giới hạn của Zalo (từ 2.000 đ đến dưới 500 triệu đ).";
-        else if (phone is null) why = "Khách hàng chưa có số điện thoại di động.";
+        else if (phone is null && ZaloExtraPhones.Parse(order.ExtraPhones).Count == 0) why = "Khách hàng chưa có số điện thoại di động.";
         return new(settings, order, phone, template, why);
     }
 
@@ -1300,7 +1330,35 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
             await LogAsync(customerId, orderId, OrderEventKinds.ZaloQr, actor, actorUserId, plan.Phone, null, "Không gửi tin ZNS yêu cầu chuyển khoản: " + plan.Why, ct);
             return plan.Why;
         }
-        var phone = plan.Phone!;
+        // Operator 2026-12-09: the buyer's number and each more number the buyer gave for payment requests.
+        var phones = new[] { plan.Phone }.Where(p => p is not null).Cast<string>().Concat(ZaloExtraPhones.Parse(plan.Order!.ExtraPhones)).Distinct().ToList();
+        string? first = null;
+        var sent = 0;
+        foreach (var phone in phones)
+        {
+            var error = await SendTransferZnsToAsync(plan, phone, customerId, orderId, actorUserId, actor, ct);
+            if (error is null) sent++; else first ??= error;
+        }
+        return sent > 0 ? null : first;
+    }
+
+    /// <summary>Operator 2026-12-09: after the buyer's chat got the QR, the payment request ZNS to each more number the buyer gave.</summary>
+    private async Task SendExtraTransferZnsAsync(Guid customerId, Guid orderId, IEnumerable<string?> skip, Guid? actorUserId, string? actor, CancellationToken ct)
+    {
+        var plan = await TransferPlanAsync(customerId, orderId, ct);
+        if (plan.Order is not { } order || ZaloExtraPhones.Parse(order.ExtraPhones) is not { Count: > 0 } extras) return;
+        if (plan.Why is not null)
+        {
+            await LogAsync(customerId, orderId, OrderEventKinds.ZaloQr, actor, actorUserId, null, null, "Không gửi tin ZNS yêu cầu chuyển khoản tới các số Zalo thêm: " + plan.Why, ct);
+            return;
+        }
+        var done = skip.Select(NotificationCatalog.ZaloPhone).Where(p => p is not null).ToHashSet();
+        foreach (var phone in extras.Where(p => !done.Contains(p)))
+            await SendTransferZnsToAsync(plan, phone, customerId, orderId, actorUserId, actor, ct);
+    }
+
+    private async Task<string?> SendTransferZnsToAsync(TransferPlan plan, string phone, Guid customerId, Guid orderId, Guid? actorUserId, string? actor, CancellationToken ct)
+    {
         var data = TransferRequestZns.Data(plan.Order!, phone, clock.GetUtcNow().UtcDateTime);
         var channel = plan.Settings!.Channel with { Settings = new Dictionary<string, string>(plan.Settings.Channel.Settings) { ["templateId"] = plan.TemplateId! } };
         var message = new OutboxMessage($"transfer:{orderId:N}:{Guid.NewGuid():N}", NotificationScope.System, null, NotificationChannelKind.ZaloOa, phone, null, "", data, null);
@@ -1362,10 +1420,12 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
             if (i.Token is null) continue;
             var phones = new[] { i.BuyerPhone, i.BuyerZalo }.Select(NotificationCatalog.ZaloPhone).Where(p => p is not null).Cast<string>().ToList();
             var user = phones.Select(p => users.TryGetValue(TemporaryPasswordZns.LocalPhone(p), out var u) ? u : null).FirstOrDefault(u => u is not null);
+            var extras = ZaloExtraPhones.Parse(i.ExtraPhones).Where(p => !phones.Contains(p)).ToList();
             if (user is not null)
             {
                 // Claimed before sending: a second worker or a restart never sends the same invoice twice.
                 if (!await chats.MarkInvoiceSentAsync(i.OrderId, user, "Đang gửi", ct)) continue;
+                if (template is not null) foreach (var extra in extras) if (await SendInvoiceZnsAsync(settings, template, i, extra, ct)) sent++;
                 var text = ZaloOaChatText.InvoiceCaption(i);
                 var buttons = InvoiceButtons(i.Token);
                 var error = await ReplyAsync(settings, user, text, null, ct, buttons);
@@ -1374,22 +1434,29 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
                 else logger.LogWarning("ZALO_OA_INVOICE_FAILED order={Order} error={Error}", i.OrderId, error);
                 continue;
             }
-            // Zalo's ZNS goes to the buyer's Zalo number first (the one they gave for Zalo), else their phone.
+            // Zalo's ZNS goes to the buyer's Zalo number first (the one they gave for Zalo), else their phone; then each more number.
             var phone = new[] { i.BuyerZalo, i.BuyerPhone }.Select(NotificationCatalog.ZaloPhone).FirstOrDefault(p => p is not null);
-            if (template is null || phone is null) continue;
-            var local = TemporaryPasswordZns.LocalPhone(phone);
-            if (!await chats.MarkInvoiceSentAsync(i.OrderId, "zns:" + local, "Đang gửi tin ZNS hóa đơn", ct)) continue;
-            var data = InvoiceIssuedZns.Data(i);
-            var channel = settings.Channel with { Settings = new Dictionary<string, string>(settings.Channel.Settings) { ["templateId"] = template } };
-            var message = new OutboxMessage($"invoice:{i.OrderId:N}:{Guid.NewGuid():N}", NotificationScope.System, null, NotificationChannelKind.ZaloOa, phone, null, "", data, null);
-            var (result, _) = await Dispatch.SendAsync(store, protector, transport, channel, message, ct);
-            var zError = result.Ok ? null : result.Error ?? "Gửi tin ZNS thất bại.";
-            await LogAsync(i.CustomerId, i.OrderId, OrderEventKinds.ZaloInvoice, "Tự động gửi khi xuất hóa đơn", null, local,
-                InvoiceIssuedZns.Summary(template, data, PayUrl(i.Token)), zError is null ? null : "Zalo không nhận tin ZNS: " + zError, ct);
-            if (zError is null) sent++;
-            else logger.LogWarning("ZALO_ZNS_INVOICE_FAILED order={Order} error={Error}", i.OrderId, zError);
+            var targets = (phone is null ? extras : extras.Prepend(phone)).ToList();
+            if (template is null || targets.Count == 0) continue;
+            if (!await chats.MarkInvoiceSentAsync(i.OrderId, "zns:" + TemporaryPasswordZns.LocalPhone(targets[0]), "Đang gửi tin ZNS hóa đơn", ct)) continue;
+            foreach (var target in targets) if (await SendInvoiceZnsAsync(settings, template, i, target, ct)) sent++;
         }
         return sent;
+    }
+
+    /// <summary>One ZNS "Thanh toán thành công và hóa đơn điện tử" to <paramref name="phone"/>, kept in the order history; true when sent.</summary>
+    private async Task<bool> SendInvoiceZnsAsync(ZaloOaChatSettings settings, string template, ZaloOaInvoice i, string phone, CancellationToken ct)
+    {
+        var local = TemporaryPasswordZns.LocalPhone(phone);
+        var data = InvoiceIssuedZns.Data(i);
+        var channel = settings.Channel with { Settings = new Dictionary<string, string>(settings.Channel.Settings) { ["templateId"] = template } };
+        var message = new OutboxMessage($"invoice:{i.OrderId:N}:{Guid.NewGuid():N}", NotificationScope.System, null, NotificationChannelKind.ZaloOa, phone, null, "", data, null);
+        var (result, _) = await Dispatch.SendAsync(store, protector, transport, channel, message, ct);
+        var error = result.Ok ? null : result.Error ?? "Gửi tin ZNS thất bại.";
+        await LogAsync(i.CustomerId, i.OrderId, OrderEventKinds.ZaloInvoice, "Tự động gửi khi xuất hóa đơn", null, local,
+            InvoiceIssuedZns.Summary(template, data, PayUrl(i.Token!)), error is null ? null : "Zalo không nhận tin ZNS: " + error, ct);
+        if (error is not null) logger.LogWarning("ZALO_ZNS_INVOICE_FAILED order={Order} error={Error}", i.OrderId, error);
+        return error is null;
     }
 
     private async Task SaveTokensAsync(SendResult result, (byte[]? Secret, int Version)? secret, ZaloOaChatSettings settings, CancellationToken ct)

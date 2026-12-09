@@ -786,6 +786,61 @@ public sealed class SafeZaloOaChatTests
         Assert.Contains("value=\"transfer\"", File.ReadAllText(Path.Combine(Root(), "src", "TAPortal.Web", "Views", "NotificationSettings", "Index.cshtml")));
     }
 
+    // Operator 2026-12-09: a buyer's more Zalo numbers, per kind of message: each gets its own ZNS, once, besides the buyer's own number.
+    [Fact]
+    public async Task MoreZaloNumbersOfTheBuyerEachGetThePaymentAndInvoiceZns()
+    {
+        Assert.Equal(("0912345678, 0987654321", (string?)null), ZaloExtraPhones.Normalize(" 0912 345 678 ; +84987654321, 0912345678 "));
+        Assert.NotNull(ZaloExtraPhones.Normalize("0912345678, abc").Error);
+        Assert.NotNull(ZaloExtraPhones.Normalize("0911111111,0911111112,0911111113,0911111114,0911111115,0911111116").Error);
+        Assert.Equal(["84912345678", "84987654321"], ZaloExtraPhones.Parse("0912345678, 0987654321"));
+
+        var store = new SafeNotificationTests.MemoryNotificationStore();
+        var transport = new ChatTransport();
+        var chats = new MemoryChatStore();
+        var settings = new NotificationSettings(store, new SafeNotificationTests.PlainProtector(), transport, new FixedClock(chats.Now));
+        var chat = new ZaloOaChat(store, new SafeNotificationTests.PlainProtector(), transport, chats, new FixedClock(chats.Now),
+            new ConfigurationBuilder().Build(), NullLogger<ZaloOaChat>.Instance);
+        Assert.Empty(await settings.SaveAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, true, [], new Dictionary<string, string?>
+        {
+            ["appId"] = AppId, ["appSecret"] = "s", ["refreshToken"] = "r", ["otpTemplateId"] = "674675", ["oaSecretKey"] = OaKey,
+            ["sharedTaxCodes"] = "4202032682", ["transferTemplateId"] = "676990", ["transferAccount"] = "VQRQANIFW1102", ["invoiceTemplateId"] = "678643"
+        }, [], Actor));
+        var order = new ZaloOaOrder(Guid.NewGuid(), Guid.NewGuid(), "DH261209-0003", "Tư vấn giải pháp T.A", 1_000_000m, 0m, "tok_m", "0912345678");
+        chats.Orders.Add(order);
+        chats.TransferOrders.Add(new ZaloOaTransferOrder(order.OrderId, order.CustomerId, order.OrderNo, "4202032682", 1_000_000m, 0m, "An", "0912345678", null,
+            "VQRQANIFW1102", null, ExtraPhones: "0987654321, 0912345678, 0933444555"));
+
+        // Payment link: the buyer's number and each more number (the buyer's own number listed again is sent once).
+        Assert.Null(await chat.SendOrderQrAsync(order.CustomerId, order.OrderId, ["0912345678"], "v1"));
+        Assert.Equal(["84912345678", "84987654321", "84933444555"], transport.Zns.Select(z => z.Phone));
+        Assert.All(transport.Zns, z => Assert.Equal("676990", z.Template));
+
+        // A buyer in the OA chat gets the free chat picture; the more numbers still get the ZNS.
+        transport.Zns.Clear();
+        await chats.LinkUserAsync("881", "0912345678", chats.Now.AddHours(-1));
+        Assert.Null(await chat.SendOrderQrAsync(order.CustomerId, order.OrderId, ["0912345678"], "v2"));
+        Assert.Single(transport.Chats);
+        Assert.Equal(["84987654321", "84933444555"], transport.Zns.Select(z => z.Phone));
+
+        // E-invoice link: the chat for the buyer, the invoice ZNS to each more number; an unlinked buyer: ZNS to all; once per order.
+        transport.Zns.Clear();
+        var invoice = new ZaloOaInvoice(order.OrderId, order.CustomerId, order.OrderNo, "Tư vấn giải pháp T.A", "tok_m", "0912345678", "00000009", "L9",
+            chats.Now, 1_000_000m, "An", null, "0987654321");
+        chats.Invoices.Add(invoice);
+        chats.Invoices.Add(invoice with { OrderId = Guid.NewGuid(), BuyerPhone = "0900000000", ExtraPhones = "0900000000, 0977000111" });
+        Assert.Equal(4, await chat.ProcessAsync());
+        Assert.Equal(2, transport.Chats.Count);
+        Assert.Equal(["84987654321", "84900000000", "84977000111"], transport.Zns.Select(z => z.Phone));
+        Assert.All(transport.Zns, z => Assert.Equal("678643", z.Template));
+        Assert.Equal(0, await chat.ProcessAsync());
+        Assert.Equal(3, transport.Zns.Count);
+
+        var form = File.ReadAllText(Path.Combine(Root(), "src", "TACustomerPortal.Web", "Views", "Contacts", "Edit.cshtml"));
+        Assert.Contains("asp-for=\"ZaloPaymentPhones\"", form);
+        Assert.Contains("asp-for=\"ZaloInvoicePhones\"", form);
+    }
+
     // Operator 2026-12-01: "Quan tâm Zalo OA" is step 1 of the overview's first setup, once Hóa đơn tự động has an OA.
     [Fact]
     public async Task FollowingTheOaIsTheFirstSetupStepOnceThereIsAnOa()

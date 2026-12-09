@@ -36,7 +36,7 @@ public sealed class ContactsController(ICurrentCustomerContext customer, IPaymen
         {
             Id = c.Id, Code = c.Code, Name = c.Name, LegalName = c.LegalName, TaxCode = c.TaxCode, Phone = c.Phone, Email = c.Email, Address = c.Address, Note = c.Note,
             BuyerType = c.Type, BuyerGroup = c.BuyerGroup, IdentityNumber = c.IdentityNumber, Zalo = c.Zalo, BankName = c.BankName, BankAccountNumber = c.BankAccountNumber,
-            BankAccountName = c.BankAccountName
+            BankAccountName = c.BankAccountName, ZaloPaymentPhones = c.ZaloPaymentPhones, ZaloInvoicePhones = c.ZaloInvoicePhones
         });
     }
 
@@ -80,6 +80,7 @@ public sealed class ContactsController(ICurrentCustomerContext customer, IPaymen
             {
                 // A new contact's id is found by its code (unique per company).
                 var savedId = input.Id != Guid.Empty ? input.Id : (await store.ContactsAsync(m.CustomerId)).FirstOrDefault(c => c.Code == contact.Code)?.Id;
+                if (savedId is Guid zaloOwner) await store.SaveContactZaloPhonesAsync(m.CustomerId, zaloOwner, input.ZaloPaymentPhones, input.ZaloInvoicePhones);
                 if (savedId is Guid logoOwner)
                 {
                     if (image is not null) await logos.SaveLogoAsync(m.CustomerId, logoOwner, image, Actor);
@@ -119,6 +120,14 @@ public sealed class ContactsController(ICurrentCustomerContext customer, IPaymen
         input.Phone = Revalidate(input, nameof(input.Phone), PhoneDigits(input.Phone) ?? Blank(input.Phone));
         // Zalo holds a number or a Zalo name: a number is kept as its digits, a name only trimmed.
         input.Zalo = PhoneDigits(input.Zalo) ?? Blank(input.Zalo);
+        // Operator 2026-12-09: more Zalo numbers per kind of message, kept as "0912345678, 0987654321".
+        foreach (var (key, typed) in new[] { (nameof(input.ZaloPaymentPhones), input.ZaloPaymentPhones), (nameof(input.ZaloInvoicePhones), input.ZaloInvoicePhones) })
+        {
+            var (stored, error) = TAPortal.Integrations.Notifications.ZaloExtraPhones.Normalize(typed);
+            if (error is not null) ModelState.AddModelError(key, error);
+            else if (key == nameof(input.ZaloPaymentPhones)) input.ZaloPaymentPhones = stored;
+            else input.ZaloInvoicePhones = stored;
+        }
         input.IdentityNumber = Revalidate(input, nameof(input.IdentityNumber), Blank(input.IdentityNumber)?.Replace(" ", ""));
         input.BankAccountNumber = Revalidate(input, nameof(input.BankAccountNumber), Blank(input.BankAccountNumber)?.Replace(" ", ""));
         switch (input.BuyerType)

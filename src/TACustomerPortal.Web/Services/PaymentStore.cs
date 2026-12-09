@@ -22,7 +22,7 @@ public static class BankStatus
 
 public sealed record Contact(Guid Id, string Code, string Name, string? LegalName, string? TaxCode, string? Phone, string? Email, string? Address, string? Note, bool IsActive,
     string? BuyerType = null, string? BuyerGroup = null, string? IdentityNumber = null, string? Zalo = null, string? BankName = null, string? BankAccountNumber = null,
-    string? BankAccountName = null)
+    string? BankAccountName = null, string? ZaloPaymentPhones = null, string? ZaloInvoicePhones = null)
 {
     /// <summary>Stored type, or for rows saved before the type existed: a tax code ⇒ business, otherwise a retail customer.</summary>
     public string Type => BuyerTypes.Normalize(BuyerType) ?? (TaxCode is null ? BuyerTypes.Individual : BuyerTypes.Business);
@@ -148,6 +148,8 @@ public interface IPaymentStore
     Task<Contact?> ContactAsync(Guid customerId, Guid id);
     /// <summary>Insert (Id empty) or update. False when the code is already used by another contact of this customer.</summary>
     Task<bool> SaveContactAsync(Guid customerId, Contact contact, Guid actor);
+    /// <summary>Operator 2026-12-09: the buyer's more Zalo numbers for payment requests and for the e-invoice link (stored form).</summary>
+    Task SaveContactZaloPhonesAsync(Guid customerId, Guid contactId, string? paymentPhones, string? invoicePhones) => Task.CompletedTask;
     Task SetContactActiveAsync(Guid customerId, Guid id, bool active, Guid actor);
 
     Task<IReadOnlyList<Order>> OrdersAsync(Guid customerId);
@@ -302,9 +304,17 @@ WHERE CustomerId=@c AND (IsDefault=1 OR Id=@id)
     }
 
     // ---- contacts -----------------------------------------------------------------------------------------
-    private const string ContactColumns = "Id,Code,Name,LegalName,TaxCode,Phone,Email,Address,Note,IsActive,BuyerType,BuyerGroup,IdentityNumber,Zalo,BankName,BankAccountNumber,BankAccountName";
+    private const string ContactColumns = "Id,Code,Name,LegalName,TaxCode,Phone,Email,Address,Note,IsActive,BuyerType,BuyerGroup,IdentityNumber,Zalo,BankName,BankAccountNumber,BankAccountName,ZaloPaymentPhones,ZaloInvoicePhones";
     private static Contact ReadContact(SqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), S(r, 3), S(r, 4), S(r, 5), S(r, 6), S(r, 7), S(r, 8), r.GetBoolean(9),
-        S(r, 10), S(r, 11), S(r, 12), S(r, 13), S(r, 14), S(r, 15), S(r, 16));
+        S(r, 10), S(r, 11), S(r, 12), S(r, 13), S(r, 14), S(r, 15), S(r, 16), S(r, 17), S(r, 18));
+
+    public async Task SaveContactZaloPhonesAsync(Guid customerId, Guid contactId, string? paymentPhones, string? invoicePhones)
+    {
+        await using var cn = await Open();
+        await using var cmd = Command(cn, "UPDATE dbo.CustomerBuyers SET ZaloPaymentPhones=@pay,ZaloInvoicePhones=@inv WHERE CustomerId=@c AND Id=@id AND IsDeleted=0",
+            ("@c", customerId), ("@id", contactId), ("@pay", paymentPhones), ("@inv", invoicePhones));
+        await cmd.ExecuteNonQueryAsync();
+    }
 
     public async Task<IReadOnlyList<Contact>> ContactsAsync(Guid customerId)
     {

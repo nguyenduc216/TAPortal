@@ -71,6 +71,14 @@ public sealed class ContactInput
     [StringLength(100, ErrorMessage = "Zalo tối đa 100 ký tự.")]
     public string? Zalo { get; set; }
 
+    /// <summary>Operator 2026-12-09: more Zalo numbers that also get the payment link (ZNS), comma separated.</summary>
+    [StringLength(200, ErrorMessage = "Tối đa 200 ký tự.")]
+    public string? ZaloPaymentPhones { get; set; }
+
+    /// <summary>Operator 2026-12-09: more Zalo numbers that also get the e-invoice link (ZNS), comma separated.</summary>
+    [StringLength(200, ErrorMessage = "Tối đa 200 ký tự.")]
+    public string? ZaloInvoicePhones { get; set; }
+
     [StringLength(100, ErrorMessage = "Tên ngân hàng tối đa 100 ký tự.")]
     public string? BankName { get; set; }
 
