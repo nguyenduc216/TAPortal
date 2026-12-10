@@ -5,6 +5,17 @@
     var company = Model.CompanyOaId;
     var system = Model.System;
 }
+<section class="cp-card" data-cp-zns-only="@(Model.ZnsOnly ? "on" : "off")">
+    <div class="cp-card__head"><span class="cp-blob cp-blob--blue">@UiIcon.Render("send")</span><h2>Cách gửi tin Zalo cho khách hàng</h2></div>
+    <form method="post" asp-action="ZnsOnly">
+        <div class="cp-card__body">
+            <label class="cp-check"><input type="checkbox" name="znsOnly" value="true" checked="@Model.ZnsOnly" /><span><strong>Chỉ gửi qua ZNS</strong>
+                <span class="cp-muted" style="display:block">Yêu cầu thanh toán, hóa đơn điện tử và hóa đơn nháp gửi khách bằng tin ZNS (Zalo tính phí mỗi tin). Tin nhắn Zalo OA chỉ dùng khi tin ZNS không gửi được và khách đã nhắn tin với OA trong 7 ngày. Bỏ chọn: khách đã nhắn tin với OA trong 7 ngày nhận tin nhắn OA (miễn phí), khách khác nhận ZNS.</span></span></label>
+            <input type="hidden" name="znsOnly" value="false" />
+        </div>
+        <div class="cp-card__foot"><button type="submit" class="cp-btn cp-btn--primary" style="margin-left:auto">@UiIcon.Render("device-floppy")<span>Lưu</span></button></div>
+    </form>
+</section>
 <section class="cp-card" data-cp-company-oa="@(company is null ? "none" : Model.SharedOa ? "shared" : "own")">
     <div class="cp-card__head"><span class="cp-blob cp-blob--blue">@UiIcon.Render("qrcode")</span><h2>Mã QR Zalo OA gửi khách hàng</h2></div>
     <div class="cp-card__body" data-cp-oa-share>

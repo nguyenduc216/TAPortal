@@ -186,5 +186,15 @@
     "migration_status": "NOT_EXECUTED",
     "publish_status": "NOT_PUBLISHED",
     "merge_status": "PENDING_APPROVAL"
+  },
+  {
+    "change_id": "ZALO-MINI-APP-CHG-20261210T081830Z-C55781",
+    "created_at": "2026-12-10T08:18:30.116330+00:00",
+    "title": "Chi gui qua ZNS (mac dinh bat), fallback tin nhan OA khi ZNS loi",
+    "status": "PLANNED",
+    "commit_sha": null,
+    "migration_status": "NOT_EXECUTED",
+    "publish_status": "NOT_PUBLISHED",
+    "merge_status": "PENDING_APPROVAL"
   }
 ]

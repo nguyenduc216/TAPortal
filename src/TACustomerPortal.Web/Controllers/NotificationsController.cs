@@ -11,9 +11,9 @@ public sealed record NotificationsVm(CustomerMembership Customer, NotificationRe
 /// <summary>
 /// The "Zalo" section of the settings page (operator 2026-12-01): <paramref name="CompanyOaId"/> is the OA the company's buyers
 /// follow (its own OA from its Zalo OA channel, or Hóa đơn tự động's OA when <paramref name="SharedOa"/>); <paramref name="System"/>
-/// is the signed-in user's link with Hóa đơn tự động's OA.
+/// is the signed-in user's link with Hóa đơn tự động's OA. <paramref name="ZnsOnly"/>: "Chỉ gửi qua ZNS" (operator 2026-12-10, default on).
 /// </summary>
-public sealed record ZaloSection(string? CompanyOaId, bool SharedOa, ZaloOaPage System);
+public sealed record ZaloSection(string? CompanyOaId, bool SharedOa, ZaloOaPage System, bool ZnsOnly = true);
 
 // "Cài đặt thông báo" (operator decision 2026-11-05), OWNER/ADMIN only:
 // 1. Nhận thông báo từ T.A: where T.A's system channels reach this company (email, Zalo phone, Telegram chat id).
@@ -69,6 +69,20 @@ public sealed class NotificationsController(ICurrentCustomerContext customer, No
         return RedirectToAction(nameof(Index));
     }
 
+    // "Chỉ gửi qua ZNS" (operator 2026-12-10, default on): messages to the company's buyers go by ZNS, skipping the OA chat
+    // (used only when the ZNS cannot be sent); off: the free chat first for buyers who interacted with the OA in 7 days.
+    [HttpPost]
+    public async Task<IActionResult> ZnsOnly(bool znsOnly)
+    {
+        if (await Current() is not { } m) return SelectCustomer();
+        if (!CanManage(m)) return Forbid();
+        if (HttpContext.RequestServices.GetService<IZaloOaChatStore>() is not { } chats) return NotFound();
+        await chats.SetZnsOnlyAsync(m.CustomerId, znsOnly, HttpContext.RequestAborted);
+        Flash(znsOnly ? "Đã bật Chỉ gửi qua ZNS: tin gửi khách hàng đi bằng ZNS, chỉ dùng tin nhắn Zalo OA khi ZNS không gửi được."
+            : "Đã tắt Chỉ gửi qua ZNS: khách đã nhắn tin với Zalo OA trong 7 ngày nhận tin nhắn OA (miễn phí), khách khác nhận ZNS.");
+        return RedirectToAction(nameof(Index));
+    }
+
     // "Kiểm tra mẫu với Zalo" (operator 2026-12-01): reads the template typed in the Zalo OA card from Zalo and shows how its
     // parameters map onto the payment data; the company applies the mapping and saves the channel itself.
     [HttpPost]
@@ -96,10 +110,10 @@ public sealed class NotificationsController(ICurrentCustomerContext customer, No
         var ct = HttpContext.RequestAborted;
         var channels = await settings.ChannelsAsync(NotificationScope.Customer, m.CustomerId, ct);
         return new(m, await settings.RecipientsAsync(m.CustomerId, ct), channels, await settings.RecentAsync(NotificationScope.Customer, m.CustomerId, 30, ct),
-            errors, errorChannel, Zalo: await ZaloAsync(channels, ct));
+            errors, errorChannel, Zalo: await ZaloAsync(m.CustomerId, channels, ct));
     }
 
-    private async Task<ZaloSection?> ZaloAsync(IReadOnlyList<ChannelView> channels, CancellationToken ct)
+    private async Task<ZaloSection?> ZaloAsync(Guid customerId, IReadOnlyList<ChannelView> channels, CancellationToken ct)
     {
         var services = HttpContext.RequestServices;
         if (services.GetService<IZaloOaChatStore>() is not { } chats || services.GetService<TAPortal.Integrations.ZaloMiniApp.ZaloAccountService>() is not { } accounts) return null;
@@ -107,6 +121,19 @@ public sealed class NotificationsController(ICurrentCustomerContext customer, No
         var zalo = channels.FirstOrDefault(c => c.Channel == NotificationChannelKind.ZaloOa);
         var shared = zalo?.SharedOa == true;
         var own = zalo?.Settings.GetValueOrDefault("oaId") is { } id && System.Text.RegularExpressions.Regex.IsMatch(id, "^[0-9]{5,30}$") ? id : null;
-        return new(shared ? system.OaId : own, shared, system);
+        return new(shared ? system.OaId : own, shared, system, await ZnsOnlyAsync(chats, customerId, ct));
+    }
+
+    private async Task<bool> ZnsOnlyAsync(IZaloOaChatStore chats, Guid customerId, CancellationToken ct)
+    {
+        try
+        {
+            return await chats.ZnsOnlyAsync(customerId, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            HttpContext.RequestServices.GetRequiredService<ILogger<NotificationsController>>().LogWarning(ex, "Settings page: the ZNS-only setting could not be read.");
+            return true;   // the default
+        }
     }
 }

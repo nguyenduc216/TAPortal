@@ -30,3 +30,4 @@
 | `ZALO-MINI-APP-CHG-20261206T092804Z-159613` | 2026-12-06 | ZNS transfer request: template account defaults to the OA owner's default account; template 676990 configured | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `ZALO-MINI-APP-CHG-20261210T035049Z-14414D` | 2026-12-10 | Tao QR khong tu gui Zalo, hop xac nhan dung thoi han | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `ZALO-MINI-APP-CHG-20261210T065640Z-5E8597` | 2026-12-10 | ZNS so tien chi gom chu so, sua loi -1124 price invalid format | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `ZALO-MINI-APP-CHG-20261210T081830Z-C55781` | 2026-12-10 | Chi gui qua ZNS (mac dinh bat), fallback tin nhan OA khi ZNS loi | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |

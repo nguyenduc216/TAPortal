@@ -74,8 +74,11 @@ public sealed class SafeZaloOaChatTests
         public List<(string User, string Text, string? Image)> Chats { get; } = [];
         /// <summary>ZNS sent (the OTP): phone, template, data.</summary>
         public List<(string Phone, string? Template, IReadOnlyDictionary<string, string>? Data)> Zns { get; } = [];
+        /// <summary>Zalo refusing every ZNS (operator 2026-12-10: "Chỉ gửi qua ZNS" then falls back to the chat).</summary>
+        public bool FailZns { get; set; }
         public Task<SendResult> SendAsync(NotificationChannel channel, IReadOnlyDictionary<string, string> secrets, OutboxMessage message, CancellationToken ct)
         {
+            if (FailZns) return Task.FromResult(new SendResult(false, "Zalo -124: no balance"));
             Zns.Add((message.Recipient, channel.Settings.GetValueOrDefault("templateId"), message.TemplateData));
             return Task.FromResult(new SendResult(true));
         }
@@ -223,6 +226,14 @@ public sealed class SafeZaloOaChatTests
         public Task<IReadOnlyList<ZaloOaInvoice>> IssuedInvoicesAsync(DateTime sinceUtc, IReadOnlySet<string> taxCodes, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<ZaloOaInvoice>>(Invoices.Where(i => !InvoiceSent.ContainsKey(i.OrderId)).ToList());
         public Task<bool> MarkInvoiceSentAsync(Guid orderId, string userId, string result, CancellationToken ct = default) => Task.FromResult(InvoiceSent.TryAdd(orderId, userId));
+        /// <summary>Companies with "Chỉ gửi qua ZNS" on (operator 2026-12-10).</summary>
+        public HashSet<Guid> ZnsOnly { get; } = [];
+        public Task<bool> ZnsOnlyAsync(Guid customerId, CancellationToken ct = default) => Task.FromResult(ZnsOnly.Contains(customerId));
+        public Task SetZnsOnlyAsync(Guid customerId, bool znsOnly, CancellationToken ct = default)
+        {
+            if (znsOnly) ZnsOnly.Add(customerId); else ZnsOnly.Remove(customerId);
+            return Task.CompletedTask;
+        }
         public List<ZaloOaTransferOrder> TransferOrders { get; } = [];
         public Task<ZaloOaTransferOrder?> TransferOrderAsync(Guid customerId, Guid orderId, CancellationToken ct = default) =>
             Task.FromResult(TransferOrders.FirstOrDefault(o => o.CustomerId == customerId && o.OrderId == orderId));
@@ -778,6 +789,78 @@ public sealed class SafeZaloOaChatTests
         var view = File.ReadAllText(Path.Combine(Root(), "src", "TACustomerPortal.Web", "Views", "Orders", "Details.cshtml"));
         Assert.Contains("ZaloOaChatText.TransferZnsNote(zaloZnsPhone)", view);
         Assert.Contains("value=\"transfer\"", File.ReadAllText(Path.Combine(Root(), "src", "TAPortal.Web", "Views", "NotificationSettings", "Index.cshtml")));
+    }
+
+    [Fact]
+    public async Task ZnsOnlySkipsTheOaChatAndFallsBackToItWhenTheZnsFails()
+    {
+        // Operator 2026-12-10: "Chỉ gửi qua ZNS" (default on for every company): the payment request and the e-invoice go by
+        // ZNS even to a buyer who chatted with the OA lately; the chat is used only when the ZNS fails.
+        var store = new SafeNotificationTests.MemoryNotificationStore();
+        var transport = new ChatTransport();
+        var chats = new MemoryChatStore();
+        var settings = new NotificationSettings(store, new SafeNotificationTests.PlainProtector(), transport, new FixedClock(chats.Now));
+        var chat = new ZaloOaChat(store, new SafeNotificationTests.PlainProtector(), transport, chats, new FixedClock(chats.Now),
+            new ConfigurationBuilder().Build(), NullLogger<ZaloOaChat>.Instance);
+        Assert.Empty(await settings.SaveAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, true, [], new Dictionary<string, string?>
+        {
+            ["appId"] = AppId, ["appSecret"] = "s", ["refreshToken"] = "r", ["otpTemplateId"] = "674675", ["oaSecretKey"] = OaKey,
+            ["sharedTaxCodes"] = "4202032682", ["transferTemplateId"] = "676990", ["transferAccount"] = "VQRQANIFW1102", ["invoiceTemplateId"] = "678643"
+        }, [], Actor));
+        var company = Guid.NewGuid();
+        await chat.SetZnsOnlyAsync(company, true);
+        Assert.True(await chat.ZnsOnlyAsync(company));
+        await chats.LinkUserAsync("881", "0912345678", chats.Now.AddHours(-1));                      // inside the 7-day window
+        var order = new ZaloOaOrder(Guid.NewGuid(), company, "DH261210-0001", "Công ty A", 2_500_000m, 0m, "tok_q", "0912345678");
+        chats.Orders.Add(order);
+        chats.TransferOrders.Add(new ZaloOaTransferOrder(order.OrderId, company, order.OrderNo, "4202032682", 2_500_000m, 0m, "An",
+            "0912345678", null, "VQRQANIFW1102", new DateTime(2026, 12, 12, 5, 0, 0, DateTimeKind.Utc)));
+
+        // Payment request: the ZNS, no chat.
+        Assert.Null(await chat.SendOrderQrAsync(company, order.OrderId, ["0912345678"], "v1"));
+        Assert.Equal(("84912345678", "676990"), (Assert.Single(transport.Zns).Phone, transport.Zns[0].Template));
+        Assert.Empty(transport.Chats);
+
+        // The ZNS fails: the chat picture goes instead.
+        transport.FailZns = true;
+        Assert.Null(await chat.SendOrderQrAsync(company, order.OrderId, ["0912345678"], "v2"));
+        Assert.Equal("881", Assert.Single(transport.Chats).User);
+        // The ZNS fails for a buyer the OA cannot chat with: nothing else to try, the error comes back.
+        chats.Users["881"] = ("0912345678", chats.Now.AddDays(-8));
+        Assert.NotNull(await chat.SendOrderQrAsync(company, order.OrderId, ["0912345678"], "v3"));
+        Assert.Single(transport.Chats);
+        chats.Users["881"] = ("0912345678", chats.Now.AddHours(-1));
+
+        // Off: the free chat first again.
+        transport.FailZns = false;
+        await chat.SetZnsOnlyAsync(company, false);
+        Assert.Null(await chat.SendOrderQrAsync(company, order.OrderId, ["0912345678"], "v4"));
+        Assert.Equal(2, transport.Chats.Count);
+        Assert.Single(transport.Zns);
+        chats.Orders.Clear();                                                                         // no auto QR in the invoice runs below
+
+        // Issued invoice, on: the ZNS to the buyer in the chat; failing: the chat.
+        await chat.SetZnsOnlyAsync(company, true);
+        var invoice = new ZaloOaInvoice(Guid.NewGuid(), company, "DH261210-0002", "Công ty A", "tok_i", "0912345678", "00000126", "A1B2C3D4E5",
+            new DateTime(2026, 12, 1, 2, 30, 0, DateTimeKind.Utc), 1_000_000m, "An");
+        chats.Invoices.Add(invoice);
+        Assert.Equal(1, await chat.ProcessAsync());
+        Assert.Equal(("84912345678", "678643"), (transport.Zns[^1].Phone, transport.Zns[^1].Template));
+        Assert.Equal(2, transport.Chats.Count);
+        Assert.Equal("zns:0912345678", chats.InvoiceSent[invoice.OrderId]);
+        transport.FailZns = true;
+        var second = invoice with { OrderId = Guid.NewGuid(), OrderNo = "DH261210-0003", Token = "tok_j" };
+        chats.Invoices.Add(second);
+        Assert.Equal(1, await chat.ProcessAsync());
+        Assert.Equal(3, transport.Chats.Count);
+        Assert.Contains("DH261210-0003", transport.Chats[^1].Text);
+        Assert.Equal(0, await chat.ProcessAsync());                                                  // once only
+
+        // Settings page: the "Chỉ gửi qua ZNS" box, ticked by default; the migration defaults every company to on.
+        var card = File.ReadAllText(Path.Combine(Root(), "src", "TACustomerPortal.Web", "Views", "Notifications", "_ZaloOaCards.cshtml"));
+        Assert.Contains("asp-action=\"ZnsOnly\"", card);
+        Assert.Contains("Chỉ gửi qua ZNS", card);
+        Assert.Contains("DEFAULT (1)", File.ReadAllText(Path.Combine(Root(), "database", "migrations", "108-zalo-zns-only.sql")));
     }
 
     // Operator 2026-12-09: a buyer's more Zalo numbers, per kind of message: each gets its own ZNS, once, besides the buyer's own number.

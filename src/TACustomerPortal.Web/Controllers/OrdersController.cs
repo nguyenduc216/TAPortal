@@ -167,7 +167,9 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
             var zaloBuyer = await ZaloBuyerAsync(contact);
             ViewData["ZaloBuyer"] = zaloBuyer;
             // Operator 2026-12-05: a buyer the OA cannot chat with may still get the ZNS "Yêu cầu chuyển khoản".
-            if (zaloBuyer.State is not (ZaloOaBuyerState.Open or ZaloOaBuyerState.Off)) ViewData["ZaloZnsPhone"] = await ZaloZnsPhoneAsync(m.CustomerId, order.Id);
+            // Operator 2026-12-10 "Chỉ gửi qua ZNS": with it on, the ZNS goes first even when the OA could chat.
+            if (zaloBuyer.State is not (ZaloOaBuyerState.Open or ZaloOaBuyerState.Off) || zaloBuyer.State == ZaloOaBuyerState.Open && await ZaloZnsOnlyAsync(m.CustomerId))
+                ViewData["ZaloZnsPhone"] = await ZaloZnsPhoneAsync(m.CustomerId, order.Id);
         }
         var activity = await store.OrderActivityAsync(m.CustomerId, order.Id);
         // Operator 2026-12-02: the order's history (who, when, messages sent to the buyer and their text), folded on the page.
@@ -196,6 +198,19 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         {
             HttpContext.RequestServices.GetService<ILogger<OrdersController>>()?.LogWarning(ex, "Order page: the buyer's Zalo state could not be read.");
             return new(ZaloOaBuyerState.Off);
+        }
+    }
+
+    private async Task<bool> ZaloZnsOnlyAsync(Guid customerId)
+    {
+        try
+        {
+            return HttpContext.RequestServices.GetService<ZaloOaChat>() is { } chat && await chat.ZnsOnlyAsync(customerId, HttpContext.RequestAborted);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            HttpContext.RequestServices.GetService<ILogger<OrdersController>>()?.LogWarning(ex, "Order page: the ZNS-only setting could not be read.");
+            return false;
         }
     }
 
@@ -228,13 +243,25 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         var contact = order.ContactId is Guid c ? await store.ContactAsync(m.CustomerId, c) : null;
         string? error;
         string? znsPhone = null;
+        var fellBack = false;
         try
         {
+            ZaloOaBuyerState? state = null;
             if (HttpContext.RequestServices.GetService<ZaloOaChat>() is not { } chat) error = "Chưa bật Zalo OA.";
             // Operator 2026-12-05: the OA cannot chat with this buyer, so the ZNS "Yêu cầu chuyển khoản" goes instead when it applies.
-            else if ((await chat.BuyerAsync([contact?.Zalo, contact?.Phone], HttpContext.RequestAborted)).State is not (ZaloOaBuyerState.Open or ZaloOaBuyerState.Off)
+            // Operator 2026-12-10 "Chỉ gửi qua ZNS" (default on): the ZNS goes first anyway; the chat only when the ZNS failed.
+            else if (((state = (await chat.BuyerAsync([contact?.Zalo, contact?.Phone], HttpContext.RequestAborted)).State) is not (ZaloOaBuyerState.Open or ZaloOaBuyerState.Off)
+                    || state == ZaloOaBuyerState.Open && await chat.ZnsOnlyAsync(m.CustomerId, HttpContext.RequestAborted))
                 && (znsPhone = await chat.TransferZnsPhoneAsync(m.CustomerId, order.Id, HttpContext.RequestAborted)) is not null)
+            {
                 error = await chat.SendOrderTransferZnsAsync(m.CustomerId, order.Id, HttpContext.RequestAborted, Actor);
+                if (error is not null && state == ZaloOaBuyerState.Open
+                    && await chat.SendOrderQrAsync(m.CustomerId, order.Id, [contact?.Zalo, contact?.Phone], QrPicture.Version(order.QrPayload, status), HttpContext.RequestAborted, Actor, tryZns: false) is null)
+                {
+                    error = null;
+                    fellBack = true;
+                }
+            }
             else error = await chat.SendOrderQrAsync(m.CustomerId, order.Id, [contact?.Zalo, contact?.Phone], QrPicture.Version(order.QrPayload, status), HttpContext.RequestAborted, Actor);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -242,7 +269,8 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
             HttpContext.RequestServices.GetService<ILogger<OrdersController>>()?.LogWarning(ex, "SendZalo failed for an order.");
             error = "Không gửi được qua Zalo. Vui lòng thử lại.";
         }
-        Flash(error ?? (znsPhone is not null ? $"Đã gửi tin ZNS \"Yêu cầu chuyển khoản\" đơn {order.OrderNo} tới Zalo số {znsPhone}." : $"Đã gửi ảnh mã QR đơn {order.OrderNo} vào Zalo của khách."), error: error is not null);
+        Flash(error ?? (fellBack ? $"Tin ZNS không gửi được, đã gửi ảnh mã QR đơn {order.OrderNo} qua tin nhắn Zalo OA thay thế."
+            : znsPhone is not null ? $"Đã gửi tin ZNS \"Yêu cầu chuyển khoản\" đơn {order.OrderNo} tới Zalo số {znsPhone}." : $"Đã gửi ảnh mã QR đơn {order.OrderNo} vào Zalo của khách."), error: error is not null);
         return RedirectToAction(nameof(Details), new { id });
     }
 

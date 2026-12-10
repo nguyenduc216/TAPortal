@@ -233,6 +233,9 @@ public static partial class ZaloOaChatText
     };
 
     /// <summary>Operator 2026-12-05: the order page note when "Gửi QR qua Zalo" sends the ZNS "Yêu cầu chuyển khoản" instead of a chat message.</summary>
+    /// <summary>Operator 2026-12-10 "Chỉ gửi qua ZNS": kept in the order history when the ZNS failed and the OA chat is used instead.</summary>
+    public const string ZnsFallbackNote = "Tin ZNS không gửi được: gửi tin nhắn Zalo OA thay thế (khách đã nhắn tin với OA trong 7 ngày).";
+
     public static string TransferZnsNote(string phone) =>
         $"Khách chưa nhắn tin với Zalo OA của Hóa đơn tự động: hệ thống gửi tin ZNS \"Yêu cầu chuyển khoản\" (mã QR và nút Chuyển khoản ngay) tới Zalo số {phone}.";
 
@@ -506,6 +509,12 @@ public interface IZaloOaChatStore
     Task<string?> IssueInviteAsync(string phone, string userId, DateTime expiresUtc, CancellationToken ct = default) => Task.FromResult<string?>(null);
     /// <summary>An open order with a QR, for the ZNS "Yêu cầu chuyển khoản"; null when not open.</summary>
     Task<ZaloOaTransferOrder?> TransferOrderAsync(Guid customerId, Guid orderId, CancellationToken ct = default) => Task.FromResult<ZaloOaTransferOrder?>(null);
+    /// <summary>
+    /// Operator 2026-12-10 "Chỉ gửi qua ZNS" (dbo.Customers.ZaloZnsOnly, migration 108, default on): the company's buyers get the
+    /// ZNS first, skipping the free OA chat, which is used only when the ZNS cannot be sent.
+    /// </summary>
+    Task<bool> ZnsOnlyAsync(Guid customerId, CancellationToken ct = default) => Task.FromResult(false);
+    Task SetZnsOnlyAsync(Guid customerId, bool znsOnly, CancellationToken ct = default) => Task.CompletedTask;
 }
 
 public sealed partial class SqlZaloOaChatStore(IConfiguration configuration) : IZaloOaChatStore
@@ -924,6 +933,27 @@ WHERE o.CustomerId=@c AND o.Id=@o AND o.Status IN ('AWAITING_PAYMENT','PARTIALLY
             r.IsDBNull(11) ? null : DateTime.SpecifyKind(r.GetDateTime(11), DateTimeKind.Utc), S(12), S(9));
     }
 
+    public async Task<bool> ZnsOnlyAsync(Guid customerId, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        // Before migration 108 the column is missing: the default (on) applies.
+        await using var cmd = Command(cn, """
+IF COL_LENGTH(N'dbo.Customers', N'ZaloZnsOnly') IS NULL SELECT CAST(1 AS bit);
+ELSE EXEC sp_executesql N'SELECT ZaloZnsOnly FROM dbo.Customers WHERE Id=@c', N'@c uniqueidentifier', @c=@c;
+""", ("@c", customerId));
+        return await cmd.ExecuteScalarAsync(ct) is not bool value || value;
+    }
+
+    public async Task SetZnsOnlyAsync(Guid customerId, bool znsOnly, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, """
+IF COL_LENGTH(N'dbo.Customers', N'ZaloZnsOnly') IS NULL THROW 51000, 'Migration 108 (ZaloZnsOnly) has not run', 1;
+EXEC sp_executesql N'UPDATE dbo.Customers SET ZaloZnsOnly=@v WHERE Id=@c', N'@c uniqueidentifier, @v bit', @c=@c, @v=@v;
+""", ("@c", customerId), ("@v", znsOnly));
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
     public async Task<IReadOnlyList<ZaloOaDraftInvoice>> DraftInvoicesAsync(DateTime sinceUtc, DateTime remindBeforeUtc, IReadOnlySet<string> taxCodes, CancellationToken ct = default)
     {
         if (taxCodes.Count == 0) return [];
@@ -1306,6 +1336,12 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         return await ReplyAsync(settings, user, $"{p.Label}\nBấm \"Mua ngay\" để xem chi tiết và tiến hành mua.", null, ct, [new("Mua ngay", p.Url)]);
     }
 
+    /// <summary>Operator 2026-12-10: whether the company has "Chỉ gửi qua ZNS" on (default on).</summary>
+    public Task<bool> ZnsOnlyAsync(Guid customerId, CancellationToken ct = default) => chats.ZnsOnlyAsync(customerId, ct);
+
+    /// <summary>Operator 2026-12-10: turns the company's "Chỉ gửi qua ZNS" on or off.</summary>
+    public Task SetZnsOnlyAsync(Guid customerId, bool znsOnly, CancellationToken ct = default) => chats.SetZnsOnlyAsync(customerId, znsOnly, ct);
+
     /// <summary>Whether the OA can chat with the buyer of these phones (the contact's Zalo number first, then the phone).</summary>
     public async Task<ZaloOaBuyer> BuyerAsync(IEnumerable<string?> phones, CancellationToken ct = default)
     {
@@ -1328,11 +1364,19 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
     /// sent, else why not. <paramref name="version"/> follows the QR so Zalo does not show a cached older picture.
     /// </summary>
     public async Task<string?> SendOrderQrAsync(Guid customerId, Guid orderId, IEnumerable<string?> phones, string? version, CancellationToken ct = default,
-        Guid? actorUserId = null, string? actor = null)
+        Guid? actorUserId = null, string? actor = null, bool tryZns = true)
     {
         var list = phones.ToList();
         var recipient = list.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p));
         var buyer = await BuyerAsync(list, ct);
+        // Operator 2026-12-10 "Chỉ gửi qua ZNS": the ZNS "Yêu cầu chuyển khoản" first; the chat only when it cannot be sent.
+        if (tryZns && buyer.State != ZaloOaBuyerState.Off && await chats.ZnsOnlyAsync(customerId, ct) && (await TransferPlanAsync(customerId, orderId, ct)).Why is null)
+        {
+            var znsError = await SendOrderTransferZnsAsync(customerId, orderId, ct, actorUserId, actor);
+            if (znsError is null || buyer.State != ZaloOaBuyerState.Open) return znsError;
+            await LogAsync(customerId, orderId, OrderEventKinds.ZaloQr, actor, actorUserId, buyer.Phone, null, ZaloOaChatText.ZnsFallbackNote, ct);
+            tryZns = false;   // the more numbers had their ZNS try already
+        }
         string? refused = null;
         if (buyer is not { State: ZaloOaBuyerState.Open }) refused = buyer.State == ZaloOaBuyerState.Off ? "Chưa bật Zalo OA." : ZaloOaChatText.BuyerNote(buyer);
         var settings = refused is null ? await SettingsAsync(ct) : null;
@@ -1340,7 +1384,7 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         var order = refused is null ? await chats.OrderAsync(customerId, orderId, ct) : null;
         if (refused is null && order is not { Token: string }) refused = "Đơn không còn chờ thanh toán bằng mã QR.";
         // Operator 2026-12-05: a buyer the OA cannot chat with gets the ZNS "Yêu cầu chuyển khoản" instead, when it applies to the order.
-        if (buyer.State is ZaloOaBuyerState.NotLinked or ZaloOaBuyerState.Closed or ZaloOaBuyerState.NoPhone
+        if (tryZns && buyer.State is ZaloOaBuyerState.NotLinked or ZaloOaBuyerState.Closed or ZaloOaBuyerState.NoPhone
             && (await TransferPlanAsync(customerId, orderId, ct)).Why is null)
             return await SendOrderTransferZnsAsync(customerId, orderId, ct, actorUserId, actor);
         if (refused is not null)
@@ -1358,7 +1402,7 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         await LogAsync(customerId, orderId, OrderEventKinds.ZaloQr, actor, actorUserId, order.BuyerPhone ?? recipient, ZaloOaChatText.WithLinks(text, buttons) + WithQrPicture, error, ct);
         if (error is null) await chats.MarkOrderSentAsync(order.OrderId, user, "Người bán gửi", ct);
         else logger.LogWarning("ZALO_OA_ORDER_QR_FAILED order={Order} error={Error}", orderId, error);
-        await SendExtraTransferZnsAsync(customerId, orderId, list.Append(buyer.Phone), actorUserId, actor, ct);
+        if (tryZns) await SendExtraTransferZnsAsync(customerId, orderId, list.Append(buyer.Phone), actorUserId, actor, ct);
         return error is null ? null : "Zalo không nhận tin: " + error;
     }
 
@@ -1490,27 +1534,45 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
             var phones = new[] { i.BuyerPhone, i.BuyerZalo }.Select(NotificationCatalog.ZaloPhone).Where(p => p is not null).Cast<string>().ToList();
             var user = phones.Select(p => users.TryGetValue(TemporaryPasswordZns.LocalPhone(p), out var u) ? u : null).FirstOrDefault(u => u is not null);
             var extras = ZaloExtraPhones.Parse(i.ExtraPhones).Where(p => !phones.Contains(p)).ToList();
+            // Zalo's ZNS goes to the buyer's Zalo number first (the one they gave for Zalo), else their phone; then each more number.
+            var phone = new[] { i.BuyerZalo, i.BuyerPhone }.Select(NotificationCatalog.ZaloPhone).FirstOrDefault(p => p is not null);
+            var targets = (phone is null ? extras : extras.Prepend(phone)).ToList();
+            // Operator 2026-12-10 "Chỉ gửi qua ZNS": the ZNS first; the chat only when no ZNS could be sent.
+            if (template is not null && targets.Count > 0 && await chats.ZnsOnlyAsync(i.CustomerId, ct))
+            {
+                if (!await chats.MarkInvoiceSentAsync(i.OrderId, "zns:" + TemporaryPasswordZns.LocalPhone(targets[0]), "Đang gửi tin ZNS hóa đơn", ct)) continue;
+                var ok = 0;
+                foreach (var target in targets) if (await SendInvoiceZnsAsync(settings, template, i, target, ct)) ok++;
+                sent += ok;
+                if (ok == 0 && user is not null && await SendInvoiceChatAsync(settings, user, i, ZaloOaChatText.ZnsFallbackNote, ct)) sent++;
+                continue;
+            }
             if (user is not null)
             {
                 // Claimed before sending: a second worker or a restart never sends the same invoice twice.
                 if (!await chats.MarkInvoiceSentAsync(i.OrderId, user, "Đang gửi", ct)) continue;
                 if (template is not null) foreach (var extra in extras) if (await SendInvoiceZnsAsync(settings, template, i, extra, ct)) sent++;
-                var text = ZaloOaChatText.InvoiceCaption(i);
-                var buttons = InvoiceButtons(i.Token);
-                var error = await ReplyAsync(settings, user, text, null, ct, buttons);
-                await LogAsync(i.CustomerId, i.OrderId, OrderEventKinds.ZaloInvoice, "Tự động gửi khi xuất hóa đơn", null, i.BuyerPhone ?? i.BuyerZalo, ZaloOaChatText.WithLinks(text, buttons), error, ct);
-                if (error is null) sent++;
-                else logger.LogWarning("ZALO_OA_INVOICE_FAILED order={Order} error={Error}", i.OrderId, error);
+                if (await SendInvoiceChatAsync(settings, user, i, null, ct)) sent++;
                 continue;
             }
-            // Zalo's ZNS goes to the buyer's Zalo number first (the one they gave for Zalo), else their phone; then each more number.
-            var phone = new[] { i.BuyerZalo, i.BuyerPhone }.Select(NotificationCatalog.ZaloPhone).FirstOrDefault(p => p is not null);
-            var targets = (phone is null ? extras : extras.Prepend(phone)).ToList();
             if (template is null || targets.Count == 0) continue;
             if (!await chats.MarkInvoiceSentAsync(i.OrderId, "zns:" + TemporaryPasswordZns.LocalPhone(targets[0]), "Đang gửi tin ZNS hóa đơn", ct)) continue;
             foreach (var target in targets) if (await SendInvoiceZnsAsync(settings, template, i, target, ct)) sent++;
         }
         return sent;
+    }
+
+    /// <summary>The issued invoice to the buyer's OA chat, kept in the order history (with <paramref name="note"/> first when set); true when sent.</summary>
+    private async Task<bool> SendInvoiceChatAsync(ZaloOaChatSettings settings, string user, ZaloOaInvoice i, string? note, CancellationToken ct)
+    {
+        var text = ZaloOaChatText.InvoiceCaption(i);
+        var buttons = InvoiceButtons(i.Token!);
+        var error = await ReplyAsync(settings, user, text, null, ct, buttons);
+        var content = ZaloOaChatText.WithLinks(text, buttons);
+        await LogAsync(i.CustomerId, i.OrderId, OrderEventKinds.ZaloInvoice, "Tự động gửi khi xuất hóa đơn", null, i.BuyerPhone ?? i.BuyerZalo,
+            note is null ? content : note + "\n" + content, error, ct);
+        if (error is not null) logger.LogWarning("ZALO_OA_INVOICE_FAILED order={Order} error={Error}", i.OrderId, error);
+        return error is null;
     }
 
     /// <summary>One ZNS "Thanh toán thành công và hóa đơn điện tử" to <paramref name="phone"/>, kept in the order history; true when sent.</summary>
@@ -1553,26 +1615,44 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
             var phones = new[] { i.BuyerPhone, i.BuyerZalo }.Select(NotificationCatalog.ZaloPhone).Where(p => p is not null).Cast<string>().ToList();
             var user = phones.Select(p => users.TryGetValue(TemporaryPasswordZns.LocalPhone(p), out var u) ? u : null).FirstOrDefault(u => u is not null);
             var extras = ZaloExtraPhones.Parse(i.ExtraPhones).Where(p => !phones.Contains(p)).ToList();
+            var phone = new[] { i.BuyerZalo, i.BuyerPhone }.Select(NotificationCatalog.ZaloPhone).FirstOrDefault(p => p is not null);
+            var targets = (phone is null ? extras : extras.Prepend(phone)).ToList();
+            // Operator 2026-12-10 "Chỉ gửi qua ZNS": the ZNS first; the chat only when no ZNS could be sent.
+            if (template is not null && targets.Count > 0 && await chats.ZnsOnlyAsync(i.CustomerId, ct))
+            {
+                if (!await chats.MarkDraftSentAsync(i.OrderId, "zns:" + TemporaryPasswordZns.LocalPhone(targets[0]), "Đang gửi tin ZNS hóa đơn nháp", reminder, ct)) continue;
+                var ok = 0;
+                foreach (var target in targets) if (await SendDraftZnsAsync(settings, template, i, target, what, ct)) ok++;
+                sent += ok;
+                if (ok == 0 && user is not null && await SendDraftChatAsync(settings, user, i, reminder, what, ZaloOaChatText.ZnsFallbackNote, ct)) sent++;
+                continue;
+            }
             if (user is not null)
             {
                 // Claimed before sending: a second worker or a restart never sends the same draft (or reminder) twice.
                 if (!await chats.MarkDraftSentAsync(i.OrderId, user, "Đang gửi", reminder, ct)) continue;
                 if (template is not null) foreach (var extra in extras) if (await SendDraftZnsAsync(settings, template, i, extra, what, ct)) sent++;
-                var text = ZaloOaChatText.DraftCaption(i, reminder);
-                var buttons = InvoiceButtons(i.Token);
-                var error = await ReplyAsync(settings, user, text, null, ct, buttons);
-                await LogAsync(i.CustomerId, i.OrderId, OrderEventKinds.ZaloInvoiceDraft, what, null, i.BuyerPhone ?? i.BuyerZalo, ZaloOaChatText.WithLinks(text, buttons), error, ct);
-                if (error is null) sent++;
-                else logger.LogWarning("ZALO_OA_INVOICE_DRAFT_FAILED order={Order} error={Error}", i.OrderId, error);
+                if (await SendDraftChatAsync(settings, user, i, reminder, what, null, ct)) sent++;
                 continue;
             }
-            var phone = new[] { i.BuyerZalo, i.BuyerPhone }.Select(NotificationCatalog.ZaloPhone).FirstOrDefault(p => p is not null);
-            var targets = (phone is null ? extras : extras.Prepend(phone)).ToList();
             if (template is null || targets.Count == 0) continue;
             if (!await chats.MarkDraftSentAsync(i.OrderId, "zns:" + TemporaryPasswordZns.LocalPhone(targets[0]), "Đang gửi tin ZNS hóa đơn nháp", reminder, ct)) continue;
             foreach (var target in targets) if (await SendDraftZnsAsync(settings, template, i, target, what, ct)) sent++;
         }
         return sent;
+    }
+
+    /// <summary>The draft (or its reminder) to the buyer's OA chat, kept in the order history (with <paramref name="note"/> first when set); true when sent.</summary>
+    private async Task<bool> SendDraftChatAsync(ZaloOaChatSettings settings, string user, ZaloOaInvoice i, bool reminder, string what, string? note, CancellationToken ct)
+    {
+        var text = ZaloOaChatText.DraftCaption(i, reminder);
+        var buttons = InvoiceButtons(i.Token!);
+        var error = await ReplyAsync(settings, user, text, null, ct, buttons);
+        var content = ZaloOaChatText.WithLinks(text, buttons);
+        await LogAsync(i.CustomerId, i.OrderId, OrderEventKinds.ZaloInvoiceDraft, what, null, i.BuyerPhone ?? i.BuyerZalo,
+            note is null ? content : note + "\n" + content, error, ct);
+        if (error is not null) logger.LogWarning("ZALO_OA_INVOICE_DRAFT_FAILED order={Order} error={Error}", i.OrderId, error);
+        return error is null;
     }
 
     /// <summary>The invoice ZNS for a draft (<see cref="InvoiceIssuedZns.DraftData"/>) to <paramref name="phone"/>, kept in the order history; true when sent.</summary>
