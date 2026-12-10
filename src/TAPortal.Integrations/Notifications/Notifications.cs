@@ -376,12 +376,18 @@ public static class NotificationPlanner
         // parameters, "HH:mm:ss dd/MM/yyyy" for "Thời gian", names cut to the ZBS parameter lengths.
         ["customer_name"] = Cut(string.IsNullOrWhiteSpace(t.BuyerName) ? "Quý khách" : t.BuyerName.Trim(), 30),
         ["shop_name"] = Cut((t.CompanyName ?? "").Trim(), 200),
-        ["amount_number"] = Number(t.Amount), ["paid_number"] = Number(t.PaidAfter), ["total_number"] = Number(t.OrderAmount),
+        ["amount_number"] = ZnsNumber(t.Amount), ["paid_number"] = ZnsNumber(t.PaidAfter), ["total_number"] = ZnsNumber(t.OrderAmount),
         ["paid_time"] = t.AtUtc.AddHours(7).ToString("HH:mm:ss dd/MM/yyyy", CultureInfo.InvariantCulture),
     };
 
     /// <summary>A whole number of đồng as ZBS shows it: "1.250.000".</summary>
     public static string Number(decimal? v) => decimal.Round(v ?? 0, 0, MidpointRounding.AwayFromZero).ToString("#,##0", Vi);
+
+    /// <summary>
+    /// A ZNS NUMBER ("Số lượng / Số tiền") parameter: whole đồng, digits only ("1250000"); Zalo formats it in the message and
+    /// rejects separators with -1124 "invalid format" (operator 2026-12-10, order DH261210-0001 on template 676990).
+    /// </summary>
+    public static string ZnsNumber(decimal? v) => decimal.Round(v ?? 0, 0, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture);
 
     private static string Cut(string value, int max) => value.Length <= max ? value : value[..max];
 

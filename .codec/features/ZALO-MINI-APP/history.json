@@ -176,5 +176,15 @@
     "migration_status": "NOT_EXECUTED",
     "publish_status": "NOT_PUBLISHED",
     "merge_status": "PENDING_APPROVAL"
+  },
+  {
+    "change_id": "ZALO-MINI-APP-CHG-20261210T065640Z-5E8597",
+    "created_at": "2026-12-10T06:56:40.947012+00:00",
+    "title": "ZNS so tien chi gom chu so, sua loi -1124 price invalid format",
+    "status": "PLANNED",
+    "commit_sha": null,
+    "migration_status": "NOT_EXECUTED",
+    "publish_status": "NOT_PUBLISHED",
+    "merge_status": "PENDING_APPROVAL"
   }
 ]

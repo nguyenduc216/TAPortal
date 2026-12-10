@@ -47,8 +47,8 @@ public sealed class SafeZnsStandardTemplatesTests
             Assert.DoesNotContain("{", filled[p.Name]);
             Assert.True(filled[p.Name].Length <= p.MaxLength, $"{p.Name} = {filled[p.Name]}");
         }
-        Assert.Equal("1.250.000", filled["amount"]);
-        Assert.Equal("2.500.000", filled["order_total"]);
+        Assert.Equal("1250000", filled["amount"]);
+        Assert.Equal("2500000", filled["order_total"]);
         Assert.Equal("09:30:00 01/12/2026", filled["paid_time"]);
         Assert.Equal(30, filled["customer_name"].Length);
         Assert.Equal("Cửa hàng Minh Phát", filled["shop_name"]);

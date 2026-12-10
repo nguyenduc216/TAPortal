@@ -265,7 +265,7 @@ public sealed class SafeZaloOaChatTests
         Assert.Equal("Quý khách", zns.Data!["customer_name"]);
         Assert.Equal("Công ty A", zns.Data["shop_name"]);
         Assert.Equal("DH261209-0002", zns.Data["order_code"]);
-        Assert.Equal("2.160.000", zns.Data["amount"]);
+        Assert.Equal("2160000", zns.Data["amount"]);
         Assert.Equal("00000125", zns.Data["invoice_no"]);
         Assert.Equal("Xem qua nút bên dưới", zns.Data["lookup_code"]);
         Assert.Equal("09:30:00 09/12/2026", zns.Data["issued_time"]);
@@ -744,7 +744,7 @@ public sealed class SafeZaloOaChatTests
         Assert.Equal(("84912345678", "676990"), (phone, template));
         Assert.Equal(30, data!["customer_name"].Length);                                               // ZBS limit
         Assert.StartsWith("Nguyễn Văn An", data["customer_name"]);
-        Assert.Equal(("2.500.000", "2000000", "DH2612050001", "0912345678", "DH261205-0001", "12:00:00 08/12/2026"),
+        Assert.Equal(("2500000", "2000000", "DH2612050001", "0912345678", "DH261205-0001", "12:00:00 08/12/2026"),
             (data["price"], data["transfer_amount"], data["bank_transfer_note"], data["phone_number"], data["order_code"], data["due_date"]));
         Assert.Equal("zns:0912345678", chats.Sent[order.OrderId]);
 

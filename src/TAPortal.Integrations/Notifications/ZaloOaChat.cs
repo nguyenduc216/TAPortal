@@ -324,7 +324,7 @@ public static class TransferRequestZns
         return new()
         {
             ["customer_name"] = who,
-            ["price"] = NotificationPlanner.Number(o.Amount),
+            ["price"] = NotificationPlanner.ZnsNumber(o.Amount),
             // CURRENCY: whole đồng, digits only (Zalo fills the bank app's amount with it).
             ["transfer_amount"] = decimal.Round(o.Remaining, 0, MidpointRounding.AwayFromZero).ToString("0", System.Globalization.CultureInfo.InvariantCulture),
             ["bank_transfer_note"] = TransferNote(o.OrderNo),
@@ -405,7 +405,7 @@ public static class InvoiceIssuedZns
         ["customer_name"] = Cut(i.BuyerName, 30, "Quý khách"),
         ["shop_name"] = Cut(i.CompanyName, 100, "Người bán"),
         ["order_code"] = Cut(i.OrderNo, 30, "-"),
-        ["amount"] = NotificationPlanner.Number(i.Amount),
+        ["amount"] = NotificationPlanner.ZnsNumber(i.Amount),
         ["invoice_no"] = Cut(i.InvoiceNumber, 30, "-"),
         // No lookup code: the button opens the invoice without one.
         ["lookup_code"] = Cut(i.LookupCode, 30, "Xem qua nút bên dưới"),
@@ -425,7 +425,7 @@ public static class InvoiceIssuedZns
 
     /// <summary>What the order history shows for a sent message (the buyer already sees all of it).</summary>
     public static string Summary(string templateId, IReadOnlyDictionary<string, string> data, string payUrl) =>
-        $"Tin ZNS \"Thanh toán thành công và hóa đơn điện tử\" (mẫu {templateId}): đơn hàng {data["order_code"]}, số tiền {data["amount"]} đ, "
+        $"Tin ZNS \"Thanh toán thành công và hóa đơn điện tử\" (mẫu {templateId}): đơn hàng {data["order_code"]}, số tiền {NotificationPlanner.Number(decimal.Parse(data["amount"], CultureInfo.InvariantCulture))} đ, "
         + $"số hóa đơn {data["invoice_no"]}, mã tra cứu {data["lookup_code"]}, xuất lúc {data["issued_time"]}.\nNút Tra cứu hoá đơn: {payUrl}";
 }
 
