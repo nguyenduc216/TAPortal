@@ -97,6 +97,19 @@ public static class OrderHistory
 
     private static bool Zns(OrderEventRow e) => e.Content?.StartsWith("Tin ZNS", StringComparison.Ordinal) == true || e.Error?.Contains("ZNS", StringComparison.Ordinal) == true;
 
+    /// <summary>
+    /// Operator 2026-12-07: when the order's current QR last reached the buyer's Zalo (OA chat picture or ZNS), so "Gửi QR qua
+    /// Zalo" turns green and reads "Gửi lại"; null when not sent since the QR was made (a new QR has to be sent again).
+    /// </summary>
+    public static DateTime? ZaloQrSentAt(OrderHistoryData data)
+    {
+        var qrAt = data.Events.Where(e => e.Kind == OrderEventKinds.QrIssued).Select(e => (DateTime?)e.At).Max() ?? DateTime.MinValue;
+        var sends = data.Events.Where(e => e.Kind == OrderEventKinds.ZaloQr && e.Ok).Select(e => e.At)
+            .Concat(data.ChatSends.Where(s => !s.Invoice).Select(s => s.At))
+            .Where(at => at >= qrAt).ToList();
+        return sends.Count == 0 ? null : sends.Max();
+    }
+
     private static string? Join(string? a, string? b, string separator = " · ") =>
         a is { Length: > 0 } && b is { Length: > 0 } ? a + separator + b : a is { Length: > 0 } ? a : b is { Length: > 0 } ? b : null;
 }

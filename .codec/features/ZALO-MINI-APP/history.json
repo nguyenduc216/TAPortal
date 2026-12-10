@@ -166,5 +166,15 @@
     "migration_status": "NOT_EXECUTED",
     "publish_status": "NOT_PUBLISHED",
     "merge_status": "PENDING_APPROVAL"
+  },
+  {
+    "change_id": "ZALO-MINI-APP-CHG-20261210T035049Z-14414D",
+    "created_at": "2026-12-10T03:50:49.606657+00:00",
+    "title": "Tao QR khong tu gui Zalo, hop xac nhan dung thoi han",
+    "status": "PLANNED",
+    "commit_sha": null,
+    "migration_status": "NOT_EXECUTED",
+    "publish_status": "NOT_PUBLISHED",
+    "merge_status": "PENDING_APPROVAL"
   }
 ]

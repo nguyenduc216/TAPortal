@@ -708,6 +708,23 @@ async function loadPdf(dialog) {
     }
 }
 
+// "Tạo QR" confirm (operator 2026-12-10): reads the lifetime and bank as typed in the form, not the order's saved ones.
+const issueQrSummary = dialog => {
+    const form = document.getElementById("issueQrForm");
+    if (!form) return;
+    const box = form.querySelector("[data-cp-duration]");
+    const life = dialog.querySelector("[data-cp-issue-qr-life]");
+    if (box && life) {
+        const [d, h, m] = [...box.querySelectorAll("input")].map(i => Math.max(0, parseInt(i.value, 10) || 0));
+        const parts = [d && d + " ngày", h && h + " giờ", m && m + " phút"].filter(Boolean);
+        life.textContent = parts.length ? parts.join(" ") : "0 phút";
+    }
+    // Option text is "Bank — account (QR động) · mặc định": keep "Bank — account".
+    const bank = form.querySelector("[data-cp-issue-bank]")?.selectedOptions[0]?.textContent.replace(/\s*\(QR (động|tĩnh)\).*$/, "").trim();
+    const bankText = dialog.querySelector("[data-cp-issue-qr-bank]");
+    if (bank && bankText) bankText.textContent = bank;
+};
+
 // Read-only dialogs opened by a button (order details: customer info, invoice email). Order-form dialogs have their own handler.
 document.addEventListener("click", event => {
     const opener = event.target.closest?.("[data-cp-show-dialog]");
@@ -715,6 +732,7 @@ document.addEventListener("click", event => {
     if (opener) {
         event.preventDefault();
         const dialog = document.getElementById(opener.dataset.cpShowDialog);
+        if (dialog?.matches("[data-cp-issue-qr-dialog]")) issueQrSummary(dialog);
         dialog?.showModal();
         if (dialog?.dataset.cpPdfSrc) loadPdf(dialog);
         return;

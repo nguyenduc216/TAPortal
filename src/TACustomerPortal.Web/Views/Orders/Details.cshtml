@@ -206,8 +206,12 @@
                         // Operator 2026-12-05: a buyer the OA cannot chat with gets the ZNS "Yêu cầu chuyển khoản" when it applies.
                         var zaloZnsPhone = ViewData["ZaloZnsPhone"] as string;
                         var zaloOpen = zaloBuyer.State == TAPortal.Integrations.Notifications.ZaloOaBuyerState.Open || zaloZnsPhone is not null;
-                        <form method="post" asp-action="SendZalo" asp-route-id="@o.Id" class="cp-qr__zalo" data-cp-qr-zalo="@zaloBuyer.State" style="display:grid;gap:6px;justify-items:center;width:100%">
-                            <button class="cp-btn cp-btn--primary cp-btn--sm" type="submit" disabled="@(!zaloOpen)" aria-disabled="@(zaloOpen ? "false" : "true")" style="@(zaloOpen ? null : "opacity:.5;cursor:not-allowed")">@UiIcon.Render("send")<span>Gửi QR qua Zalo</span></button>
+                        // Operator 2026-12-07/10: nothing is sent when the QR is made; once this QR was sent the button is green and sends again.
+                        var zaloSentAt = ViewData["ZaloSentAt"] as DateTime?;
+                        <form method="post" asp-action="SendZalo" asp-route-id="@o.Id" class="cp-qr__zalo" data-cp-qr-zalo="@zaloBuyer.State" data-cp-qr-zalo-sent="@(zaloSentAt is null ? "false" : "true")" style="display:grid;gap:6px;justify-items:center;width:100%"
+                              onsubmit="@(zaloSentAt is DateTime sentBefore ? "return confirm('Mã QR này đã gửi qua Zalo lúc " + PaymentText.VietnamTime(sentBefore) + ". Gửi lại cho khách?')" : null)">
+                            <button class="cp-btn @(zaloSentAt is null ? "cp-btn--primary" : "cp-btn--sent") cp-btn--sm" type="submit" disabled="@(!zaloOpen)" aria-disabled="@(zaloOpen ? "false" : "true")" style="@(zaloOpen ? null : "opacity:.5;cursor:not-allowed")">@UiIcon.Render(zaloSentAt is null ? "send" : "circle-check")<span>@(zaloSentAt is null ? "Gửi QR qua Zalo" : "Đã gửi Zalo · Gửi lại")</span></button>
+                            @if (zaloSentAt is DateTime sentAt) {<span class="cp-qr__share-hint cp-qr__zalo-sent" data-cp-qr-zalo-sent-at>Đã gửi mã QR này qua Zalo lúc @PaymentText.VietnamTime(sentAt)</span>}
                             <span class="cp-muted cp-qr__share-hint" data-cp-qr-zalo-note>@(zaloZnsPhone is not null ? TAPortal.Integrations.Notifications.ZaloOaChatText.TransferZnsNote(zaloZnsPhone) : TAPortal.Integrations.Notifications.ZaloOaChatText.BuyerNote(zaloBuyer))</span>
                         </form>
                     }
@@ -336,7 +340,7 @@
 {
     <dialog class="cp-dialog" id="issueQrDialog" aria-labelledby="issueQrDialogTitle" data-cp-issue-qr-dialog>
         <div class="cp-dialog__head"><strong id="issueQrDialogTitle">Tạo QR thanh toán cho đơn @o.OrderNo?</strong><button type="button" class="cp-dialog__close" data-cp-dialog-close aria-label="Đóng">×</button></div>
-        <p style="margin:0 0 10px">QR cho số tiền @PaymentText.Money(o.Remaining), hiệu lực @QrLifetime.Text(o.QrExpireMinutes) tính từ lúc tạo, nhận tiền vào @(Model.Bank is { } qb ? $"{qb.BankName} — {qb.ReceiveAccount}" : "tài khoản đã chọn").</p>
+        <p style="margin:0 0 10px">QR cho số tiền @PaymentText.Money(o.Remaining), hiệu lực <strong data-cp-issue-qr-life>@QrLifetime.Text(o.QrExpireMinutes)</strong> tính từ lúc tạo, nhận tiền vào <span data-cp-issue-qr-bank>@(Model.Bank is { } qb ? $"{qb.BankName} — {qb.ReceiveAccount}" : "tài khoản đã chọn")</span>.</p>
         <div class="cp-alert cp-alert--warn" role="note">@UiIcon.Render("alert-triangle")<span><strong>Lưu ý:</strong> sau khi tạo QR, đơn hàng <strong>không sửa được nữa</strong>, chỉ có thể hủy đơn. Kiểm tra lại khách hàng, hàng hóa và số tiền trước khi tạo.</span></div>
         <div class="cp-dialog__foot">
             <button type="button" class="cp-btn cp-btn--ghost" data-cp-dialog-close>Để sau</button>

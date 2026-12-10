@@ -407,26 +407,20 @@ public sealed class SafeZaloOaChatTests
         Assert.Equal((ZaloOaChatText.NotFound, (string?)null), (transport.Chats[^1].Text, transport.Chats[^1].Image));
         chats.Orders.RemoveAt(chats.Orders.Count - 1);
 
-        // A new order for the same phone goes to the chat, once.
+        // Operator 2026-12-07: a new order for the linked phone is NOT sent on its own once its QR is made; the seller presses
+        // "Gửi QR qua Zalo" on the order (TheSellerSendsTheOrderQrToALinkedBuyersZalo).
         chats.Orders.Add(order with { OrderId = Guid.NewGuid(), OrderNo = "DH261201-0003", Token = "tok_2", BuyerPhone = "84912345678" });
         chats.Orders.Add(order with { OrderId = Guid.NewGuid(), OrderNo = "DH261201-0004", Token = "tok_3", BuyerPhone = "0987654321" });   // nobody linked
-        Assert.Equal(1, await chat.ProcessAsync());
-        Assert.Equal("https://hoadon.example.vn/pay/tok_2/qr.png", transport.Chats[^1].Image);
+        var before = transport.Chats.Count;
         Assert.Equal(0, await chat.ProcessAsync());
+        Assert.Equal(before, transport.Chats.Count);
 
-        // Past Zalo's 7 days the chat is closed: nothing is sent.
-        chats.Users["881"] = (chats.Users["881"].Phone, chats.Now.AddDays(-8));
-        chats.Orders.Add(order with { OrderId = Guid.NewGuid(), OrderNo = "DH261201-0005", Token = "tok_4" });
-        Assert.Equal(0, await chat.ProcessAsync());
-
-        // Any other message (T.A's own consultation chats) is not answered, but it reopens the chat: the waiting order's QR goes now.
+        // Any other message (T.A's own consultation chats) is not answered, and it sends no waiting order either.
         // (Not "hỗ trợ / tư vấn / xin chào": those bring the menu again, operator 2026-12-03.)
         var other = body.Replace("Cho mình mã QR đơn DH2612010002", "Cho mình hỏi về thuế").Replace("m1", "m2");
         Assert.True(await chat.ReceiveAsync(other, "mac=" + ZaloOaSignature.Mac(AppId, other, "1764560000000", OaKey)));
-        var count = transport.Chats.Count;
-        Assert.Equal(1, await chat.ProcessAsync());
-        Assert.Equal(count + 1, transport.Chats.Count);
-        Assert.Equal("https://hoadon.example.vn/pay/tok_4/qr.png", transport.Chats[^1].Image);
+        Assert.Equal(0, await chat.ProcessAsync());
+        Assert.Equal(before, transport.Chats.Count);
 
         // Hóa đơn tự động reads the follow state by phone; unfollowing the OA forgets the phone.
         Assert.True(await chats.PhoneLinkedAsync("84912345678"));

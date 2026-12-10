@@ -173,6 +173,8 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         // Operator 2026-12-02: the order's history (who, when, messages sent to the buyer and their text), folded on the page.
         var historyData = await store.OrderHistoryAsync(m.CustomerId, order.Id);
         ViewData["History"] = OrderHistory.Build(order, activity, historyData);
+        // Operator 2026-12-07: "Gửi QR qua Zalo" turns green once the current QR has been sent; pressing it again sends again.
+        ViewData["ZaloSentAt"] = OrderHistory.ZaloQrSentAt(historyData);
         // Operator 2026-12-04: the sale page buyer's invoice choice, shown with the order's e-invoice line.
         ViewData["BuyerInvoiceChoice"] = historyData.Events.LastOrDefault(e => e.Kind is OrderEventKinds.BuyerNoInvoice or OrderEventKinds.BuyerWantsInvoice)?.Content;
         return View(new OrderDetailsVm(m, CanManage(m), order, status, bank, contact, qr, now, banks, invoiceSettings.IsReady,
