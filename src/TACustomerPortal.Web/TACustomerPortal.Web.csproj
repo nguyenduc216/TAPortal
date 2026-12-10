@@ -10,6 +10,8 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Anthropic" Version="13.8.0" />
+    <!-- Anthropic 13.8.0 brings System.Text.Json 10.0.6 (GHSA-jhxf-6qff-p2jg, High); pin the patched release. -->
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
     <PackageReference Include="HtmlSanitizer" Version="9.0.967" />
   </ItemGroup>
 </Project>
