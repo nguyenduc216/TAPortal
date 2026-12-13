@@ -39,10 +39,10 @@ else if (Model.TablesReady)
                 <fieldset disabled="@(!canEdit)">
                     <label class="form-check mb-3"><input class="form-check-input" type="checkbox" name="enabled" value="true" checked="@s.Enabled" /><span class="form-check-label">Bật trợ lý AI trên website</span></label>
                     <div class="ta-form-grid ta-form-grid--2">
-                        <div><label class="form-label" for="perDevice">Số lượt mỗi máy mỗi ngày</label><input class="form-control" id="perDevice" name="perDevice" type="number" min="0" max="50" value="@s.PerDevicePerDay" /><small class="form-hint">Máy nhận theo cookie, bộ nhớ trình duyệt và dấu vân tay trình duyệt: đổi IP, dùng proxy hay mở cửa sổ ẩn danh vẫn tính là một máy. 0 = không giới hạn.</small></div>
-                        <div><label class="form-label" for="perIp">Số lượt mỗi IP mỗi ngày</label><input class="form-control" id="perIp" name="perIp" type="number" min="0" max="500" value="@s.PerIpPerDay" /><small class="form-hint">Chặn nhiều máy dùng chung một mạng. Văn phòng đông người có thể đặt cao hơn. 0 = không giới hạn.</small></div>
-                        <div><label class="form-label" for="total">Tối đa cả website mỗi ngày</label><input class="form-control" id="total" name="total" type="number" min="0" max="100000" value="@s.TotalPerDay" /><small class="form-hint">Trần chi phí API mỗi ngày. 0 = không giới hạn.</small></div>
-                        <div><label class="form-label" for="maxChars">Độ dài mô tả tối đa (ký tự)</label><input class="form-control" id="maxChars" name="maxChars" type="number" min="200" max="4000" value="@s.MaxChars" /></div>
+                        <div><label class="form-label" for="perDevice">Số lượt mỗi máy mỗi ngày</label><div class="ta-input-icon">@UiIcon.Render("device-mobile")<input class="form-control" id="perDevice" name="perDevice" type="number" min="0" max="50" value="@s.PerDevicePerDay" /></div><small class="form-hint">Máy nhận theo cookie, bộ nhớ trình duyệt và dấu vân tay trình duyệt: đổi IP, dùng proxy hay mở cửa sổ ẩn danh vẫn tính là một máy. 0 = không giới hạn.</small></div>
+                        <div><label class="form-label" for="perIp">Số lượt mỗi IP mỗi ngày</label><div class="ta-input-icon">@UiIcon.Render("world")<input class="form-control" id="perIp" name="perIp" type="number" min="0" max="500" value="@s.PerIpPerDay" /></div><small class="form-hint">Chặn nhiều máy dùng chung một mạng. Văn phòng đông người có thể đặt cao hơn. 0 = không giới hạn.</small></div>
+                        <div><label class="form-label" for="total">Tối đa cả website mỗi ngày</label><div class="ta-input-icon">@UiIcon.Render("chart-bar")<input class="form-control" id="total" name="total" type="number" min="0" max="100000" value="@s.TotalPerDay" /></div><small class="form-hint">Trần chi phí API mỗi ngày. 0 = không giới hạn.</small></div>
+                        <div><label class="form-label" for="maxChars">Độ dài mô tả tối đa (ký tự)</label><div class="ta-input-icon">@UiIcon.Render("hash")<input class="form-control" id="maxChars" name="maxChars" type="number" min="200" max="4000" value="@s.MaxChars" /></div></div>
                     </div>
                     <label class="form-label mt-2" for="model">Model Claude</label>
                     <select class="form-select" id="model" name="model">
@@ -67,7 +67,7 @@ else if (Model.TablesReady)
                     }
                     <form asp-action="Key" method="post" autocomplete="off">
                         <label class="form-label" for="apiKey">Hoặc nhập khóa khác</label>
-                        <div class="d-flex gap-2"><input class="form-control" id="apiKey" name="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off" spellcheck="false" /><button class="btn btn-ta-gold" type="submit">Lưu khóa</button></div>
+                        <div class="d-flex gap-2"><div class="ta-input-icon flex-grow-1">@UiIcon.Render("key")<input class="form-control" id="apiKey" name="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off" spellcheck="false" /></div><button class="btn btn-ta-gold" type="submit">Lưu khóa</button></div>
                     </form>
                     @if (s.HasKey) {<form asp-action="RemoveKey" method="post" class="mt-3"><button class="btn btn-sm" type="submit">@UiIcon.Render("trash")<span>Xóa khóa</span></button></form>}
                 }
@@ -77,15 +77,15 @@ else if (Model.TablesReady)
 
     <form class="card mt-3" method="get" asp-action="Index">
         <div class="card-body ta-form-grid ta-form-grid--3">
-            <div><label class="form-label" for="from">Từ ngày</label><input class="form-control" id="from" name="from" type="date" value="@f.FromVn.ToString("yyyy-MM-dd")" /></div>
-            <div><label class="form-label" for="to">Đến ngày</label><input class="form-control" id="to" name="to" type="date" value="@f.ToVn.ToString("yyyy-MM-dd")" /></div>
+            <div><label class="form-label" for="from">Từ ngày</label><div class="ta-input-icon">@UiIcon.Render("calendar")<input class="form-control" id="from" name="from" type="date" value="@f.FromVn.ToString("yyyy-MM-dd")" /></div></div>
+            <div><label class="form-label" for="to">Đến ngày</label><div class="ta-input-icon">@UiIcon.Render("calendar")<input class="form-control" id="to" name="to" type="date" value="@f.ToVn.ToString("yyyy-MM-dd")" /></div></div>
             <div><label class="form-label" for="outcome">Kết quả</label>
                 <select class="form-select" id="outcome" name="outcome"><option value="">Tất cả</option>
                 @foreach (var o in new[] { TaxAssistantOutcome.Filled, TaxAssistantOutcome.OffTopic, TaxAssistantOutcome.Limited, TaxAssistantOutcome.Error }) {<option value="@o" selected="@(f.Outcome == o)">@TaxAssistantOutcome.Label(o)</option>}
                 </select></div>
-            <div><label class="form-label" for="ip">IP</label><input class="form-control" id="ip" name="ip" value="@f.Ip" placeholder="113.161.20.x hoặc mã IP" /></div>
-            <div><label class="form-label" for="device">Máy</label><input class="form-control" id="device" name="device" value="@f.Device" placeholder="Mã máy" /></div>
-            <div><label class="form-label" for="q">Tìm trong mô tả</label><input class="form-control" id="q" name="q" value="@f.Search" placeholder="tạp hóa, xây dựng..." /></div>
+            <div><label class="form-label" for="ip">IP</label><div class="ta-input-icon">@UiIcon.Render("world")<input class="form-control" id="ip" name="ip" value="@f.Ip" placeholder="113.161.20.x hoặc mã IP" /></div></div>
+            <div><label class="form-label" for="device">Máy</label><div class="ta-input-icon">@UiIcon.Render("device-mobile")<input class="form-control" id="device" name="device" value="@f.Device" placeholder="Mã máy" /></div></div>
+            <div><label class="form-label" for="q">Tìm trong mô tả</label><div class="ta-input-icon">@UiIcon.Render("search")<input class="form-control" id="q" name="q" value="@f.Search" placeholder="tạp hóa, xây dựng..." /></div></div>
         </div>
         <div class="card-footer d-flex justify-content-end gap-2"><a class="btn" asp-action="Index">Bỏ lọc</a><button class="btn btn-ta-gold" type="submit">@UiIcon.Render("filter")<span>Lọc</span></button></div>
     </form>
