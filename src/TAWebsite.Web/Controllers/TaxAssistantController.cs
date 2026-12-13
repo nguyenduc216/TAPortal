@@ -94,7 +94,9 @@ public sealed partial class TaxAssistantController(IWebsiteReader reader, ITaxAs
                 revenue = form.Revenue;
             }
             await Log(new(visitor, channel, text, answer.OnTopic ? TaxAssistantOutcome.Filled : TaxAssistantOutcome.OffTopic, summary, revenue, best,
-                settings.Model, reply.InputTokens, reply.OutputTokens, cost, reply.DurationMs, null));
+                settings.Model, reply.InputTokens, reply.OutputTokens, cost, reply.DurationMs, null,
+                answer.Form is null ? null : TaxAssistantLink.FormJson(answer.Form),
+                string.Join("\n", new[] { answer.Reply }.Concat(answer.Assumptions.Select(a => "Giả định: " + a)))));
             var left = Remaining(settings, counts with { Device = counts.Device + 1, Ip = counts.Ip + 1, Total = counts.Total + 1 });
             return Json(new { ok = true, onTopic = answer.OnTopic, reply = answer.Reply, assumptions = answer.Assumptions, form = answer.Form, remaining = left });
         }

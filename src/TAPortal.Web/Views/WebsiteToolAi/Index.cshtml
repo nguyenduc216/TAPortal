@@ -1,5 +1,6 @@
 @model TAPortal.Web.Controllers.WebsiteToolAiController.IndexVm
 @using TAWebsite.Core.Tools
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
     ViewData["ParentTitle"] = "Website TA";
     ViewData["ParentController"] = "Website";
@@ -11,6 +12,7 @@
     var s = Model.Settings;
     var st = Model.Stats;
     var f = Model.Filter;
+    var siteUrl = TAPortal.Web.Models.WebsiteUi.PublicUrl(Configuration);
     var vi = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
     string N(long v) => v.ToString("#,0", vi);
     string Usd(decimal v) => "$" + v.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture);
@@ -140,8 +142,8 @@ else if (Model.TablesReady)
                 {
                     <tr>
                         <td>@Local(r.CreatedAt)<div class="ta-cell-sub">@(r.Channel == "voice" ? "Giọng nói" : "Gõ chữ")</div></td>
-                        <td data-label="Khách mô tả"><div class="ta-taxai-text">@r.InputText</div>@if (r.Summary is not null) {<div class="ta-cell-sub">Đã điền: @r.Summary</div>}</td>
-                        <td data-label="Kết quả"><span class="ta-badge @Badge(r.Outcome)">@TaxAssistantOutcome.Label(r.Outcome)</span>@if (r.BestKey is not null) {<div class="ta-cell-sub">Có lợi nhất: @Best(r.BestKey)</div>}@if (r.Error is not null) {<div class="ta-cell-sub">@r.Error</div>}</td>
+                        <td data-label="Khách mô tả"><div class="ta-taxai-text">@r.InputText</div>@if (r.Summary is not null) {<div class="ta-cell-sub">Đã điền: @r.Summary</div>}@if (r.Reply is not null) {<details class="ta-taxai-reply"><summary>Trợ lý đã trả lời</summary><div class="ta-cell-sub" style="white-space:pre-line">@r.Reply</div></details>}</td>
+                        <td data-label="Kết quả"><span class="ta-badge @Badge(r.Outcome)">@TaxAssistantOutcome.Label(r.Outcome)</span>@if (r.BestKey is not null) {<div class="ta-cell-sub">Có lợi nhất: @Best(r.BestKey)</div>}@if (r.Error is not null) {<div class="ta-cell-sub">@r.Error</div>}@if (r.ToolLink(siteUrl) is string link) {<div class="mt-1"><a class="btn btn-sm" href="@link" target="_blank" rel="noopener" title="Mở trang so sánh thuế với đúng số liệu trợ lý đã điền">@UiIcon.Render("external-link")<span>Mở trong công cụ</span></a></div>}</td>
                         <td data-label="Máy / IP"><a asp-action="Index" asp-route-from="@f.FromVn.ToString("yyyy-MM-dd")" asp-route-to="@f.ToVn.ToString("yyyy-MM-dd")" asp-route-device="@r.DeviceId">@Short(r.DeviceId)</a><div class="ta-cell-sub"><a asp-action="Index" asp-route-from="@f.FromVn.ToString("yyyy-MM-dd")" asp-route-to="@f.ToVn.ToString("yyyy-MM-dd")" asp-route-ip="@r.IpHash">@(r.IpPrefix ?? "—")</a></div></td>
                         <td data-label="Token">@N(r.InputTokens + r.OutputTokens)<div class="ta-cell-sub">@Usd(r.CostUsd) · @r.Model.Replace("claude-", "")</div></td>
                     </tr>

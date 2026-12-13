@@ -12,7 +12,11 @@ public sealed record TaxAssistantFilter(DateTime FromVn, DateTime ToVn, string? 
 
 public sealed record TaxAssistantRow(long Id, DateTime CreatedAt, string DeviceId, string? LocalId, string? Fingerprint, string? IpHash, string? IpPrefix, string Channel,
     string InputText, string Outcome, string? Summary, decimal? Revenue, string? BestKey, string Model, int InputTokens, int OutputTokens, decimal CostUsd, int DurationMs,
-    string? Error, string? UserAgent);
+    string? Error, string? UserAgent, string? FormJson = null, string? Reply = null)
+{
+    /// <summary>Opens the public tax tool with the figures the assistant filled (null when nothing was filled).</summary>
+    public string? ToolLink(string siteUrl) => string.IsNullOrEmpty(FormJson) ? null : siteUrl + TaxAssistantLink.Query(FormJson);
+}
 
 public sealed record TaxAssistantGroup(string Key, string Label, int Uses, int Counted, long InputTokens, long OutputTokens, decimal CostUsd, DateTime Last);
 
@@ -118,7 +122,7 @@ FROM dbo.WebsiteToolAiUsage u {Where} GROUP BY ISNULL(u.IpHash,'') ORDER BY 3 DE
 SELECT TOP 20 u.DeviceId, MAX(ISNULL(u.IpPrefix,'')), COUNT(1), SUM(CASE WHEN {Counted} THEN 1 ELSE 0 END), ISNULL(SUM(CAST(u.InputTokens AS bigint)),0), ISNULL(SUM(CAST(u.OutputTokens AS bigint)),0), ISNULL(SUM(u.CostUsd),0), MAX(u.CreatedAt)
 FROM dbo.WebsiteToolAiUsage u {Where} GROUP BY u.DeviceId ORDER BY 3 DESC, 8 DESC;
 SELECT TOP 300 u.Id, u.CreatedAt, u.DeviceId, u.LocalId, u.FingerprintHash, u.IpHash, u.IpPrefix, u.Channel, u.InputText, u.Outcome, u.Summary, u.Revenue, u.BestKey, u.Model,
- u.InputTokens, u.OutputTokens, u.CostUsd, u.DurationMs, u.Error, u.UserAgent
+ u.InputTokens, u.OutputTokens, u.CostUsd, u.DurationMs, u.Error, u.UserAgent, u.FormJson, u.Reply
 FROM dbo.WebsiteToolAiUsage u {Where} ORDER BY u.CreatedAt DESC, u.Id DESC;
 """;
         await using var cmd = new SqlCommand(sql, cn);
@@ -144,7 +148,7 @@ FROM dbo.WebsiteToolAiUsage u {Where} ORDER BY u.CreatedAt DESC, u.Id DESC;
         string? S(int i) => r.IsDBNull(i) ? null : r.GetString(i);
         while (await r.ReadAsync())
             rows.Add(new(r.GetInt64(0), r.GetDateTime(1), r.GetString(2), S(3), S(4), S(5), S(6), r.GetString(7), r.GetString(8), r.GetString(9), S(10),
-                r.IsDBNull(11) ? null : r.GetDecimal(11), S(12), r.GetString(13), r.GetInt32(14), r.GetInt32(15), r.GetDecimal(16), r.GetInt32(17), S(18), S(19)));
+                r.IsDBNull(11) ? null : r.GetDecimal(11), S(12), r.GetString(13), r.GetInt32(14), r.GetInt32(15), r.GetDecimal(16), r.GetInt32(17), S(18), S(19), S(20), S(21)));
         return new(totals.Uses, totals.Filled, totals.Off, totals.Limited, totals.Errors, totals.Devices, totals.Ips, totals.In, totals.Out, totals.Cost, days, byIp, byDevice, rows);
     }
 

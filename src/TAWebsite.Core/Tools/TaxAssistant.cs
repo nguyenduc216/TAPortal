@@ -76,7 +76,24 @@ public sealed record TaxAssistantVisitor(string DeviceId, string? LocalId, strin
 public sealed record TaxAssistantCounts(int Device, int Ip, int Total);
 
 public sealed record TaxAssistantUsage(TaxAssistantVisitor Visitor, string Channel, string InputText, string Outcome, string? Summary, decimal? Revenue,
-    string? BestKey, string Model, long InputTokens, long OutputTokens, decimal CostUsd, long DurationMs, string? Error);
+    string? BestKey, string Model, long InputTokens, long OutputTokens, decimal CostUsd, long DurationMs, string? Error, string? FormJson = null, string? Reply = null);
+
+/// <summary>Link that opens the tax tool with the values the assistant filled: /cong-cu/so-sanh-thue?f=&lt;base64url of the
+/// form JSON&gt;. Only figures and codes travel in the link, never the visitor's own words. so-sanh-thue.js reads it.</summary>
+public static class TaxAssistantLink
+{
+    public const string Path = "/cong-cu/so-sanh-thue";
+    public static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web);
+    public static string FormJson(TaxAssistantForm form) => System.Text.Json.JsonSerializer.Serialize(new
+    {
+        lines = form.Lines.Select(l => new { code = l.Code, revenue = l.Revenue }),
+        costMode = form.CostMode, margin = form.Margin, costGoods = form.CostGoods, costStaff = form.CostStaff, costRent = form.CostRent,
+        costDep = form.CostDep, costOther = form.CostOther, invoiced = form.Invoiced, vatMethod = form.VatMethod, outputVat = form.OutputVat,
+        withdraw = form.Withdraw, newSme = form.NewSme, priorRevenue = form.PriorRevenue
+    }, Json);
+    public static string Query(string formJson) =>
+        Path + "?f=" + Convert.ToBase64String(Encoding.UTF8.GetBytes(formJson)).TrimEnd('=').Replace('+', '-').Replace('/', '_') + "#tc-form";
+}
 
 public static class TaxAssistantOutcome
 {
@@ -329,8 +346,8 @@ SELECT
 
     public const string Insert = """
 INSERT dbo.WebsiteToolAiUsage(Tool, DeviceId, LocalId, FingerprintHash, IpHash, IpPrefix, UserAgent, Channel, InputText, Outcome, Summary, Revenue, BestKey,
- Model, InputTokens, OutputTokens, CostUsd, DurationMs, Error)
-VALUES('tax-compare', @device, @local, @fp, @ip, @ipPrefix, @ua, @channel, @input, @outcome, @summary, @revenue, @best, @model, @in, @out, @cost, @ms, @error);
+ Model, InputTokens, OutputTokens, CostUsd, DurationMs, Error, FormJson, Reply)
+VALUES('tax-compare', @device, @local, @fp, @ip, @ipPrefix, @ua, @channel, @input, @outcome, @summary, @revenue, @best, @model, @in, @out, @cost, @ms, @error, @form, @reply);
 """;
 }
 
@@ -403,6 +420,8 @@ public sealed class SqlTaxAssistantStore(Microsoft.Extensions.Configuration.ICon
         cmd.Parameters.AddWithValue("@cost", u.CostUsd);
         cmd.Parameters.AddWithValue("@ms", (int)Math.Min(int.MaxValue, u.DurationMs));
         cmd.Parameters.AddWithValue("@error", Db(Cut(u.Error, 400)));
+        cmd.Parameters.AddWithValue("@form", Db(u.FormJson is { Length: <= 2000 } f ? f : null));
+        cmd.Parameters.AddWithValue("@reply", Db(Cut(u.Reply, 2000)));
         await cmd.ExecuteNonQueryAsync();
     }
 }

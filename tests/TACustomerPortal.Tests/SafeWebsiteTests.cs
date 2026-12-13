@@ -1227,6 +1227,15 @@ public sealed class SafeWebsiteTests
         Assert.Equal(1200, used.InputTokens);
         Assert.True(used.CostUsd > 0);
         Assert.Equal(2_400_000_000m, used.Revenue);
+        Assert.Contains("\"code\":\"hang-hoa\"", used.FormJson); // kept for "Mở trong công cụ" in TA Portal
+        Assert.Contains("Giả định: Doanh thu 200 triệu/tháng", used.Reply);
+        var link = TAWebsite.Core.Tools.TaxAssistantLink.Query(used.FormJson!);
+        Assert.StartsWith("/cong-cu/so-sanh-thue?f=", link);
+        var b64 = link[(link.IndexOf("f=") + 2)..link.IndexOf('#')].Replace('-', '+').Replace('_', '/');
+        var back = JsonNode.Parse(System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(b64.PadRight(b64.Length + (4 - b64.Length % 4) % 4, '='))))!;
+        Assert.Equal(12, back["margin"]!.GetValue<int>());
+        Assert.Equal(2_400_000_000m, back["lines"]![0]!["revenue"]!.GetValue<decimal>());
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(link)).StatusCode);
 
         // Same browser again, and a fresh browser with the same fingerprint (other IP / private window): both refused.
         var again = await Post("/cong-cu/so-sanh-thue/tro-ly", $"{{\"text\":\"Tôi làm dịch vụ sửa xe, doanh thu 3 tỷ\",\"fp\":\"{fp}\"}}");
@@ -1267,6 +1276,9 @@ public sealed class SafeWebsiteTests
         Assert.Contains("Lịch sử sử dụng", html);
         Assert.Contains("Tôi bán tạp hóa", html);
         Assert.Contains("113.161.20.x", html);
+        Assert.Contains("Mở trong công cụ", html);
+        Assert.Contains("https://tuvangiaiphapta.vn/cong-cu/so-sanh-thue?f=", html);
+        Assert.Contains("Giả định: lãi 10%", html);
         Assert.DoesNotContain("sk-ant-", html.Replace("placeholder=\"sk-ant-...\"", ""));
 
         var token = Token(html);
@@ -1331,7 +1343,8 @@ public sealed class SafeWebsiteTests
         public Task<S.TaxAssistantStats> StatsAsync(S.TaxAssistantFilter filter)
         {
             var row = new S.TaxAssistantRow(1, DateTime.UtcNow, new string('b', 32), null, null, new string('c', 64), "113.161.20.x", "text", "Tôi bán tạp hóa 2 tỷ", "filled",
-                "Hàng hóa 2 tỷ", 2_000_000_000m, "hkd-revenue", "claude-opus-5-5", 2500, 400, 0.018m, 3200, null, "UA");
+                "Hàng hóa 2 tỷ", 2_000_000_000m, "hkd-revenue", "claude-opus-5-5", 2500, 400, 0.018m, 3200, null, "UA",
+                "{\"lines\":[{\"code\":\"hang-hoa\",\"revenue\":2000000000}],\"margin\":10}", "Tôi đã điền\nGiả định: lãi 10%");
             var g = new S.TaxAssistantGroup(new string('c', 64), "113.161.20.x", 1, 1, 2500, 400, 0.018m, DateTime.UtcNow);
             return Task.FromResult(new S.TaxAssistantStats(1, 1, 0, 0, 0, 1, 1, 2500, 400, 0.018m, [new(DateTime.Today, 1, 1, 2900, 0.018m)], [g], [g with { Key = new string('b', 32) }], [row]));
         }

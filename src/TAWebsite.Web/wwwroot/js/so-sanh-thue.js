@@ -297,6 +297,33 @@
         run();
     }
     window.TATaxTool = { fill: fill, token: function () { return token ? token.value : ''; } };
+
+    // ?f=<base64url JSON>: link from TA Portal (Trợ lý AI thuế → history) that reopens the figures the assistant filled.
+    (function fromLink() {
+        var m = /[?&]f=([A-Za-z0-9_-]{8,4000})/.exec(location.search);
+        if (!m) return;
+        var f;
+        try {
+            var b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
+            while (b64.length % 4) b64 += '=';
+            var bytes = Uint8Array.from(atob(b64), function (c) { return c.charCodeAt(0); });
+            f = JSON.parse(new TextDecoder().decode(bytes));
+        } catch (e) { return; }
+        function num(v, lo, hi) { v = Number(v); return isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : lo; }
+        if (!f || !Array.isArray(f.lines) || !f.lines.length) return;
+        var codes = Array.prototype.map.call(linesBox.querySelector('select').options, function (o) { return o.value; });
+        var big = 1e13;
+        var clean = {
+            lines: f.lines.filter(function (l) { return l && codes.indexOf(l.code) >= 0; }).slice(0, 6).map(function (l) { return { code: l.code, revenue: num(l.revenue, 0, big) }; }),
+            costMode: f.costMode === 'detail' ? 'detail' : 'margin', margin: num(f.margin, 0, 60),
+            costGoods: num(f.costGoods, 0, big), costStaff: num(f.costStaff, 0, big), costRent: num(f.costRent, 0, big), costDep: num(f.costDep, 0, big), costOther: num(f.costOther, 0, big),
+            invoiced: num(f.invoiced, 0, 100), vatMethod: f.vatMethod === 'credit' ? 'credit' : 'direct', outputVat: [10, 8, 5].indexOf(Number(f.outputVat)) >= 0 ? Number(f.outputVat) : 10,
+            withdraw: num(f.withdraw, 0, 100), newSme: f.newSme === true, priorRevenue: f.priorRevenue ? num(f.priorRevenue, 0, big) : 0
+        };
+        if (!clean.lines.length) return;
+        fill(clean);
+        form.scrollIntoView({ block: 'start' });
+    })();
     form.addEventListener('submit', function (e) { e.preventDefault(); run(); });
 
     refreshRemove();
