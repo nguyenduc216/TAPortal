@@ -167,7 +167,7 @@
     var timer = 0, seq = 0;
     function schedule() { clearTimeout(timer); timer = setTimeout(run, 450); }
 
-    // Busy state: the same box as the systems' "Đang kết nối lại" notice (T.A logo in a ring, turning slowly: once per 4 s) fades
+    // Busy state: the same box as the systems' "Đang kết nối lại" notice (T.A logo in a ring, turning slowly: once per 2 s) fades
     // in over the results while they are recalculated, stays at least 1 s so it reads calmly, fades out, then the new
     // figures fade up and the "updated at" stamp refreshes.
     var busyBox = document.getElementById('tc-busy'), stamp = document.getElementById('tc-stamp'), busySince = 0, busyTimer = 0;
