@@ -165,16 +165,17 @@
     }
 
     var timer = 0, seq = 0;
-    function schedule() { clearTimeout(timer); timer = setTimeout(run, 280); }
+    function schedule() { clearTimeout(timer); timer = setTimeout(run, 450); }
 
-    // Busy state: the T.A logo with a spinning ring covers the results while they are recalculated, stays at least
-    // 650 ms so the change is noticed, then the new figures flash in and the "updated at" stamp refreshes.
+    // Busy state: the same box as the systems' "Đang kết nối lại" notice (T.A logo in a ring turning once per 1.2 s) fades
+    // in over the results while they are recalculated, stays at least 1 s so it reads calmly, fades out, then the new
+    // figures fade up and the "updated at" stamp refreshes.
     var busyBox = document.getElementById('tc-busy'), stamp = document.getElementById('tc-stamp'), busySince = 0, busyTimer = 0;
     var outBox = root.querySelector('.tc-output');
     function busy(on) {
         clearTimeout(busyTimer);
         if (on) { busySince = Date.now(); root.classList.add('is-loading'); busyBox.classList.add('is-on'); return Promise.resolve(); }
-        var wait = Math.max(0, 650 - (Date.now() - busySince));
+        var wait = Math.max(0, 1000 - (Date.now() - busySince));
         return new Promise(function (done) {
             busyTimer = setTimeout(function () { root.classList.remove('is-loading'); busyBox.classList.remove('is-on'); done(); }, wait);
         });
