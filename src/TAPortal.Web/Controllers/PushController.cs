@@ -37,6 +37,7 @@ public sealed class PushController(IWebPushStore store, IWebPushSender sender, I
             shortcuts = new object[]
             {
                 new { name = "Việc của tôi", url = Url.Content("~/Work"), icons = new[] { new { src = Url.Content("~/images/app-icon-192.png"), sizes = "192x192" } } },
+                new { name = "Kế hoạch ngày", url = Url.Content("~/Work/Plan"), icons = new[] { new { src = Url.Content("~/images/app-icon-192.png"), sizes = "192x192" } } },
                 new { name = "Danh sách công việc", url = Url.Content("~/Work/Tasks"), icons = new[] { new { src = Url.Content("~/images/app-icon-192.png"), sizes = "192x192" } } }
             }
         };

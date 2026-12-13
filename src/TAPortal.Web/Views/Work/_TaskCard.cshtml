@@ -23,7 +23,10 @@
             {
                 <span class="ta-task__due@(overdue ? " is-overdue" : dueSoon ? " is-soon" : "")">@UiIcon.Render("calendar")Hạn @due.ToString("dd/MM/yyyy", vi)@(overdue ? " · quá hạn" : "")</span>
             }
+            @if (t.Plan.TimeLabel is string at) {<span class="ta-task__appt">@UiIcon.Render("clock")Hẹn @at</span>}
             @if (t.CustomerName is not null) {<span>@UiIcon.Render("building")@t.CustomerName</span>}
+            @if (t.Plan.ContactName is string meet) {<span>@UiIcon.Render("user")Gặp @meet</span>}
+            @if (t.Plan.MapLink is string map) {<span>@UiIcon.Render("map-pin")<a href="@map" target="_blank" rel="noopener">@(t.Plan.Location ?? "Bản đồ")</a></span>}
             <span>@UiIcon.Render(c.IsOwner ? "user" : "users")@(c.IsOwner ? "Bạn phụ trách chính" : "Phụ trách: " + t.OwnerName)@(t.MemberCount > 0 ? $" · +{t.MemberCount} người cùng làm" : "")</span>
         </div>
         <div class="ta-progress" role="progressbar" aria-label="Tiến độ" aria-valuenow="@t.Progress" aria-valuemin="0" aria-valuemax="100"><span style="width:@(t.Progress)%"></span></div>

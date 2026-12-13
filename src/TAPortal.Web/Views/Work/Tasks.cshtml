@@ -50,7 +50,7 @@
                 <fieldset class="ta-filter-group">
                     <legend>Phạm vi</legend>
                     <select class="form-select" name="scope" aria-label="Phạm vi">
-                        <option value="mine" selected="@(f.Scope == "mine")">Việc tôi làm</option>
+                        <option value="mine" selected="@(f.Scope == "mine")">Việc tôi làm / theo dõi</option>
                         <option value="created" selected="@(f.Scope == "created")">Việc tôi đã tạo / giao</option>
                         @if (a?.ViewAll == true) {<option value="all" selected="@(f.Scope == "all")">Tất cả công việc</option>}
                     </select>

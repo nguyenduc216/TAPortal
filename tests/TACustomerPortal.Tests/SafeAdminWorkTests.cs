@@ -605,6 +605,27 @@ public sealed class SafeAdminWorkTests
     }
 
     [Fact]
+    public async Task DayPlanPageAndTheAppointmentPartOfTheTaskForm()
+    {
+        using var f = Factory("STAFF", new MemoryWork(), "TASKS.VIEW", "TASKS.CREATE");
+        var c = Client(f);
+        var plan = await c.GetAsync("/work/plan?date=2026-12-16");
+        Assert.Equal(HttpStatusCode.OK, plan.StatusCode);
+        var html = WebUtility.HtmlDecode(await plan.Content.ReadAsStringAsync());
+        Assert.Contains("Thứ 4, 16/12/2026", html);                                                            // the chosen day
+        Assert.Contains("aria-current=\"date\"", html);                                                      // week strip
+        Assert.Contains("href=\"/Work/Create?date=2026-12-16\"", html);                                     // "Thêm lịch hẹn" on that day
+        Assert.DoesNotContain("name=\"employee\"", html);                                                    // only supervisors pick someone
+        var form = WebUtility.HtmlDecode(await c.GetStringAsync("/work/create?date=2026-12-16&time=09:30"));
+        Assert.Contains("name=\"Input.DueDate\" value=\"2026-12-16\"", form);
+        Assert.Contains("name=\"Input.StartTime\" value=\"09:30\"", form);
+        Assert.Contains("name=\"Input.Location\"", form);
+        Assert.Contains("name=\"Input.RemindDays\"", form);
+        Assert.Contains("name=\"Input.WatcherEditIds\"", form);
+        Assert.Contains("name=\"Input.WatcherNotifyIds\"", form);
+    }
+
+    [Fact]
     public async Task TheCataloguePageListsEntriesAsTextAndEditsThemInATabbedPopup()
     {
         var entry = new S.WorkCatalogItem(Guid.Parse("c1000000-0000-0000-0000-000000000001"), "Kéo hóa đơn", "Hóa đơn đầu vào", 10, true, 2, "Tải XML",
@@ -690,6 +711,7 @@ public sealed class SafeAdminWorkTests
         public Task<IReadOnlyList<S.WorkTaskCard>> MyOpenAsync(Guid actor) { lock (gate) return Task.FromResult<IReadOnlyList<S.WorkTaskCard>>(tasks.Values.Where(t => t.OwnerId == E1 && t.IsOpen).Select(CardOf).ToList()); }
         public Task<S.WorkTaskCard?> CardAsync(Guid actor, Guid id) { lock (gate) return Task.FromResult(tasks.TryGetValue(id, out var t) && Sees(t) ? CardOf(t) : null); }
         public Task<IReadOnlyList<S.WorkTaskRow>> ListAsync(Guid actor, S.WorkTaskFilter filter) { lock (gate) return Task.FromResult<IReadOnlyList<S.WorkTaskRow>>(tasks.Values.Where(Sees).ToList()); }
+        public Task<IReadOnlyList<S.WorkPlanItem>> PlanAsync(Guid actor, DateOnly from, DateOnly to, Guid? employee) { lock (gate) return Task.FromResult<IReadOnlyList<S.WorkPlanItem>>(tasks.Values.Where(Sees).Select(t => new S.WorkPlanItem(t, "OWNER")).ToList()); }
         public Task<S.WorkTaskDetail?> GetAsync(Guid actor, Guid id)
         {
             lock (gate)

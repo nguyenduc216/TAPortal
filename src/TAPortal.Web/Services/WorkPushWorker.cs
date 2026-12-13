@@ -12,6 +12,9 @@ namespace TAPortal.Web.Services;
 public sealed record WorkPushActivity(Guid Id, string Kind, string? Body, string? StatusFrom, string? StatusTo, string ActorName,
     Guid TaskId, string TaskNo, string Title, Guid Recipient, DateTime CreatedAt);
 public sealed record WorkPushDue(Guid Recipient, int Overdue, int DueToday, int DueTomorrow);
+// Lịch hẹn (migration 111): a reminder claimed for one task, to one person.
+public sealed record WorkPushReminder(string Kind, Guid TaskId, string TaskNo, string Title, DateOnly Day, TimeOnly? Time, string? ContactName,
+    string? Location, string? CustomerName, int? Minutes, Guid Recipient);
 
 public static class WorkPushPolicy
 {
@@ -60,6 +63,20 @@ public static class WorkPushPolicy
             : new(d.Overdue > 0 ? "Có việc quá hạn cần xử lý" : "Việc sắp đến hạn", string.Join(" · ", parts) + ".", "/Work", "work-due");
     }
 
+    // Lịch hẹn: "Nhắc lịch" on the morning of the chosen day (DAYS) or shortly before the time (MINUTES).
+    public static WebPushMessage Reminder(WorkPushReminder r, DateOnly today)
+    {
+        var when = r.Day == today ? "Hôm nay" : r.Day == today.AddDays(1) ? "Ngày mai" : $"{WorkPlanPolicy.DayName(r.Day)} {r.Day:dd/MM}";
+        var parts = new List<string> { when + (r.Time is TimeOnly t ? " lúc " + t.ToString("HH:mm") : "") };
+        if (r.ContactName is { Length: > 0 } c) parts.Add("gặp " + c);
+        if (r.CustomerName is { Length: > 0 } k) parts.Add(k);
+        if (r.Location is { Length: > 0 } l) parts.Add("tại " + l);
+        var title = r.Kind == "MINUTES" && r.Minutes is int m
+            ? $"Sắp đến giờ hẹn ({(m % 60 == 0 ? m / 60 + " giờ" : m + " phút")} nữa): {r.Title}"
+            : $"Nhắc lịch: {r.Title}";
+        return new(title, string.Join(" · ", parts), $"/Work/Details/{r.TaskId}", "remind-" + r.TaskId.ToString("N"));
+    }
+
     // The first tick from 08:00 Vietnam time of a day not yet reminded.
     public static bool ReminderDue(DateTime utcNow, DateOnly? lastDay)
     {
@@ -81,13 +98,49 @@ public static class WorkPushSql
  UNION SELECT e.UserId FROM dbo.WorkTaskMembers m JOIN dbo.Employees e ON e.Id=m.EmployeeId WHERE m.TaskId=t.Id AND m.IsActive=1 AND e.IsDeleted=0 AND e.UserId IS NOT NULL
 """;
 
+    // People of a task plus its watchers who chose "nhận thông báo" (migration 111).
+    private const string PeopleAndWatchers = People + """
+ UNION SELECT e.UserId FROM dbo.WorkTaskWatchers w JOIN dbo.Employees e ON e.Id=w.EmployeeId WHERE w.TaskId=t.Id AND w.IsActive=1 AND w.Notify=1 AND e.IsDeleted=0 AND e.UserId IS NOT NULL
+
+""";
+
+    // Reminders due now, claimed once (dbo.WorkTaskReminders: task, kind, day|time|lead) and returned with their recipients.
+    // DAYS: from 07:00 Vietnam time of DueDate - RemindDays until the end of DueDate. MINUTES: from the time minus the lead
+    // until the time itself. @local is the Vietnam time now, @today its date.
+    public const string Reminders = """
+SET NOCOUNT ON;
+DECLARE @claimed TABLE (TaskId uniqueidentifier NOT NULL, Kind varchar(10) NOT NULL);
+INSERT dbo.WorkTaskReminders(TaskId,Kind,DueKey) OUTPUT inserted.TaskId,inserted.Kind INTO @claimed
+SELECT x.Id,x.Kind,x.DueKey FROM (
+ SELECT t.Id,'DAYS' AS Kind,CONVERT(varchar(10),t.DueDate,23)+'|'+ISNULL(CONVERT(varchar(5),t.StartTime,108),'')+'|'+CONVERT(varchar(5),t.RemindDays) AS DueKey
+ FROM dbo.WorkTasks t
+ WHERE t.IsDeleted=0 AND t.Status IN ('NEW','IN_PROGRESS') AND t.RemindDays IS NOT NULL AND t.DueDate IS NOT NULL
+  AND @today>=DATEADD(DAY,-t.RemindDays,t.DueDate) AND @today<=t.DueDate AND DATEPART(HOUR,@local)>=7
+ UNION ALL
+ SELECT t.Id,'MINUTES',CONVERT(varchar(10),t.DueDate,23)+'|'+CONVERT(varchar(5),t.StartTime,108)+'|'+CONVERT(varchar(5),t.RemindMinutes)
+ FROM dbo.WorkTasks t
+ CROSS APPLY (SELECT DATEADD(SECOND,DATEDIFF(SECOND,CAST('00:00:00' AS time(0)),t.StartTime),CAST(t.DueDate AS datetime2(0))) AS At) a
+ WHERE t.IsDeleted=0 AND t.Status IN ('NEW','IN_PROGRESS') AND t.RemindMinutes IS NOT NULL AND t.StartTime IS NOT NULL AND t.DueDate IS NOT NULL
+  AND @local>=DATEADD(MINUTE,-t.RemindMinutes,a.At) AND @local<a.At
+) x
+WHERE NOT EXISTS (SELECT 1 FROM dbo.WorkTaskReminders s WHERE s.TaskId=x.Id AND s.Kind=x.Kind AND s.DueKey=x.DueKey);
+SELECT c.Kind,t.Id,t.TaskNo,t.Title,t.DueDate,t.StartTime,t.ContactName,t.Location,cu.Name,t.RemindMinutes,p.UserId
+FROM @claimed c
+JOIN dbo.WorkTasks t ON t.Id=c.TaskId
+LEFT JOIN dbo.Customers cu ON cu.Id=t.CustomerId
+CROSS APPLY (
+""" + PeopleAndWatchers + """
+) p
+WHERE EXISTS (SELECT 1 FROM dbo.WebPushSubscriptions s WHERE s.UserId=p.UserId);
+""";
+
     public const string Activities = """
 SELECT a.Id,a.Kind,a.Body,a.StatusFrom,a.StatusTo,ISNULL(u.DisplayName,N''),t.Id,t.TaskNo,t.Title,p.UserId,a.CreatedAt
 FROM dbo.WorkTaskActivities a
 JOIN dbo.WorkTasks t ON t.Id=a.TaskId AND t.IsDeleted=0
 LEFT JOIN dbo.Users u ON u.Id=a.CreatedBy
 CROSS APPLY (
-""" + People + """
+""" + PeopleAndWatchers + """
  UNION SELECT t.CreatedBy WHERE t.CreatedBy IS NOT NULL
 ) p
 WHERE a.CreatedAt>@from AND a.CreatedAt<=@to AND (a.CreatedBy IS NULL OR p.UserId<>a.CreatedBy)
@@ -165,6 +218,8 @@ public sealed class WorkPushWorker(IServiceScopeFactory scopes, IConfiguration c
             if (rows.Count > 0) await SendAsync(WorkPushPolicy.Messages(rows), ct);
         }
 
+        await RemindersAsync(cn, now, ct);
+
         if (WorkPushPolicy.ReminderDue(now, lastDay))
         {
             var today = DateOnly.FromDateTime(now.AddHours(7));
@@ -176,6 +231,39 @@ public sealed class WorkPushWorker(IServiceScopeFactory scopes, IConfiguration c
                     while (await r.ReadAsync(ct)) due.Add(new(r.GetGuid(0), r.GetInt32(1), r.GetInt32(2), r.GetInt32(3)));
                 await SendAsync(due.Select(d => (d.Recipient, WorkPushPolicy.Reminder(d))).Where(x => x.Item2 is not null).Select(x => (x.Recipient, x.Item2!)).ToList(), ct);
             }
+        }
+    }
+
+    private bool remindersQuiet;
+
+    // Lịch hẹn reminders (migration 111); before the migration the tables are missing and this step is skipped quietly.
+    private async Task RemindersAsync(SqlConnection cn, DateTime utcNow, CancellationToken ct)
+    {
+        var local = utcNow.AddHours(7);
+        var today = DateOnly.FromDateTime(local);
+        var rows = new List<WorkPushReminder>();
+        try
+        {
+            await using var cmd = Command(cn, WorkPushSql.Reminders, ("@local", local), ("@today", today.ToDateTime(TimeOnly.MinValue)));
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+                rows.Add(new(r.GetString(0), r.GetGuid(1), r.GetString(2), r.GetString(3), DateOnly.FromDateTime(r.GetDateTime(4)),
+                    r.IsDBNull(5) ? null : TimeOnly.FromTimeSpan(r.GetTimeSpan(5)), r.IsDBNull(6) ? null : r.GetString(6), r.IsDBNull(7) ? null : r.GetString(7),
+                    r.IsDBNull(8) ? null : r.GetString(8), r.IsDBNull(9) ? null : Convert.ToInt32(r.GetValue(9)), r.GetGuid(10)));
+        }
+        catch (SqlException ex)
+        {
+            // 207/208 (invalid column / object): migration 111 not applied yet. Anything else is logged once; either way the
+            // change notifications and the daily due reminder below keep working.
+            if (ex.Number is not (207 or 208) && !remindersQuiet) logger.LogWarning(ex, "WORK_REMINDERS_FAILED");
+            remindersQuiet = ex.Number is not (207 or 208);
+            return;
+        }
+        remindersQuiet = false;
+        if (rows.Count > 0)
+        {
+            logger.LogInformation("Work reminders: {Count} recipient(s).", rows.Count);
+            await SendAsync(rows.Select(x => (x.Recipient, WorkPushPolicy.Reminder(x, today))).ToList(), ct);
         }
     }
 

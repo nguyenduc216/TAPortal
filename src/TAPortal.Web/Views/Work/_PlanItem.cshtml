@@ -1,0 +1,39 @@
+@model WorkPlanItem
+@{
+    var t = Model.Task;
+    var p = t.Plan;
+    var done = !t.IsOpen;
+}
+<li class="ta-plan-item@(done ? " is-done" : "")@(p.HasTime ? " has-time" : "")">
+    <div class="ta-plan-item__time">
+        @if (p.StartTime is TimeOnly s)
+        {
+            <strong>@s.ToString("HH:mm")</strong>
+            @if (p.EndTime is TimeOnly e) {<span>@e.ToString("HH:mm")</span>}
+        }
+        else {<span>Trong ngày</span>}
+    </div>
+    <div class="ta-plan-item__body">
+        <div class="ta-plan-item__head">
+            <a class="ta-plan-item__title" asp-action="Details" asp-route-id="@t.Id">@t.Title</a>
+            <span class="ta-badge ta-badge--@WorkTaskPolicy.StatusTone(t.Status)">@WorkTaskPolicy.StatusLabel(t.Status)</span>
+            @if (t.Priority is "HIGH" or "URGENT") {<span class="ta-badge ta-badge--@WorkTaskPolicy.PriorityTone(t.Priority)">@WorkTaskPolicy.PriorityLabel(t.Priority)</span>}
+        </div>
+        <div class="ta-task__meta">
+            @if (t.CustomerName is not null) {<span>@UiIcon.Render("building")@t.CustomerName</span>}
+            @if (p.ContactName is not null || p.ContactPhone is not null)
+            {
+                <span>@UiIcon.Render("user")Gặp @(p.ContactName ?? "")@if (p.ContactPhone is string phone) {<a class="ms-1" href="tel:@phone.Replace(" ", "")">@phone</a>}</span>
+            }
+            <span>@UiIcon.Render(Model.Role == "WATCHER" ? "eye" : "users")@WorkPlanPolicy.RoleLabel(Model.Role)@(Model.Role == "OWNER" ? "" : " · phụ trách: " + t.OwnerName)</span>
+            @if (p.ReminderLabel is string remind) {<span title="Nhắc lịch">@UiIcon.Render("bell")@remind</span>}
+        </div>
+        @if (p.HasPlace)
+        {
+            <div class="ta-plan-item__place">
+                @UiIcon.Render("map-pin")<span>@(p.Location ?? "Vị trí trên bản đồ")</span>
+                <a class="btn btn-sm" href="@p.MapLink" target="_blank" rel="noopener">@UiIcon.Render("external-link")<span>Bản đồ</span></a>
+            </div>
+        }
+    </div>
+</li>

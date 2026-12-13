@@ -1,0 +1,89 @@
+@model WorkPlanVm
+@{
+    ViewData["Title"] = "Kế hoạch ngày";
+    ViewData["Heading"] = "Kế hoạch ngày";
+    ViewData["PageIcon"] = "calendar";
+    var a = Model.Actor;
+    var vi = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+    var who = Model.Employee is Guid e ? Model.Employees.FirstOrDefault(x => x.Id == e)?.Name : null;
+    ViewData["Subtitle"] = who is null ? "Lịch hẹn và việc trong ngày của bạn: gặp ai, giờ nào, ở đâu — kèm việc bạn đang theo dõi."
+        : $"Kế hoạch của {who}.";
+    var day = Model.Day;
+    var items = WorkPlanPolicy.OfDay(Model.Items, day);
+    var timed = items.Where(x => x.Task.Plan.HasTime).ToList();
+    var allDay = items.Where(x => !x.Task.Plan.HasTime).ToList();
+    string D(DateOnly d) => d.ToString("yyyy-MM-dd");
+    string Long(DateOnly d) => $"{WorkPlanPolicy.DayName(d)}, {d.ToString("dd/MM/yyyy", vi)}";
+}
+@section PageActions {
+    <a class="btn" asp-action="Index">@UiIcon.Render("checks")<span>Việc của tôi</span></a>
+    @if (a?.CanCreateAny == true) {<a class="btn btn-ta-gold" asp-action="Create" asp-route-date="@D(day)">@UiIcon.Render("plus")<span>Thêm lịch hẹn</span></a>}
+}
+@if (Model.Error is not null) {<div class="ta-alert ta-alert--danger" role="alert">@UiIcon.Render("alert-circle")<div class="ta-alert__body">@Model.Error</div></div>}
+else if (a?.EmployeeId is null && Model.Employee is null)
+{
+    <div class="ta-alert ta-alert--info" role="status">@UiIcon.Render("info-circle")<div class="ta-alert__body"><span class="ta-alert__title">Tài khoản chưa liên kết hồ sơ nhân viên</span>Kế hoạch ngày lấy theo nhân viên. Nhờ quản trị liên kết tài khoản này với hồ sơ nhân viên.</div></div>
+}
+<nav class="ta-work-tabs" aria-label="Chế độ xem công việc">
+    <a class="ta-work-tabs__tab" asp-action="Index">@UiIcon.Render("checks")<span>Việc đang làm</span></a>
+    <a class="ta-work-tabs__tab is-active" asp-action="Plan" aria-current="page">@UiIcon.Render("calendar")<span>Kế hoạch ngày</span></a>
+</nav>
+<form class="ta-plan-toolbar" method="get" asp-action="Plan">
+    <div class="ta-plan-toolbar__nav">
+        <a class="btn btn-sm" asp-action="Plan" asp-route-date="@D(day.AddDays(-7))" asp-route-employee="@Model.Employee" aria-label="Tuần trước" title="Tuần trước">@UiIcon.Render("chevron-left")</a>
+        <a class="btn btn-sm@(day == Model.Today ? " btn-soft-primary" : "")" asp-action="Plan" asp-route-employee="@Model.Employee">Hôm nay</a>
+        <a class="btn btn-sm" asp-action="Plan" asp-route-date="@D(day.AddDays(7))" asp-route-employee="@Model.Employee" aria-label="Tuần sau" title="Tuần sau">@UiIcon.Render("chevron-right")</a>
+    </div>
+    <label class="visually-hidden" for="planDate">Chọn ngày</label>
+    <div class="ta-input-icon ta-plan-toolbar__date">@UiIcon.Render("calendar")<input class="form-control form-control-sm" type="date" id="planDate" name="date" value="@D(day)" data-ta-plan-go /></div>
+    @if (a?.ViewAll == true && Model.Employees.Count > 0)
+    {
+        <label class="visually-hidden" for="planEmployee">Xem kế hoạch của</label>
+        <select class="form-select form-select-sm ta-plan-toolbar__who" id="planEmployee" name="employee" data-ta-plan-go>
+            <option value="">Kế hoạch của tôi</option>
+            @foreach (var p in Model.Employees) {<option value="@p.Id" selected="@(p.Id == Model.Employee)">@p.Name</option>}
+        </select>
+    }
+    <noscript><button class="btn btn-sm" type="submit">Xem</button></noscript>
+</form>
+<ol class="ta-plan-week" aria-label="Các ngày trong tuần">
+    @for (var n = 0; n < 7; n++)
+    {
+        var d = Model.Week.AddDays(n);
+        var list = Model.Items.Where(x => WorkPlanPolicy.DayOf(x.Task) == d).ToList();
+        var meets = list.Count(x => x.Task.Plan.HasTime);
+        <li>
+            <a class="ta-plan-day@(d == day ? " is-active" : "")@(d == Model.Today ? " is-today" : "")" asp-action="Plan" asp-route-date="@D(d)" asp-route-employee="@Model.Employee" aria-current="@(d == day ? "date" : null)"
+               aria-label="@Long(d): @list.Count việc@(meets > 0 ? $", {meets} lịch hẹn" : "")">
+                <span class="ta-plan-day__name">@(d == Model.Today ? "Hôm nay" : WorkPlanPolicy.DayName(d))</span>
+                <span class="ta-plan-day__date">@d.ToString("dd/MM", vi)</span>
+                <span class="ta-plan-day__count">@(list.Count == 0 ? "—" : meets > 0 ? $"{meets} hẹn · {list.Count}" : $"{list.Count} việc")</span>
+            </a>
+        </li>
+    }
+</ol>
+<section class="card ta-plan" aria-labelledby="planDayTitle">
+    <div class="card-header">
+        <h2 class="card-title" id="planDayTitle">@UiIcon.Render("calendar")@Long(day)</h2>
+        <span class="text-secondary small">@timed.Count lịch hẹn · @allDay.Count việc trong ngày</span>
+    </div>
+    <div class="card-body">
+        @if (items.Count == 0)
+        {
+            <div class="ta-empty"><span class="ta-empty__icon">@UiIcon.Render("calendar")</span><p class="ta-empty__title">Chưa có kế hoạch cho ngày này</p>
+                <p class="ta-empty__text">Tạo công việc có giờ hẹn, địa điểm và người cần gặp để lên lịch trong ngày.</p>
+                @if (a?.CanCreateAny == true) {<a class="btn btn-primary mt-2" asp-action="Create" asp-route-date="@D(day)">@UiIcon.Render("plus")<span>Thêm lịch hẹn</span></a>}
+            </div>
+        }
+        @if (timed.Count > 0)
+        {
+            <h3 class="ta-plan__group">Lịch hẹn theo giờ</h3>
+            <ol class="ta-plan__list">@foreach (var x in timed) {<partial name="_PlanItem" model="x" />}</ol>
+        }
+        @if (allDay.Count > 0)
+        {
+            <h3 class="ta-plan__group">Việc trong ngày</h3>
+            <ol class="ta-plan__list">@foreach (var x in allDay) {<partial name="_PlanItem" model="x" />}</ol>
+        }
+    </div>
+</section>

@@ -1,0 +1,32 @@
+@inject IEmployeePhotoStore AvatarPhotos
+@model WatcherPickerVm
+@{
+    var avatars = await AvatarPhotos.IndexAsync();
+}
+@* Người theo dõi (operator 2026-12-14): tick a person to follow the task; "Được sửa" lets them edit it, "Nhận thông báo" sends
+   them its notifications and reminders. ta-work.js keeps the three boxes consistent (a sub-option ticks "Theo dõi"). *@
+<div class="ta-people ta-watchers" data-ta-people="watchers" data-ta-watchers>
+    @if (Model.People.Count > 8)
+    {
+        <div class="ta-input-icon ta-people__search">@UiIcon.Render("search")<input class="form-control" type="search" placeholder="Tìm theo tên hoặc mã nhân viên" aria-label="Tìm người theo dõi" data-ta-people-filter data-ta-voice="off" /></div>
+    }
+    <ul class="ta-watchers__list" aria-label="Người theo dõi">
+        @foreach (var e in Model.People)
+        {
+            var on = Model.Watchers.Contains(e.Id);
+            var edit = Model.CanEdit.Contains(e.Id);
+            var notify = Model.Notify is null ? true : Model.Notify.Contains(e.Id);
+            <li class="ta-watcher@(on ? " is-on" : "")" data-ta-person="@e.Id" data-ta-search="@(e.Name.ToLowerInvariant()) @(e.Code.ToLowerInvariant())">
+                <label class="ta-watcher__who">
+                    <input type="checkbox" name="Input.WatcherIds" value="@e.Id" checked="@on" data-ta-watch />
+                    @Avatar.Render(avatars, e.Name, employeeId: e.Id, cssClass: "ta-avatar--sm ta-avatar--t" + PeoplePickerVm.Tone(e.Id), initials: PeoplePickerVm.Initials(e.Name))
+                    <span class="ta-person__text"><span class="ta-person__name">@e.Name</span><span class="ta-person__meta">@e.Code@(e.HasAccount ? "" : " · chưa có tài khoản")</span></span>
+                </label>
+                <label class="ta-watcher__opt"><input type="checkbox" name="Input.WatcherEditIds" value="@e.Id" checked="@(on && edit)" data-ta-watch-opt />Được sửa</label>
+                <label class="ta-watcher__opt"><input type="checkbox" name="Input.WatcherNotifyIds" value="@e.Id" checked="@(on ? notify : true)" data-ta-watch-opt data-ta-watch-notify />Nhận thông báo</label>
+            </li>
+        }
+    </ul>
+    @if (Model.People.Count == 0) {<div class="form-hint">Chưa có nhân viên đang làm việc.</div>}
+    <div class="form-hint ta-people__empty" hidden>Không tìm thấy nhân viên phù hợp.</div>
+</div>
