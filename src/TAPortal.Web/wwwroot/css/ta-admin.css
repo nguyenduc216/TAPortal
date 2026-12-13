@@ -532,3 +532,63 @@ fieldset.card-body { border: 0; margin: 0; min-width: 0; }
 .ta-login-captcha { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .ta-login-captcha__img { flex: 0 1 180px; min-width: 0; width: 180px; max-width: 100%; height: auto; aspect-ratio: 3 / 1; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; }
 .ta-login-captcha .btn { flex: 0 0 auto; white-space: nowrap; }
+
+/* ---- Lịch hẹn / kế hoạch ngày (operator 2026-12-14) ------------------------------------------------------------------ */
+.ta-work-tabs { display: flex; gap: 4px; margin-bottom: var(--ta-sp-3); border-bottom: 1px solid var(--ta-border); overflow-x: auto; }
+.ta-work-tabs__tab { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--ta-text-2); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.ta-work-tabs__tab .ta-icon { width: 18px; height: 18px; }
+.ta-work-tabs__tab:hover { color: var(--ta-text); }
+.ta-work-tabs__tab.is-active { color: var(--ta-primary, #1565c0); border-bottom-color: var(--ta-primary, #1565c0); }
+.ta-plan-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ta-sp-2); margin-bottom: var(--ta-sp-3); }
+.ta-plan-toolbar__nav { display: inline-flex; gap: 4px; }
+.ta-plan-toolbar__date { width: 170px; }
+.ta-plan-toolbar__who { width: auto; max-width: 260px; }
+.ta-plan-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 0 0 var(--ta-sp-3); padding: 0; list-style: none; }
+.ta-plan-day { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border: 1px solid var(--ta-border); border-radius: var(--ta-radius-btn, 8px); background: var(--ta-surface, #fff); color: var(--ta-text); text-decoration: none; text-align: center; transition: border-color .15s, background-color .15s; }
+.ta-plan-day:hover { border-color: var(--ta-primary, #1565c0); }
+.ta-plan-day__name { font-size: .75rem; color: var(--ta-text-2); }
+.ta-plan-day__date { font-weight: 700; font-size: 1.05rem; }
+.ta-plan-day__count { font-size: .72rem; color: var(--ta-text-2); white-space: nowrap; }
+.ta-plan-day.is-today .ta-plan-day__name { color: var(--ta-primary, #1565c0); font-weight: 600; }
+.ta-plan-day.is-active { border-color: var(--ta-primary, #1565c0); background: var(--ta-primary, #1565c0); color: #fff; }
+.ta-plan-day.is-active .ta-plan-day__name, .ta-plan-day.is-active .ta-plan-day__count { color: rgba(255, 255, 255, .85); }
+.ta-plan .card-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.ta-plan__group { margin: var(--ta-sp-3) 0 var(--ta-sp-2); font-size: .8rem; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; color: var(--ta-text-2); }
+.ta-plan__group:first-child { margin-top: 0; }
+.ta-plan__list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ta-plan-item { display: flex; gap: 12px; padding: 10px 12px; border: 1px solid var(--ta-border); border-left: 4px solid var(--ta-border); border-radius: var(--ta-radius-sm, 6px); background: var(--ta-surface, #fff); }
+.ta-plan-item.has-time { border-left-color: var(--ta-primary, #1565c0); }
+.ta-plan-item.is-done { opacity: .65; }
+.ta-plan-item.is-done .ta-plan-item__title { text-decoration: line-through; }
+.ta-plan-item__time { flex: 0 0 64px; display: flex; flex-direction: column; color: var(--ta-text-2); font-size: .82rem; line-height: 1.3; }
+.ta-plan-item__time strong { color: var(--ta-text); font-size: 1.05rem; }
+.ta-plan-item__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ta-plan-item__head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ta-plan-item__title { font-weight: 600; color: var(--ta-text); text-decoration: none; }
+.ta-plan-item__title:hover { color: var(--ta-primary, #1565c0); text-decoration: underline; }
+.ta-plan-item__place { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--ta-fs-small); }
+.ta-plan-item__place > .ta-icon { width: 16px; height: 16px; color: var(--ta-danger, #d63939); }
+.ta-plan-item .ta-task__meta a { color: var(--ta-primary, #1565c0); }
+.ta-task__appt { color: var(--ta-primary, #1565c0); font-weight: 600; }
+.ta-plan-map { margin-top: var(--ta-sp-2); border: 1px solid var(--ta-border); border-radius: var(--ta-radius-sm, 6px); overflow: hidden; aspect-ratio: 16 / 9; max-height: 320px; }
+.ta-plan-map iframe { display: block; width: 100%; height: 100%; border: 0; }
+.ta-watch-list { margin: 0; padding: 0; list-style: none; }
+.ta-watch-list .ta-icon { width: 14px; height: 14px; }
+.ta-plan-form { padding: var(--ta-sp-3); border: 1px dashed var(--ta-border); border-radius: var(--ta-radius-sm, 6px); background: var(--ta-surface-2, #f7f9fc); }
+.ta-plan-form__title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 var(--ta-sp-2); font-size: 1rem; font-weight: 700; }
+.ta-plan-form__place { display: flex; gap: 6px; }
+.ta-plan-form__place .ta-input-icon { flex: 1; min-width: 0; }
+.ta-watchers__list { display: flex; flex-direction: column; gap: 4px; max-height: 296px; overflow-y: auto; margin: 0; padding: 2px; list-style: none; }
+.ta-watcher { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 6px 10px; border: 1px solid var(--ta-border); border-radius: var(--ta-radius-btn, 8px); background: var(--ta-surface, #fff); }
+.ta-watcher.is-on { border-color: var(--ta-primary, #1565c0); background: var(--ta-surface-2, #eef3fa); }
+.ta-watcher[hidden] { display: none; }
+.ta-watcher__who { flex: 1 1 220px; display: flex; align-items: center; gap: 10px; min-width: 0; cursor: pointer; margin: 0; }
+.ta-watcher__opt { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: var(--ta-fs-small); cursor: pointer; white-space: nowrap; }
+.ta-watcher:not(.is-on) .ta-watcher__opt { opacity: .55; }
+@media (max-width: 640px) {
+  .ta-plan-week { grid-template-columns: repeat(7, minmax(46px, 1fr)); overflow-x: auto; }
+  .ta-plan-day__count { display: none; }
+  .ta-plan-item { flex-direction: column; gap: 4px; }
+  .ta-plan-item__time { flex: none; flex-direction: row; gap: 6px; align-items: baseline; }
+  .ta-plan-toolbar__date { width: 150px; }
+}

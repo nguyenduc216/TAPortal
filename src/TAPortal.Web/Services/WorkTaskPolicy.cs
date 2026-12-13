@@ -48,6 +48,9 @@ public static class WorkTaskPolicy
 
     public static bool CanEdit(bool viewAll, bool canAssign, bool isCreator) => isCreator || viewAll && canAssign;
 
+    // Người theo dõi ticked "được sửa" (migration 111) may edit the task too.
+    public static bool CanEdit(bool viewAll, bool canAssign, bool isCreator, bool watcherCanEdit) => watcherCanEdit || CanEdit(viewAll, canAssign, isCreator);
+
     // A non-editor (owner or co-worker) moves between NEW / IN_PROGRESS / DONE; only an editor cancels or restores a cancelled task.
     public static bool CanSetStatus(string from, string to, bool canEdit) =>
         Statuses.Contains(to) && from != to && (canEdit || from != Cancelled && to != Cancelled);

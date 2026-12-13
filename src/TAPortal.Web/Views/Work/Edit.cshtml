@@ -36,6 +36,13 @@
                     <div class="form-hint">Tích chọn bao nhiêu người cũng được. Người chịu trách nhiệm chính không cần tích ở đây.</div>
                 </div>
             }
+            else if (!creating)
+            {
+                @* Người theo dõi được sửa / người tạo không có quyền giao việc: giữ nguyên người phụ trách và người cùng làm. *@
+                <input type="hidden" name="Input.OwnerEmployeeId" value="@i.OwnerEmployeeId" />
+                @foreach (var m in i.MemberIds) {<input type="hidden" name="Input.MemberIds" value="@m" />}
+                <div class="ta-span-2 form-hint">Người phụ trách: <strong>@(L.Employees.FirstOrDefault(e => e.Id == i.OwnerEmployeeId)?.Name ?? "—")</strong>@(i.MemberIds.Count > 0 ? $" · {i.MemberIds.Count} người cùng làm" : "") (giữ nguyên; bạn chưa có quyền giao việc).</div>
+            }
             else
             {
                 <input type="hidden" name="Input.OwnerEmployeeId" value="@a.EmployeeId" />
@@ -67,7 +74,53 @@
             @* Phones keep the two dates on one row (operator 2026-11-16). *@
             <div class="ta-form-grid ta-form-grid--pair">
                 <div><label class="form-label" for="wStart">Ngày bắt đầu</label><div class="ta-input-icon">@UiIcon.Render("calendar")<input class="form-control" type="date" id="wStart" name="Input.StartDate" value="@i.StartDate?.ToString("yyyy-MM-dd")" /></div></div>
-                <div><label class="form-label" for="wDue">Hạn hoàn thành</label><div class="ta-input-icon">@UiIcon.Render("calendar")<input class="form-control" type="date" id="wDue" name="Input.DueDate" value="@i.DueDate?.ToString("yyyy-MM-dd")" /></div></div>
+                <div><label class="form-label" for="wDue">Hạn / ngày hẹn</label><div class="ta-input-icon">@UiIcon.Render("calendar")<input class="form-control" type="date" id="wDue" name="Input.DueDate" value="@i.DueDate?.ToString("yyyy-MM-dd")" /></div></div>
+            </div>
+            @* Lịch hẹn (operator 2026-12-14, migration 111): giờ hẹn trong ngày "Hạn / ngày hẹn", gặp ai, ở đâu, nhắc trước. *@
+            <div class="ta-span-2 ta-plan-form" data-ta-plan-form>
+                <h2 class="ta-plan-form__title">@UiIcon.Render("calendar")Lịch hẹn <span class="form-hint fw-normal">(không bắt buộc — điền khi có hẹn gặp, đi công tác)</span></h2>
+                <div class="ta-form-grid">
+                    <div class="ta-form-grid ta-form-grid--pair">
+                        <div><label class="form-label" for="wTime">Giờ hẹn</label><div class="ta-input-icon">@UiIcon.Render("clock")<input class="form-control" type="time" id="wTime" name="Input.StartTime" value="@i.StartTime" step="300" /></div></div>
+                        <div><label class="form-label" for="wTimeEnd">Đến</label><div class="ta-input-icon">@UiIcon.Render("clock")<input class="form-control" type="time" id="wTimeEnd" name="Input.EndTime" value="@i.EndTime" step="300" /></div></div>
+                    </div>
+                    <div class="ta-form-grid ta-form-grid--pair">
+                        <div><label class="form-label" for="wContact">Gặp ai</label><div class="ta-input-icon">@UiIcon.Render("user")<input class="form-control" id="wContact" name="Input.ContactName" value="@i.ContactName" maxlength="@WorkPlanPolicy.ContactMax" placeholder="Anh Minh - kế toán trưởng" data-ta-voice /></div></div>
+                        <div><label class="form-label" for="wPhone">Số điện thoại</label><div class="ta-input-icon">@UiIcon.Render("phone")<input class="form-control" type="tel" id="wPhone" name="Input.ContactPhone" value="@i.ContactPhone" maxlength="@WorkPlanPolicy.PhoneMax" inputmode="tel" data-ta-voice="off" /></div></div>
+                    </div>
+                    <div class="ta-span-2">
+                        <label class="form-label" for="wLocation">Địa điểm</label>
+                        <div class="ta-plan-form__place">
+                            <div class="ta-input-icon">@UiIcon.Render("map-pin")<input class="form-control" id="wLocation" name="Input.Location" value="@i.Location" maxlength="@WorkPlanPolicy.LocationMax" placeholder="Số nhà, đường, phường, thành phố" data-ta-plan-location data-ta-voice /></div>
+                            <a class="btn" href="https://www.google.com/maps" target="_blank" rel="noopener" data-ta-plan-map>@UiIcon.Render("external-link")<span>Xem bản đồ</span></a>
+                        </div>
+                    </div>
+                    <div class="ta-span-2">
+                        <label class="form-label" for="wMap">Link Google Maps</label>
+                        <div class="ta-input-icon">@UiIcon.Render("link")<input class="form-control" type="url" id="wMap" name="Input.MapUrl" value="@i.MapUrl" maxlength="@WorkPlanPolicy.MapUrlMax" placeholder="https://maps.app.goo.gl/..." data-ta-voice="off" /></div>
+                        <div class="form-hint">Không bắt buộc. Mở Google Maps, chọn đúng vị trí → Chia sẻ → Sao chép đường liên kết rồi dán vào đây. Bỏ trống thì nút “Bản đồ” tìm theo địa chỉ.</div>
+                    </div>
+                    <div>
+                        <label class="form-label" for="wRemindDays">Nhắc lịch</label>
+                        <select class="form-select" id="wRemindDays" name="Input.RemindDays">
+                            <option value="">Không nhắc</option>
+                            @foreach (var n in WorkPlanPolicy.RemindDayChoices) {<option value="@n" selected="@(i.RemindDays == n)">@WorkPlanPolicy.RemindDaysLabel(n)</option>}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="wRemindMinutes">Nhắc trước giờ hẹn</label>
+                        <select class="form-select" id="wRemindMinutes" name="Input.RemindMinutes">
+                            <option value="">Không nhắc</option>
+                            @foreach (var n in WorkPlanPolicy.RemindMinuteChoices) {<option value="@n" selected="@(i.RemindMinutes == n)">@(n % 60 == 0 ? $"{n / 60} giờ" : $"{n} phút")</option>}
+                        </select>
+                    </div>
+                    <div class="ta-span-2 form-hint">Lời nhắc được đẩy về app T.A Portal trên điện thoại / máy tính của người phụ trách, người cùng làm và người theo dõi có bật “Nhận thông báo” (mỗi người cần bật thông báo một lần trên thiết bị của mình).</div>
+                </div>
+            </div>
+            <div class="ta-span-2">
+                <span class="form-label d-block">Người theo dõi</span>
+                <partial name="_WatcherPicker" model="@(new WatcherPickerVm(L.Employees, i.WatcherIds, i.WatcherEditIds, creating ? null : i.WatcherNotifyIds))" />
+                <div class="form-hint">Người theo dõi xem được công việc và lịch hẹn. Tích “Được sửa” để cho phép sửa; “Nhận thông báo” để nhận thông báo khi có thay đổi và lời nhắc lịch.</div>
             </div>
             @if (creating)
             {

@@ -4,6 +4,10 @@ namespace TAPortal.Web.Models;
 
 public sealed record WorkDashboardVm(WorkActor? Actor, IReadOnlyList<WorkTaskCard> Cards, string Sort, DateOnly Today, string? Error);
 
+// Kế hoạch ngày: the week (Monday..Sunday) around Day; Employee = the employee a supervisor is looking at (null = own plan).
+public sealed record WorkPlanVm(WorkActor? Actor, IReadOnlyList<WorkPlanItem> Items, DateOnly Day, DateOnly Week, DateOnly Today, Guid? Employee,
+    IReadOnlyList<WorkLookupEmployee> Employees, string? Error);
+
 public sealed record WorkListVm(WorkActor? Actor, IReadOnlyList<WorkTaskRow>? Tasks, WorkTaskFilter Filter, WorkLookups Lookups, DateOnly Today, string? Error);
 
 // Danh mục công việc: the add / edit popup of one entry (Item null = a new entry).
@@ -46,3 +50,7 @@ public sealed record PeoplePickerVm(string Name, bool Multiple, IReadOnlyList<Wo
 // Tên công việc chosen from Danh mục công việc (operator 2026-11-14): typing suggests entries; with an empty catalogue the
 // field is a plain text box.
 public sealed record CatalogTitleVm(string Id, string? Value, int MaxLength, IReadOnlyList<WorkCatalogEntry> Catalog);
+
+// Người theo dõi (migration 111): per employee "Theo dõi", "Được sửa", "Nhận thông báo". Notify null = a new task (every
+// watcher ticked for notifications by default).
+public sealed record WatcherPickerVm(IReadOnlyList<WorkLookupEmployee> People, IReadOnlyCollection<Guid> Watchers, IReadOnlyCollection<Guid> CanEdit, IReadOnlyCollection<Guid>? Notify);

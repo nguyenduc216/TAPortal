@@ -20,6 +20,11 @@ public sealed record WorkTaskRow(
     DateTime? CompletedAt, DateTime CreatedAt, Guid? TemplateId)
 {
     public bool IsOpen => WorkTaskPolicy.IsOpen(Status);
+
+    // Lịch hẹn (migration 111): the appointment part, and whether the actor watches the task (and may edit it as a watcher).
+    public WorkPlan Plan { get; init; } = WorkPlan.None;
+    public bool IsWatcher { get; init; }
+    public bool WatcherCanEdit { get; init; }
 }
 
 public sealed record WorkChecklistItem(Guid Id, string Title, bool IsDone, DateTime? DoneAt, string? DoneByName);
@@ -36,6 +41,11 @@ public sealed record WorkTaskDetail(
 {
     // Unit, fee measure and service month of the task (migration 065); empty for tasks made outside a service.
     public WorkTaskService Service { get; init; } = WorkTaskService.None;
+
+    // Người theo dõi (migration 111).
+    public IReadOnlyList<WorkWatcher> Watchers { get; init; } = [];
+    // False for a watcher who may only view: status and checklist are read-only for them.
+    public bool CanWork { get; init; } = true;
 }
 
 public sealed record WorkTaskService(string? Unit, string? MetricCode, Guid? PeriodId, string? ServiceName, DateOnly? Month)
@@ -109,6 +119,20 @@ public sealed class WorkTaskInput
     public DateTime? StartDate { get; set; }
     public DateTime? DueDate { get; set; }
     public string? ChecklistText { get; set; }   // create only: one item per line
+
+    // Lịch hẹn (migration 111): time on the DueDate ("HH:mm"), whom to meet, where, reminders.
+    public string? StartTime { get; set; }
+    public string? EndTime { get; set; }
+    public string? ContactName { get; set; }
+    public string? ContactPhone { get; set; }
+    public string? Location { get; set; }
+    public string? MapUrl { get; set; }
+    public int? RemindDays { get; set; }
+    public int? RemindMinutes { get; set; }
+    // Người theo dõi: ticked "theo dõi", of those "được sửa" and "nhận thông báo".
+    public List<Guid> WatcherIds { get; set; } = [];
+    public List<Guid> WatcherEditIds { get; set; } = [];
+    public List<Guid> WatcherNotifyIds { get; set; } = [];
 }
 
 public sealed class WorkTemplateInput
@@ -150,6 +174,8 @@ public interface IWorkTaskStore
     Task<IReadOnlyList<WorkTaskCard>> MyOpenAsync(Guid actor);
     Task<WorkTaskCard?> CardAsync(Guid actor, Guid id);
     Task<IReadOnlyList<WorkTaskRow>> ListAsync(Guid actor, WorkTaskFilter filter);
+    // "Kế hoạch ngày": tasks dated in [from, to] the actor works on or watches; supervisors may pick another employee.
+    Task<IReadOnlyList<WorkPlanItem>> PlanAsync(Guid actor, DateOnly from, DateOnly to, Guid? employee);
     Task<WorkTaskDetail?> GetAsync(Guid actor, Guid id);
     Task<WorkLookups> LookupsAsync();
     Task<WorkResult> CreateAsync(Guid actor, WorkTaskInput input);
@@ -178,7 +204,8 @@ public static class WorkTaskSql
     // @all=1 for supervisors; otherwise the owner, a co-worker or the creator. @emp NULL (no linked employee) matches nothing.
     public const string Visible = "\n" + """
 (@all=1 OR t.CreatedBy=@actor OR t.OwnerEmployeeId=@emp
- OR EXISTS(SELECT 1 FROM dbo.WorkTaskMembers vm WHERE vm.TaskId=t.Id AND vm.EmployeeId=@emp AND vm.IsActive=1))
+ OR EXISTS(SELECT 1 FROM dbo.WorkTaskMembers vm WHERE vm.TaskId=t.Id AND vm.EmployeeId=@emp AND vm.IsActive=1)
+ OR EXISTS(SELECT 1 FROM dbo.WorkTaskWatchers vw WHERE vw.TaskId=t.Id AND vw.EmployeeId=@emp AND vw.IsActive=1))
 """;
 
     // Raw string literals drop their last line break, so every piece below starts with a line break of its own.
@@ -188,7 +215,10 @@ t.Id,t.TaskNo,t.Title,t.Status,t.Priority,t.StartDate,t.DueDate,t.OwnerEmployeeI
 (SELECT COUNT(1) FROM dbo.WorkTaskChecklistItems i WHERE i.TaskId=t.Id AND i.IsDeleted=0 AND i.IsDone=1),
 CASE WHEN EXISTS(SELECT 1 FROM dbo.WorkTaskMembers m WHERE m.TaskId=t.Id AND m.EmployeeId=@emp AND m.IsActive=1) THEN 1 ELSE 0 END,
 (SELECT COUNT(1) FROM dbo.WorkTaskMembers m WHERE m.TaskId=t.Id AND m.IsActive=1),
-t.CompletedAt,t.CreatedAt,t.TemplateId
+t.CompletedAt,t.CreatedAt,t.TemplateId,
+t.StartTime,t.EndTime,t.ContactName,t.ContactPhone,t.Location,t.MapUrl,t.RemindDays,t.RemindMinutes,
+CASE WHEN EXISTS(SELECT 1 FROM dbo.WorkTaskWatchers w WHERE w.TaskId=t.Id AND w.EmployeeId=@emp AND w.IsActive=1) THEN 1 ELSE 0 END,
+CASE WHEN EXISTS(SELECT 1 FROM dbo.WorkTaskWatchers w WHERE w.TaskId=t.Id AND w.EmployeeId=@emp AND w.IsActive=1 AND w.CanEdit=1) THEN 1 ELSE 0 END
 FROM dbo.WorkTasks t JOIN dbo.Employees o ON o.Id=t.OwnerEmployeeId LEFT JOIN dbo.Customers c ON c.Id=t.CustomerId
 """ + "\n";
 
@@ -221,7 +251,8 @@ SELECT x.TaskId,x.Id,x.Kind,x.Body,x.StatusFrom,x.StatusTo,x.CreatedAt,x.Display
 
     public const string List = "SELECT TOP 500" + RowColumns + "WHERE t.IsDeleted=0 AND " + Visible + """
 
- AND (@scope<>'mine' OR t.OwnerEmployeeId=@emp OR EXISTS(SELECT 1 FROM dbo.WorkTaskMembers sm WHERE sm.TaskId=t.Id AND sm.EmployeeId=@emp AND sm.IsActive=1))
+ AND (@scope<>'mine' OR t.OwnerEmployeeId=@emp OR EXISTS(SELECT 1 FROM dbo.WorkTaskMembers sm WHERE sm.TaskId=t.Id AND sm.EmployeeId=@emp AND sm.IsActive=1)
+      OR EXISTS(SELECT 1 FROM dbo.WorkTaskWatchers sw WHERE sw.TaskId=t.Id AND sw.EmployeeId=@emp AND sw.IsActive=1))
  AND (@scope<>'created' OR t.CreatedBy=@actor)
  AND (@statuses IS NULL OR @statuses LIKE '%,'+t.Status+',%' OR (@statuses LIKE '%,open,%' AND t.Status IN ('NEW','IN_PROGRESS'))
       OR (@statuses LIKE '%,overdue,%' AND t.Status IN ('NEW','IN_PROGRESS') AND t.DueDate<@today))
@@ -249,6 +280,8 @@ WHERE a.TaskId=@id ORDER BY a.CreatedAt;
 IF COL_LENGTH(N'dbo.WorkTaskActivities', N'ImpersonatorUserId') IS NOT NULL
  EXEC sp_executesql N'SELECT a.Id,iu.DisplayName FROM dbo.WorkTaskActivities a JOIN dbo.Users iu ON iu.Id=a.ImpersonatorUserId WHERE a.TaskId=@id', N'@id uniqueidentifier', @id=@id;
 ELSE SELECT TOP 0 CAST(NULL AS uniqueidentifier), CAST(NULL AS nvarchar(200));
+SELECT w.EmployeeId,e.EmployeeCode,e.FullName,w.CanEdit,w.Notify FROM dbo.WorkTaskWatchers w JOIN dbo.Employees e ON e.Id=w.EmployeeId
+WHERE w.TaskId=@id AND w.IsActive=1 ORDER BY e.FullName;
 """;
 
     public const string Lookups = """
@@ -273,7 +306,10 @@ SELECT t.Status,t.OwnerEmployeeId,t.CreatedBy,t.RowVersion,
  CASE WHEN EXISTS(SELECT 1 FROM dbo.WorkTaskMembers m WHERE m.TaskId=t.Id AND m.EmployeeId=@emp AND m.IsActive=1) THEN 1 ELSE 0 END,
  (SELECT COUNT(1) FROM dbo.WorkTaskChecklistItems i WHERE i.TaskId=t.Id AND i.IsDeleted=0),
  (SELECT COUNT(1) FROM dbo.WorkTaskChecklistItems i WHERE i.TaskId=t.Id AND i.IsDeleted=0 AND i.IsDone=1),
- t.Title,t.Description,t.CustomerId,t.ContractId,t.Priority,t.StartDate,t.DueDate
+ t.Title,t.Description,t.CustomerId,t.ContractId,t.Priority,t.StartDate,t.DueDate,
+ CASE WHEN EXISTS(SELECT 1 FROM dbo.WorkTaskWatchers w WHERE w.TaskId=t.Id AND w.EmployeeId=@emp AND w.IsActive=1) THEN 1 ELSE 0 END,
+ CASE WHEN EXISTS(SELECT 1 FROM dbo.WorkTaskWatchers w WHERE w.TaskId=t.Id AND w.EmployeeId=@emp AND w.IsActive=1 AND w.CanEdit=1) THEN 1 ELSE 0 END,
+ t.StartTime,t.EndTime,t.ContactName,t.ContactPhone,t.Location,t.MapUrl,t.RemindDays,t.RemindMinutes
 FROM dbo.WorkTasks t WITH (UPDLOCK, HOLDLOCK) WHERE t.Id=@id AND t.IsDeleted=0;
 """;
 
@@ -309,6 +345,33 @@ UPDATE dbo.WorkTasks SET Status=@status,Progress=@progress,CompletedAt=CASE WHEN
     public const string Touch = "UPDATE dbo.WorkTasks SET Progress=@progress,LastActivityAt=SYSUTCDATETIME(),UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@by WHERE Id=@id AND IsDeleted=0;";
 
     public const string MembersOf = "SELECT EmployeeId FROM dbo.WorkTaskMembers WHERE TaskId=@id AND IsActive=1;";
+
+    // ---- Lịch hẹn / người theo dõi (migration 111) ----------------------------------------------------------------------
+    public const string SetPlan = """
+UPDATE dbo.WorkTasks SET StartTime=@stime,EndTime=@etime,ContactName=@contact,ContactPhone=@phone,Location=@location,MapUrl=@map,
+ RemindDays=@rdays,RemindMinutes=@rmins WHERE Id=@id AND IsDeleted=0;
+""";
+    public const string WatchersOf = "SELECT EmployeeId,CanEdit,Notify FROM dbo.WorkTaskWatchers WHERE TaskId=@id AND IsActive=1;";
+    public const string SaveWatcher = """
+IF EXISTS(SELECT 1 FROM dbo.WorkTaskWatchers WHERE TaskId=@id AND EmployeeId=@e)
+ UPDATE dbo.WorkTaskWatchers SET IsActive=1,CanEdit=@edit,Notify=@notify,UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@by WHERE TaskId=@id AND EmployeeId=@e;
+ELSE INSERT dbo.WorkTaskWatchers(TaskId,EmployeeId,CanEdit,Notify,CreatedBy) VALUES(@id,@e,@edit,@notify,@by);
+""";
+    public const string RemoveWatcher = "UPDATE dbo.WorkTaskWatchers SET IsActive=0,UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@by WHERE TaskId=@id AND EmployeeId=@e AND IsActive=1;";
+
+    // "Kế hoạch ngày": tasks whose day (DueDate, else StartDate) falls in [@from, @to]. @who NULL = the actor's own plan
+    // (owner, co-worker, watcher or creator); otherwise that employee's (owner, co-worker or watcher), for supervisors only.
+    public const string Plan = "SELECT TOP 1000" + RowColumns + "WHERE t.IsDeleted=0 AND t.Status<>'CANCELLED' AND " + Visible + """
+
+ AND ((t.DueDate BETWEEN @from AND @to) OR (t.DueDate IS NULL AND t.StartDate BETWEEN @from AND @to))
+ AND (@who IS NOT NULL OR t.CreatedBy=@actor OR t.OwnerEmployeeId=@emp
+      OR EXISTS(SELECT 1 FROM dbo.WorkTaskMembers pm WHERE pm.TaskId=t.Id AND pm.EmployeeId=@emp AND pm.IsActive=1)
+      OR EXISTS(SELECT 1 FROM dbo.WorkTaskWatchers pw WHERE pw.TaskId=t.Id AND pw.EmployeeId=@emp AND pw.IsActive=1))
+ AND (@who IS NULL OR t.OwnerEmployeeId=@who
+      OR EXISTS(SELECT 1 FROM dbo.WorkTaskMembers qm WHERE qm.TaskId=t.Id AND qm.EmployeeId=@who AND qm.IsActive=1)
+      OR EXISTS(SELECT 1 FROM dbo.WorkTaskWatchers qw WHERE qw.TaskId=t.Id AND qw.EmployeeId=@who AND qw.IsActive=1))
+ORDER BY ISNULL(t.DueDate,t.StartDate), CASE WHEN t.StartTime IS NULL THEN 1 ELSE 0 END, t.StartTime, t.Title;
+""";
     public const string AddMember = """
 IF EXISTS(SELECT 1 FROM dbo.WorkTaskMembers WHERE TaskId=@id AND EmployeeId=@e)
  UPDATE dbo.WorkTaskMembers SET IsActive=1,UpdatedAt=SYSUTCDATETIME(),UpdatedBy=@by WHERE TaskId=@id AND EmployeeId=@e AND IsActive=0;
@@ -443,7 +506,7 @@ public sealed class SqlWorkTaskStore(IConfiguration configuration, ILogger<SqlWo
             while (await r.ReadAsync()) Bucket(recent, r.GetGuid(0)).Add(new(r.GetGuid(1), r.GetString(2), S(r, 3), S(r, 4), S(r, 5), r.GetDateTime(6), S(r, 7)));
         }
         return rows.Select(t => new WorkTaskCard(t, items.GetValueOrDefault(t.Id) ?? [], recent.GetValueOrDefault(t.Id) ?? [],
-            WorkTaskPolicy.CanEdit(a.ViewAll, a.CanAssign, t.CreatedBy == a.UserId), t.OwnerId == a.EmployeeId)).ToList();
+            WorkTaskPolicy.CanEdit(a.ViewAll, a.CanAssign, t.CreatedBy == a.UserId, t.WatcherCanEdit), t.OwnerId == a.EmployeeId)).ToList();
     }
 
     // ",a,b," for the LIKE '%,x,%' lists of the task filter (SQL Server 2014 has no STRING_SPLIT); null = no filter.
@@ -468,6 +531,27 @@ public sealed class SqlWorkTaskStore(IConfiguration configuration, ILogger<SqlWo
             ("@q", q is null ? DBNull.Value : "%" + q.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_").Replace("[", "\\[") + "%")]);
         await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync()) list.Add(Row(r));
+        return list;
+    }
+
+    public async Task<IReadOnlyList<WorkPlanItem>> PlanAsync(Guid actor, DateOnly from, DateOnly to, Guid? employee)
+    {
+        await using var cn = Connection();
+        await cn.OpenAsync();
+        var a = await Actor(cn, null, actor);
+        var who = a.ViewAll && employee is Guid e && e != a.EmployeeId ? employee : null;
+        if (who is null && a.EmployeeId is null && !a.ViewAll) return [];
+        var list = new List<WorkPlanItem>();
+        await using var cmd = Command(cn, null, WorkTaskSql.Plan, [.. Scope(a), ("@who", Db(who)),
+            ("@from", new DateParam(from.ToDateTime(TimeOnly.MinValue))), ("@to", new DateParam(to.ToDateTime(TimeOnly.MinValue)))]);
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+        {
+            var t = Row(r);
+            var role = who is Guid w ? (t.OwnerId == w ? "OWNER" : "MEMBER")
+                : t.OwnerId == a.EmployeeId ? "OWNER" : t.IsMember ? "MEMBER" : t.IsWatcher ? "WATCHER" : t.CreatedBy == a.UserId ? "CREATOR" : "VIEW_ALL";
+            list.Add(new(t, role));
+        }
         return list;
     }
 
@@ -500,8 +584,15 @@ public sealed class SqlWorkTaskStore(IConfiguration configuration, ILogger<SqlWo
             while (await r.ReadAsync()) actedBy[r.GetGuid(0)] = r.GetString(1);
         if (actedBy.Count > 0)
             activities = activities.Select(x => actedBy.TryGetValue(x.Id, out var who) ? x with { ActorName = WorkTaskPolicy.ActedUnder(who, x.ActorName) } : x).ToList();
+        var watchers = new List<WorkWatcher>();
+        if (await r.NextResultAsync())
+            while (await r.ReadAsync()) watchers.Add(new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetBoolean(3), r.GetBoolean(4)));
         return new(row, desc, customer, contract, contractLabel, createdBy, members, items, activities,
-            WorkTaskPolicy.CanEdit(a.ViewAll, a.CanAssign, row.CreatedBy == a.UserId), row.OwnerId == a.EmployeeId, stamp, template) { Service = service };
+            WorkTaskPolicy.CanEdit(a.ViewAll, a.CanAssign, row.CreatedBy == a.UserId, row.WatcherCanEdit), row.OwnerId == a.EmployeeId, stamp, template) {
+            Service = service, Watchers = watchers,
+            CanWork = row.WatcherCanEdit || WorkTaskPolicy.CanSee(a.ViewAll, row.OwnerId == a.EmployeeId, row.IsMember, row.CreatedBy == a.UserId)
+                || WorkTaskPolicy.CanEdit(a.ViewAll, a.CanAssign, row.CreatedBy == a.UserId)
+        };
     }
 
     public async Task<WorkLookups> LookupsAsync()
@@ -530,8 +621,12 @@ public sealed class SqlWorkTaskStore(IConfiguration configuration, ILogger<SqlWo
     {
         var a = await Actor(cn, tx, actor);
         if (!await ActorPermissionSql.HasPermissionAsync(cn, tx, actor, AdminPermissions.TasksView) || !a.CanCreateAny) return new(WorkOutcome.Forbidden);
-        var check = await CheckInput(cn, tx, a, input);
+        var check = await CheckInput(cn, tx, a, input, null);
         if (check is not null) return check;
+        var (plan, planError) = WorkPlanPolicy.Read(input);
+        if (planError is not null) return new(WorkOutcome.Invalid, Message: planError);
+        var watchers = WorkPlanPolicy.Watchers(input, Members(input).Append(input.OwnerEmployeeId!.Value));
+        if (await CheckWatchers(cn, tx, watchers) is WorkResult bad) return bad;
         if (await CatalogTitle(cn, tx, input.Title) is not string title) return new(WorkOutcome.Invalid, Message: WorkCatalogPolicy.NotInCatalog);
         input.Title = title;
         var id = Guid.NewGuid();
@@ -541,6 +636,8 @@ public sealed class SqlWorkTaskStore(IConfiguration configuration, ILogger<SqlWo
             ("@customer", Db(input.CustomerId)), ("@contract", Db(input.ContractId)), ("@owner", input.OwnerEmployeeId!.Value), ("@priority", input.Priority),
             ("@start", Date(input.StartDate)), ("@due", Date(input.DueDate)), ("@template", DBNull.Value), ("@period", DBNull.Value), ("@by", actor));
         foreach (var m in Members(input)) await Exec(cn, tx, WorkTaskSql.AddMember, ("@id", id), ("@e", m), ("@by", actor));
+        if (!plan.IsEmpty) await SavePlan(cn, tx, id, plan);
+        foreach (var w in watchers) await Exec(cn, tx, WorkTaskSql.SaveWatcher, ("@id", id), ("@e", w.Employee), ("@edit", w.CanEdit), ("@notify", w.Notify), ("@by", actor));
         foreach (var line in WorkTaskPolicy.ChecklistLines(input.ChecklistText)) await Exec(cn, tx, WorkTaskSql.AddChecklist, ("@id", id), ("@title", line), ("@by", actor));
         await Exec(cn, tx, WorkTaskSql.UnitFromCatalog, ("@id", id), ("@title", input.Title));
         await Log(cn, tx, id, "CREATED", null, null, null, actor);
@@ -553,13 +650,24 @@ public sealed class SqlWorkTaskStore(IConfiguration configuration, ILogger<SqlWo
         if (t is null) return new(WorkOutcome.NotFound);
         if (!t.CanEdit(a)) return new(WorkOutcome.Forbidden);
         if (!string.Equals(Convert.ToHexString(t.RowVersion), stamp, StringComparison.OrdinalIgnoreCase)) return new(WorkOutcome.Conflict);
-        var check = await CheckInput(cn, tx, a, input);
-        if (check is not null) return check;
         var members = Members(input).ToHashSet();
         var current = new HashSet<Guid>();
         await using (var cmd = Command(cn, tx, WorkTaskSql.MembersOf, ("@id", id)))
         await using (var r = await cmd.ExecuteReaderAsync())
             while (await r.ReadAsync()) current.Add(r.GetGuid(0));
+        // A watcher allowed to edit (or a creator) without TASKS.ASSIGN may change the task but not who works on it.
+        var check = await CheckInput(cn, tx, a, input, input.OwnerEmployeeId == t.OwnerId && members.SetEquals(current) ? t : null);
+        if (check is not null) return check;
+        var (plan, planError) = WorkPlanPolicy.Read(input);
+        if (planError is not null) return new(WorkOutcome.Invalid, Message: planError);
+        var watchers = WorkPlanPolicy.Watchers(input, members.Append(input.OwnerEmployeeId!.Value));
+        if (await CheckWatchers(cn, tx, watchers) is WorkResult bad) return bad;
+        var currentWatchers = new Dictionary<Guid, (bool Edit, bool Notify)>();
+        await using (var cmd = Command(cn, tx, WorkTaskSql.WatchersOf, ("@id", id)))
+        await using (var r = await cmd.ExecuteReaderAsync())
+            while (await r.ReadAsync()) currentWatchers[r.GetGuid(0)] = (r.GetBoolean(1), r.GetBoolean(2));
+        var watchersChanged = watchers.Count != currentWatchers.Count
+            || watchers.Any(w => !currentWatchers.TryGetValue(w.Employee, out var c) || c.Edit != w.CanEdit || c.Notify != w.Notify);
         var title = input.Title.Trim(); var desc = WorkTaskPolicy.Clean(input.Description, WorkTaskPolicy.DescriptionMax);
         // A renamed task takes its new name from the catalogue; an unchanged older name is kept.
         if (title != t.Title)
@@ -570,13 +678,22 @@ public sealed class SqlWorkTaskStore(IConfiguration configuration, ILogger<SqlWo
         var start = input.StartDate is DateTime s ? DateOnly.FromDateTime(s) : (DateOnly?)null; var due = input.DueDate is DateTime d ? DateOnly.FromDateTime(d) : (DateOnly?)null;
         var changed = title != t.Title || desc != t.Description || input.CustomerId != t.CustomerId || input.ContractId != t.ContractId || input.OwnerEmployeeId != t.OwnerId
             || input.Priority != t.Priority || start != t.StartDate || due != t.DueDate;
-        if (!changed && members.SetEquals(current)) return new(WorkOutcome.NoChange, id);
+        var planChanged = plan != t.Plan;
+        if (!changed && !planChanged && !watchersChanged && members.SetEquals(current)) return new(WorkOutcome.NoChange, id);
         if (await Exec(cn, tx, WorkTaskSql.Update, ("@id", id), ("@rv", t.RowVersion), ("@title", title), ("@desc", Db(desc)), ("@customer", Db(input.CustomerId)),
                 ("@contract", Db(input.ContractId)), ("@owner", input.OwnerEmployeeId!.Value), ("@priority", input.Priority), ("@start", Date(input.StartDate)),
                 ("@due", Date(input.DueDate)), ("@by", actor)) != 1) return new(WorkOutcome.Conflict);
         foreach (var m in members.Except(current)) await Exec(cn, tx, WorkTaskSql.AddMember, ("@id", id), ("@e", m), ("@by", actor));
         foreach (var m in current.Except(members)) await Exec(cn, tx, WorkTaskSql.RemoveMember, ("@id", id), ("@e", m), ("@by", actor));
+        if (planChanged) await SavePlan(cn, tx, id, plan);
+        if (watchersChanged)
+        {
+            foreach (var w in watchers) await Exec(cn, tx, WorkTaskSql.SaveWatcher, ("@id", id), ("@e", w.Employee), ("@edit", w.CanEdit), ("@notify", w.Notify), ("@by", actor));
+            foreach (var gone in currentWatchers.Keys.Except(watchers.Select(w => w.Employee))) await Exec(cn, tx, WorkTaskSql.RemoveWatcher, ("@id", id), ("@e", gone), ("@by", actor));
+        }
         if (input.OwnerEmployeeId != t.OwnerId || !members.SetEquals(current)) await Log(cn, tx, id, "ASSIGN", "Đổi người phụ trách / người cùng làm", null, null, actor);
+        if (watchersChanged) await Log(cn, tx, id, "ASSIGN", "Cập nhật người theo dõi", null, null, actor);
+        if (planChanged) await Log(cn, tx, id, "EDIT", WorkPlanPolicy.ChangeNote(plan), null, null, actor);
         if (changed) await Log(cn, tx, id, "EDIT", "Sửa thông tin công việc", null, null, actor);
         return new(WorkOutcome.Saved, id);
     });
@@ -594,6 +711,7 @@ public sealed class SqlWorkTaskStore(IConfiguration configuration, ILogger<SqlWo
     {
         var (a, t) = await Load(cn, tx, actor, id);
         if (t is null || !t.CanSee(a)) return new(WorkOutcome.NotFound);
+        if (!t.CanWork(a)) return new(WorkOutcome.Forbidden, id, WorkPlanPolicy.WatchOnly);
         if (t.Status == status) return new(WorkOutcome.NoChange, id);
         if (!WorkTaskPolicy.CanSetStatus(t.Status, status, t.CanEdit(a))) return new(WorkOutcome.Forbidden);
         string? doneNote = null;
@@ -616,6 +734,7 @@ public sealed class SqlWorkTaskStore(IConfiguration configuration, ILogger<SqlWo
         if (text is null) return new(WorkOutcome.Invalid, id, "Vui lòng nhập nội dung mục checklist.");
         var (a, t) = await Load(cn, tx, actor, id);
         if (t is null || !t.CanSee(a)) return new(WorkOutcome.NotFound);
+        if (!t.CanWork(a)) return new(WorkOutcome.Forbidden, id, WorkPlanPolicy.WatchOnly);
         if (t.Status == WorkTaskPolicy.Cancelled) return new(WorkOutcome.Invalid, id, "Công việc đã hủy.");
         if (t.Total >= WorkTaskPolicy.ChecklistItemsMax) return new(WorkOutcome.Invalid, id, $"Mỗi công việc tối đa {WorkTaskPolicy.ChecklistItemsMax} mục checklist.");
         await Exec(cn, tx, WorkTaskSql.AddChecklist, ("@id", id), ("@title", text), ("@by", actor));
@@ -628,6 +747,7 @@ public sealed class SqlWorkTaskStore(IConfiguration configuration, ILogger<SqlWo
     {
         var (a, t) = await Load(cn, tx, actor, id);
         if (t is null || !t.CanSee(a)) return new(WorkOutcome.NotFound);
+        if (!t.CanWork(a)) return new(WorkOutcome.Forbidden, id, WorkPlanPolicy.WatchOnly);
         if (t.Status == WorkTaskPolicy.Cancelled) return new(WorkOutcome.Invalid, id, "Công việc đã hủy.");
         string? itemTitle = null;
         await using (var cmd = Command(cn, tx, WorkTaskSql.ChecklistItem, ("@id", id), ("@item", itemId)))
@@ -644,6 +764,7 @@ public sealed class SqlWorkTaskStore(IConfiguration configuration, ILogger<SqlWo
     {
         var (a, t) = await Load(cn, tx, actor, id);
         if (t is null || !t.CanSee(a)) return new(WorkOutcome.NotFound);
+        if (!t.CanWork(a)) return new(WorkOutcome.Forbidden, id, WorkPlanPolicy.WatchOnly);
         string? itemTitle = null;
         await using (var cmd = Command(cn, tx, WorkTaskSql.ChecklistItem, ("@id", id), ("@item", itemId)))
         await using (var r = await cmd.ExecuteReaderAsync())
@@ -661,6 +782,7 @@ public sealed class SqlWorkTaskStore(IConfiguration configuration, ILogger<SqlWo
             return new(WorkOutcome.Invalid, id, "Thứ tự checklist không hợp lệ, vui lòng tải lại trang.");
         var (a, t) = await Load(cn, tx, actor, id);
         if (t is null || !t.CanSee(a)) return new(WorkOutcome.NotFound);
+        if (!t.CanWork(a)) return new(WorkOutcome.Forbidden, id, WorkPlanPolicy.WatchOnly);
         var changed = 0;
         for (var n = 0; n < items.Count; n++)
             changed += await Exec(cn, tx, WorkTaskSql.OrderChecklist, ("@id", id), ("@item", items[n]), ("@n", n + 1));
@@ -709,13 +831,13 @@ public sealed class SqlWorkTaskStore(IConfiguration configuration, ILogger<SqlWo
         return value is string named ? (named.Length == 0 ? title.Trim() : named) : null;
     }
 
-    private static async Task<WorkResult?> CheckInput(SqlConnection cn, SqlTransaction tx, WorkActor a, WorkTaskInput input)
+    private static async Task<WorkResult?> CheckInput(SqlConnection cn, SqlTransaction tx, WorkActor a, WorkTaskInput input, TaskCore? keepAssignment)
     {
         input.Priority = WorkTaskPolicy.Priorities.Contains(input.Priority) ? input.Priority : "NORMAL";
         if (string.IsNullOrWhiteSpace(input.Title)) return new(WorkOutcome.Invalid, Message: "Vui lòng nhập tên công việc.");
         if (input.Title.Trim().Length > WorkTaskPolicy.TitleMax) return new(WorkOutcome.Invalid, Message: $"Tên công việc tối đa {WorkTaskPolicy.TitleMax} ký tự.");
         if (input.StartDate is DateTime s && input.DueDate is DateTime d && d.Date < s.Date) return new(WorkOutcome.Invalid, Message: "Hạn hoàn thành phải sau ngày bắt đầu.");
-        if (!a.CanAssign)
+        if (!a.CanAssign && keepAssignment is null)
         {
             if (a.EmployeeId is null) return new(WorkOutcome.NoEmployee, Message: "Tài khoản chưa liên kết hồ sơ nhân viên nên chưa tự tạo việc được.");
             input.OwnerEmployeeId ??= a.EmployeeId;
@@ -732,6 +854,18 @@ public sealed class SqlWorkTaskStore(IConfiguration configuration, ILogger<SqlWo
 
     private static IEnumerable<Guid> Members(WorkTaskInput input) => input.MemberIds.Where(m => m != Guid.Empty && m != input.OwnerEmployeeId).Distinct();
 
+    private static async Task<WorkResult?> CheckWatchers(SqlConnection cn, SqlTransaction tx, IReadOnlyList<(Guid Employee, bool CanEdit, bool Notify)> watchers)
+    {
+        if (watchers.Count > 100) return new(WorkOutcome.Invalid, Message: "Mỗi công việc tối đa 100 người theo dõi.");
+        foreach (var w in watchers)
+            if (Convert.ToInt32(await Scalar(cn, tx, WorkTaskSql.ActiveEmployee, ("@e", w.Employee))) != 1) return new(WorkOutcome.Invalid, Message: "Người theo dõi được chọn không còn hoạt động.");
+        return null;
+    }
+
+    private static Task<int> SavePlan(SqlConnection cn, SqlTransaction tx, Guid id, WorkPlan p) => Exec(cn, tx, WorkTaskSql.SetPlan, ("@id", id),
+        ("@stime", Time(p.StartTime)), ("@etime", Time(p.EndTime)), ("@contact", Db(p.ContactName)), ("@phone", Db(p.ContactPhone)), ("@location", Db(p.Location)),
+        ("@map", Db(p.MapUrl)), ("@rdays", p.RemindDays is int d ? d : DBNull.Value), ("@rmins", p.RemindMinutes is int m ? m : DBNull.Value));
+
     private static async Task<string?> NextTaskNo(SqlConnection cn, SqlTransaction tx)
     {
         for (var attempt = 0; attempt < 20; attempt++)
@@ -747,10 +881,13 @@ public sealed class SqlWorkTaskStore(IConfiguration configuration, ILogger<SqlWo
     }
 
     private sealed record TaskCore(string Status, Guid OwnerId, Guid? CreatedBy, byte[] RowVersion, bool IsMember, int Total, int DoneCount,
-        string Title, string? Description, Guid? CustomerId, Guid? ContractId, string Priority, DateOnly? StartDate, DateOnly? DueDate)
+        string Title, string? Description, Guid? CustomerId, Guid? ContractId, string Priority, DateOnly? StartDate, DateOnly? DueDate,
+        bool IsWatcher, bool WatcherCanEdit, WorkPlan Plan)
     {
-        public bool CanSee(WorkActor a) => WorkTaskPolicy.CanSee(a.ViewAll, OwnerId == a.EmployeeId, IsMember, CreatedBy == a.UserId);
-        public bool CanEdit(WorkActor a) => WorkTaskPolicy.CanEdit(a.ViewAll, a.CanAssign, CreatedBy == a.UserId);
+        public bool CanSee(WorkActor a) => WorkTaskPolicy.CanSee(a.ViewAll, OwnerId == a.EmployeeId, IsMember || IsWatcher, CreatedBy == a.UserId);
+        public bool CanEdit(WorkActor a) => WorkTaskPolicy.CanEdit(a.ViewAll, a.CanAssign, CreatedBy == a.UserId, WatcherCanEdit);
+        // Status and checklist: everyone who sees the task except a watcher who may only view it (comments stay open to them).
+        public bool CanWork(WorkActor a) => CanEdit(a) || WorkTaskPolicy.CanSee(a.ViewAll, OwnerId == a.EmployeeId, IsMember, CreatedBy == a.UserId);
     }
 
     private static async Task<(WorkActor, TaskCore?)> Load(SqlConnection cn, SqlTransaction tx, Guid actor, Guid id)
@@ -761,7 +898,7 @@ public sealed class SqlWorkTaskStore(IConfiguration configuration, ILogger<SqlWo
         await using var r = await cmd.ExecuteReaderAsync();
         if (!await r.ReadAsync()) return (a, null);
         var core = new TaskCore(r.GetString(0), r.GetGuid(1), G(r, 2), (byte[])r[3], r.GetInt32(4) == 1, r.GetInt32(5), r.GetInt32(6), r.GetString(7), S(r, 8),
-            G(r, 9), G(r, 10), r.GetString(11), DO(r, 12), DO(r, 13));
+            G(r, 9), G(r, 10), r.GetString(11), DO(r, 12), DO(r, 13), r.GetInt32(14) == 1, r.GetInt32(15) == 1, PlanOf(r, 16));
         return (a, core.CanSee(a) ? core : null);
     }
 
@@ -911,7 +1048,22 @@ public sealed class SqlWorkTaskStore(IConfiguration configuration, ILogger<SqlWo
     private static (string, object)[] Scope(WorkActor a) => [("@actor", a.UserId), ("@emp", Db(a.EmployeeId)), ("@all", a.ViewAll)];
 
     private static WorkTaskRow Row(SqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), DO(r, 5), DO(r, 6), r.GetGuid(7),
-        r.GetString(8), S(r, 9), r.GetByte(10), r.GetDateTime(11), G(r, 12), r.GetInt32(13), r.GetInt32(14), r.GetInt32(15) == 1, r.GetInt32(16), D(r, 17), r.GetDateTime(18), G(r, 19));
+        r.GetString(8), S(r, 9), r.GetByte(10), r.GetDateTime(11), G(r, 12), r.GetInt32(13), r.GetInt32(14), r.GetInt32(15) == 1, r.GetInt32(16), D(r, 17), r.GetDateTime(18), G(r, 19))
+    {
+        Plan = PlanOf(r, 20), IsWatcher = r.GetInt32(28) == 1, WatcherCanEdit = r.GetInt32(29) == 1
+    };
+
+    // StartTime, EndTime, ContactName, ContactPhone, Location, MapUrl, RemindDays, RemindMinutes from column @at on.
+    private static WorkPlan PlanOf(SqlDataReader r, int at)
+    {
+        var plan = new WorkPlan(T(r, at), T(r, at + 1), S(r, at + 2), S(r, at + 3), S(r, at + 4), S(r, at + 5),
+            r.IsDBNull(at + 6) ? null : Convert.ToInt32(r.GetValue(at + 6)), r.IsDBNull(at + 7) ? null : Convert.ToInt32(r.GetValue(at + 7)));
+        return plan == WorkPlan.None ? WorkPlan.None : plan;
+    }
+
+    private static TimeOnly? T(SqlDataReader r, int i) => r.IsDBNull(i) ? null : TimeOnly.FromTimeSpan(r.GetTimeSpan(i));
+    private static object Time(TimeOnly? value) => value is TimeOnly t ? new TimeParam(t.ToTimeSpan()) : DBNull.Value;
+    private sealed record TimeParam(TimeSpan Value);
 
     private static Guid? G(SqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetGuid(i);
     private static string? S(SqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
@@ -942,6 +1094,7 @@ public sealed class SqlWorkTaskStore(IConfiguration configuration, ILogger<SqlWo
         foreach (var (name, value) in args)
         {
             if (value is DateParam d) cmd.Parameters.Add(name, SqlDbType.Date).Value = d.Value;
+            else if (value is TimeParam tp) cmd.Parameters.Add(name, SqlDbType.Time).Value = tp.Value;
             else if (value is byte[] b) cmd.Parameters.Add(name, SqlDbType.Timestamp).Value = b;
             else if (value is string s) cmd.Parameters.Add(name, SqlDbType.NVarChar, Math.Max(s.Length, 1)).Value = s;
             else cmd.Parameters.AddWithValue(name, value);

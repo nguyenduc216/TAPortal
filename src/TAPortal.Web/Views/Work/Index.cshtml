@@ -20,6 +20,10 @@ else if (a?.EmployeeId is null)
 {
     <div class="ta-alert ta-alert--info" role="status">@UiIcon.Render("info-circle")<div class="ta-alert__body"><span class="ta-alert__title">Tài khoản chưa liên kết hồ sơ nhân viên</span>Việc được giao theo nhân viên. Nhờ quản trị liên kết tài khoản này với hồ sơ nhân viên (Nhân sự → Nhân viên → Tài khoản đăng nhập).</div></div>
 }
+<nav class="ta-work-tabs" aria-label="Chế độ xem công việc">
+    <a class="ta-work-tabs__tab is-active" asp-action="Index" aria-current="page">@UiIcon.Render("checks")<span>Việc đang làm</span></a>
+    <a class="ta-work-tabs__tab" asp-action="Plan">@UiIcon.Render("calendar")<span>Kế hoạch ngày</span></a>
+</nav>
 <section class="ta-kpi-grid ta-work-kpis" aria-label="Tóm tắt">
     <div class="card ta-stat-card"><div class="ta-stat-head"><span class="ta-stat-icon">@UiIcon.Render("checks")</span><div><div class="ta-stat-label">Chưa hoàn thành</div><div class="ta-stat-value">@open.Count</div></div></div></div>
     <div class="card ta-stat-card"><div class="ta-stat-head"><span class="ta-stat-icon ta-stat-icon--navy">@UiIcon.Render("refresh")</span><div><div class="ta-stat-label">Đang làm</div><div class="ta-stat-value">@doing</div></div></div></div>

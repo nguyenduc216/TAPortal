@@ -36,6 +36,30 @@ public sealed class WorkController(IWorkTaskStore work, ILogger<WorkController> 
         }
     }
 
+    // Kế hoạch ngày (operator 2026-12-14): the week of @date, the chosen day listed by hour - appointments (time, whom to meet,
+    // where with a map link) and the day's tasks; supervisors (TASKS.VIEW_ALL) may look at another employee's plan.
+    [HttpGet]
+    [Authorize(Policy = AdminPermissions.Policy.TasksView)]
+    public async Task<IActionResult> Plan(DateTime? date, Guid? employee)
+    {
+        if (UsersController.ActorId(User) is not Guid actor) return Forbid();
+        var day = date is DateTime d ? DateOnly.FromDateTime(d) : Today;
+        var week = WorkPlanPolicy.WeekStart(day);
+        try
+        {
+            var a = await work.ActorAsync(actor);
+            if (!a.ViewAll) employee = null;
+            var items = await work.PlanAsync(actor, week, week.AddDays(6), employee);
+            var people = a.ViewAll ? (await work.LookupsAsync()).Employees : [];
+            return View(new WorkPlanVm(a, items, day, week, Today, employee, people, null));
+        }
+        catch (SqlException ex)
+        {
+            logger.LogError(ex, "WORK_UNAVAILABLE");
+            return View(new WorkPlanVm(null, [], day, week, Today, null, [], StoreUnavailable));
+        }
+    }
+
     [HttpGet]
     [Authorize(Policy = AdminPermissions.Policy.TasksView)]
     public async Task<IActionResult> Tasks([FromQuery] WorkTaskFilter filter)
@@ -67,12 +91,14 @@ public sealed class WorkController(IWorkTaskStore work, ILogger<WorkController> 
 
     [HttpGet]
     [Authorize(Policy = AdminPermissions.Policy.TasksView)]
-    public async Task<IActionResult> Create(Guid? customerId, Guid? contractId)
+    public async Task<IActionResult> Create(Guid? customerId, Guid? contractId, DateTime? date, string? time)
     {
         if (UsersController.ActorId(User) is not Guid actor) return Forbid();
         var a = await work.ActorAsync(actor);
         if (!a.CanCreateAny) return Forbid();
-        var input = new WorkTaskInput { OwnerEmployeeId = a.EmployeeId, CustomerId = customerId, ContractId = contractId, StartDate = DateTime.Today };
+        // "Thêm lịch hẹn" from Kế hoạch ngày opens the form on that day (and hour).
+        var input = new WorkTaskInput { OwnerEmployeeId = a.EmployeeId, CustomerId = customerId, ContractId = contractId, StartDate = date?.Date ?? DateTime.Today, DueDate = date?.Date,
+            StartTime = WorkPlanPolicy.ParseTime(time)?.ToString("HH:mm") };
         return View("Edit", new WorkEditVm(null, input, a, await work.LookupsAsync(), null));
     }
 
@@ -108,7 +134,11 @@ public sealed class WorkController(IWorkTaskStore work, ILogger<WorkController> 
         {
             Title = t.Title, Description = d.Description, CustomerId = d.CustomerId, ContractId = d.ContractId, OwnerEmployeeId = t.OwnerId,
             MemberIds = d.Members.Select(m => m.EmployeeId).ToList(), Priority = t.Priority,
-            StartDate = t.StartDate?.ToDateTime(TimeOnly.MinValue), DueDate = t.DueDate?.ToDateTime(TimeOnly.MinValue)
+            StartDate = t.StartDate?.ToDateTime(TimeOnly.MinValue), DueDate = t.DueDate?.ToDateTime(TimeOnly.MinValue),
+            StartTime = t.Plan.StartTime?.ToString("HH:mm"), EndTime = t.Plan.EndTime?.ToString("HH:mm"), ContactName = t.Plan.ContactName, ContactPhone = t.Plan.ContactPhone,
+            Location = t.Plan.Location, MapUrl = t.Plan.MapUrl, RemindDays = t.Plan.RemindDays, RemindMinutes = t.Plan.RemindMinutes,
+            WatcherIds = d.Watchers.Select(w => w.EmployeeId).ToList(), WatcherEditIds = d.Watchers.Where(w => w.CanEdit).Select(w => w.EmployeeId).ToList(),
+            WatcherNotifyIds = d.Watchers.Where(w => w.Notify).Select(w => w.EmployeeId).ToList()
         };
         return View(new WorkEditVm(id, input, await work.ActorAsync(actor), await work.LookupsAsync(), d.Stamp));
     }
@@ -191,6 +221,7 @@ public sealed class WorkController(IWorkTaskStore work, ILogger<WorkController> 
         if (UsersController.ActorId(User) is not Guid actor) return Forbid();
         var task = await work.GetAsync(actor, id);
         if (task is null) return NotFound();
+        if (!task.CanWork) return DocumentsBack(id, WorkPlanPolicy.WatchOnly);
         if (task.Task.Status == WorkTaskPolicy.Cancelled) return DocumentsBack(id, "Công việc đã hủy, không thêm tài liệu được.");
         if (file is null || file.Length == 0) return DocumentsBack(id, "Chọn file cần tải lên.");
         if (file.Length > WorkDocumentPolicy.MaxBytes) return DocumentsBack(id, "File vượt quá 10 MB.");

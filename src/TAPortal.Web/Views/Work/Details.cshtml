@@ -52,7 +52,7 @@
                 <dd>
                     <form class="ta-task__status" method="post" asp-action="Status" asp-route-id="@t.Id">
                         <input type="hidden" name="returnUrl" value="@returnUrl" />
-                        <select class="form-select form-select-sm w-auto" name="status" aria-label="Trạng thái" data-ta-autosubmit>
+                        <select class="form-select form-select-sm w-auto" name="status" aria-label="Trạng thái" data-ta-autosubmit disabled="@(!d.CanWork)">
                             @foreach (var s in WorkTaskPolicy.Statuses.Where(s => s != WorkTaskPolicy.Cancelled || d.CanEdit || closed)) {<option value="@s" selected="@(s == t.Status)">@WorkTaskPolicy.StatusLabel(s)</option>}
                         </select>
                         <noscript><button class="btn btn-sm" type="submit">Lưu</button></noscript>
@@ -66,12 +66,48 @@
                 <dt>Ưu tiên</dt><dd><span class="ta-badge ta-badge--@WorkTaskPolicy.PriorityTone(t.Priority)">@WorkTaskPolicy.PriorityLabel(t.Priority)</span></dd>
                 <dt>Phụ trách chính</dt><dd>@t.OwnerName</dd>
                 <dt>Người cùng làm</dt><dd>@(d.Members.Count == 0 ? "—" : string.Join(", ", d.Members.Select(m => m.Name)))</dd>
+                <dt>Người theo dõi</dt>
+                <dd>
+                    @if (d.Watchers.Count == 0) {<span>—</span>}
+                    else
+                    {
+                        <ul class="ta-watch-list">
+                            @foreach (var w in d.Watchers)
+                            {
+                                <li>@w.Name@if (w.CanEdit) {<span class="ta-badge ta-badge--neutral ms-1">được sửa</span>}@if (w.Notify) {<span class="ms-1" title="Nhận thông báo">@UiIcon.Render("bell")</span>}</li>
+                            }
+                        </ul>
+                    }
+                </dd>
                 <dt>Khách hàng</dt><dd>@(t.CustomerName ?? "—")</dd>
                 <dt>Hợp đồng</dt><dd>@(d.ContractLabel ?? "—")</dd>
                 <dt>Bắt đầu</dt><dd>@(t.StartDate?.ToString("dd/MM/yyyy", vi) ?? "—")</dd>
-                <dt>Hạn hoàn thành</dt><dd>@(t.DueDate?.ToString("dd/MM/yyyy", vi) ?? "—")@if (overdue) {<span class="ta-badge ta-badge--danger ms-1">Quá hạn</span>}</dd>
+                <dt>Hạn / ngày hẹn</dt><dd>@(t.DueDate?.ToString("dd/MM/yyyy", vi) ?? "—")@if (overdue) {<span class="ta-badge ta-badge--danger ms-1">Quá hạn</span>}</dd>
                 <dt>Tiến độ</dt><dd><div class="ta-progress" aria-hidden="true"><span style="width:@(t.Progress)%"></span></div>@t.Progress%@if (t.CompletedAt is DateTime done) {<span class="text-secondary"> · hoàn thành @Local(done)</span>}</dd>
             </dl>
+            @{ var plan = t.Plan; }
+            @if (!plan.IsEmpty)
+            {
+                @* Lịch hẹn (migration 111). *@
+                <h3 class="h4 mt-3">@UiIcon.Render("calendar")Lịch hẹn</h3>
+                <dl class="ta-dl">
+                    <dt>Thời gian</dt><dd>@(t.DueDate is DateOnly when ? $"{WorkPlanPolicy.DayName(when)}, {when.ToString("dd/MM/yyyy", vi)}" : "—")@(plan.TimeLabel is string tl ? " · " + tl : "")</dd>
+                    @if (plan.ContactName is not null || plan.ContactPhone is not null)
+                    {
+                        <dt>Gặp</dt><dd>@(plan.ContactName ?? "—")@if (plan.ContactPhone is string phone) {<span> · <a href="tel:@phone.Replace(" ", "")">@phone</a></span>}</dd>
+                    }
+                    @if (plan.HasPlace)
+                    {
+                        <dt>Địa điểm</dt><dd>@(plan.Location ?? "—") <a class="btn btn-sm ms-1" href="@plan.MapLink" target="_blank" rel="noopener">@UiIcon.Render("external-link")<span>Mở Google Maps</span></a></dd>
+                    }
+                    @if (plan.ReminderLabel is string rl) {<dt>Nhắc lịch</dt><dd>@UiIcon.Render("bell")@rl</dd>}
+                </dl>
+                @if (plan.MapEmbed is string embed)
+                {
+                    <div class="ta-plan-map"><iframe src="@embed" title="Bản đồ: @plan.Location" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe></div>
+                }
+            }
+            @if (!d.CanWork) {<div class="ta-alert ta-alert--info mt-3" role="status">@UiIcon.Render("eye")<div class="ta-alert__body">@WorkPlanPolicy.WatchOnly</div></div>}
             @if (d.Description is not null) {<h3 class="h4 mt-3">Mô tả</h3><div class="ta-prewrap">@d.Description</div>}
         </div>
     </section>
@@ -79,7 +115,7 @@
         <div class="card-header"><h2 class="card-title" id="checkTitle">@UiIcon.Render("checks")Checklist (@t.ChecklistDone/@t.ChecklistTotal)</h2></div>
         <div class="card-body">
             @if (d.Checklist.Count == 0) {<p class="text-secondary">Chưa có mục nào. Checklist không bắt buộc; nếu có thì phải tích hết, và khi chuyển sang “Hoàn thành” cần nhập ghi chú kết quả.</p>}
-            @{ var canOrder = !closed && d.Checklist.Count > 1; var orderForm = "checkOrder" + t.Id.ToString("N"); }
+            @{ var canOrder = !closed && d.CanWork && d.Checklist.Count > 1; var orderForm = "checkOrder" + t.Id.ToString("N"); }
             @if (canOrder)
             {
                 @* Drag and drop (operator 2026-11-16): the new order is posted in the background, the page stays as it is. *@
@@ -92,12 +128,12 @@
                         @if (canOrder) {<button class="ta-step__handle ta-checklist__handle" type="button" data-ta-step-handle aria-label="Đổi vị trí mục (kéo, hoặc ↑ / ↓): @i.Title" title="Kéo để đổi vị trí">@UiIcon.Render("grip-vertical")</button>}
                         <form method="post" asp-action="ChecklistSet" asp-route-id="@t.Id">
                             <input type="hidden" name="item" value="@i.Id" /><input type="hidden" name="done" value="@(i.IsDone ? "false" : "true")" /><input type="hidden" name="returnUrl" value="@returnUrl" />
-                            <button type="submit" class="ta-check" role="checkbox" aria-checked="@(i.IsDone ? "true" : "false")" aria-label="@(i.IsDone ? "Bỏ hoàn thành" : "Đánh dấu hoàn thành"): @i.Title" disabled="@closed">@if (i.IsDone) {@UiIcon.Render("check")}</button>
+                            <button type="submit" class="ta-check" role="checkbox" aria-checked="@(i.IsDone ? "true" : "false")" aria-label="@(i.IsDone ? "Bỏ hoàn thành" : "Đánh dấu hoàn thành"): @i.Title" disabled="@(closed || !d.CanWork)">@if (i.IsDone) {@UiIcon.Render("check")}</button>
                         </form>
                         <span class="ta-checklist__text">@i.Title</span>
                         @if (guides.For(t.Title, i.Title) is string guide) {<details class="ta-checklist__guide"><summary>@UiIcon.Render("info-circle")<span>Hướng dẫn</span></summary><div class="ta-prewrap">@guide</div></details>}
                         @if (i.IsDone && i.DoneAt is DateTime doneAt) {<time class="ta-checklist__time" datetime="@doneAt.ToString("o")">@UiIcon.Render("clock")@Local(doneAt)@(i.DoneByName is null ? "" : " · " + i.DoneByName)</time>}
-                        @if (!closed)
+                        @if (!closed && d.CanWork)
                         {
                             <form method="post" asp-action="ChecklistRemove" asp-route-id="@t.Id" class="ms-auto">
                                 <input type="hidden" name="item" value="@i.Id" /><input type="hidden" name="returnUrl" value="@returnUrl" />
@@ -107,7 +143,7 @@
                     </li>
                 }
             </ul>
-            @if (!closed)
+            @if (!closed && d.CanWork)
             {
                 <form class="ta-task__inline" method="post" asp-action="ChecklistAdd" asp-route-id="@t.Id">
                     <input type="hidden" name="returnUrl" value="@returnUrl" />
@@ -156,7 +192,7 @@
             }
             else
             {
-                @if (!closed)
+                @if (!closed && d.CanWork)
                 {
                     <form class="ta-doc-upload" method="post" enctype="multipart/form-data" asp-action="DocumentUpload" asp-route-id="@t.Id">
                         <div>

@@ -765,3 +765,39 @@
     document.addEventListener('ta:load', init);
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
+
+// ---- Lịch hẹn / kế hoạch ngày (operator 2026-12-14) ---------------------------------------------------------------------
+(() => {
+    'use strict';
+
+    // Kế hoạch ngày toolbar: picking a day or an employee shows it at once.
+    document.addEventListener('change', (event) => {
+        const field = event.target;
+        if (!(field instanceof HTMLElement) || !field.hasAttribute('data-ta-plan-go') || !field.form) return;
+        if (field instanceof HTMLInputElement && !field.value) return;
+        if (field.form.requestSubmit) field.form.requestSubmit(); else field.form.submit();
+    });
+
+    // Người theo dõi: "Được sửa" / "Nhận thông báo" tick "Theo dõi"; unticking "Theo dõi" clears "Được sửa".
+    document.addEventListener('change', (event) => {
+        const box = event.target;
+        if (!(box instanceof HTMLInputElement)) return;
+        const row = box.closest('.ta-watcher');
+        if (!row) return;
+        const watch = row.querySelector('[data-ta-watch]');
+        if (box.hasAttribute('data-ta-watch-opt') && box.checked && !box.hasAttribute('data-ta-watch-notify')) watch.checked = true;
+        if (box === watch && !watch.checked) row.querySelectorAll('[data-ta-watch-opt]:not([data-ta-watch-notify])').forEach((o) => { o.checked = false; });
+        row.classList.toggle('is-on', watch.checked);
+    });
+
+    // "Xem bản đồ" next to the address opens Google Maps on what was typed.
+    document.addEventListener('click', (event) => {
+        const link = event.target.closest?.('[data-ta-plan-map]');
+        if (!link) return;
+        const form = link.closest('form');
+        const url = form?.querySelector('input[name="Input.MapUrl"]')?.value.trim();
+        const place = form?.querySelector('[data-ta-plan-location]')?.value.trim();
+        if (url && /^https?:\/\//i.test(url)) link.href = url;
+        else link.href = place ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(place) : 'https://www.google.com/maps';
+    });
+})();
