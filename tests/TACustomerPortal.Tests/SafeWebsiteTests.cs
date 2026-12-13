@@ -1117,6 +1117,7 @@ public sealed class SafeWebsiteTests
         Assert.Contains("id=\"tc-busy\"", page); // T.A logo spinner while results update
         Assert.Contains("href=\"https://vanban.chinhphu.vn/?pageid=27160&amp;docid=212476&amp;classid=1&amp;orggroupid=1\" target=\"_blank\" rel=\"noopener nofollow\"", page); // legal basis links to the source
         Assert.DoesNotContain(" | https://", page);
+        Assert.Contains("class=\"dv-hero-art is-video\"><video controls playsinline preload=\"none\" src=\"/media/56ebd609b58840ef825624365ce46f47\"", page); // tutorial video in the banner
         Assert.Contains("class=\"vl-grid\"", page); // related videos
         Assert.Contains("/media/e37b5c75d76c4ab2ab8ee5fe183f7f4a", page);
         Assert.DoesNotContain("name=\"kind\"", page); // no "Bạn đang là" picker: all four options are always shown
