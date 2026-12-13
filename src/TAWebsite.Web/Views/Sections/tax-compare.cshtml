@@ -114,7 +114,16 @@ else
         @if (c.Has("disclaimer")) {<p class="tc-disclaimer">@c["disclaimer"]</p>}
         @if (c.Lines("basis").Count > 0)
         {
-            <details class="tc-basis"><summary>Căn cứ pháp lý</summary><ul>@foreach (var b in c.Lines("basis")) {<li>@b</li>}</ul></details>
+            @* Each line "Tên văn bản | https://link" (link optional): the text links to the official or reference page. *@
+            <details class="tc-basis"><summary>Căn cứ pháp lý</summary><ul>@foreach (var line in c.Lines("basis"))
+            {
+                var cut = line.LastIndexOf(" | ", StringComparison.Ordinal);
+                var name = cut > 0 ? line[..cut].Trim() : line;
+                var url = cut > 0 ? line[(cut + 3)..].Trim() : "";
+                if (Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps)
+                {<li><a href="@u.AbsoluteUri" target="_blank" rel="noopener nofollow">@name</a> <small>(@u.Host.Replace("www.", ""))</small></li>}
+                else {<li>@name</li>}
+            }</ul></details>
         }
     </div>
 </form>

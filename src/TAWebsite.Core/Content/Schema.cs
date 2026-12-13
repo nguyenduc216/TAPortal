@@ -141,7 +141,7 @@ public static class SectionTypes
             FieldDef.Text("dividendRate", "TNCN khi rút lợi nhuận về chủ (%)"),
             FieldDef.Text("hkdBookkeepingCost", "Gợi ý chi phí sổ sách của hộ tính theo lợi nhuận (đồng/năm)"),
             FieldDef.Text("dnComplianceCost", "Gợi ý chi phí kế toán, hóa đơn, chữ ký số của doanh nghiệp (đồng/năm)"),
-            FieldDef.Lines("basis", "Căn cứ pháp lý (hiện dưới kết quả)"),
+            FieldDef.Lines("basis", "Căn cứ pháp lý (hiện dưới kết quả). Mỗi dòng: Tên văn bản | https://link tới văn bản"),
             FieldDef.Area("disclaimer", "Ghi chú miễn trừ"),
             FieldDef.Text("ctaLabel", "Nút tư vấn – chữ"), FieldDef.Url("ctaUrl", "Nút tư vấn – liên kết")
         ]),

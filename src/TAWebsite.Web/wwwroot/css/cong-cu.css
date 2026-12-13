@@ -102,6 +102,7 @@
 .tc-basis{font-size:12.5px;color:var(--muted);margin-top:8px}
 .tc-basis summary{cursor:pointer;font-weight:700;color:var(--navy)}
 .tc-basis ul{margin:6px 0 0;padding-left:18px}
+.tc-basis a{color:var(--blue);font-weight:600;text-decoration:underline;text-underline-offset:2px}.tc-basis a:hover{color:var(--navy)}.tc-basis small{font-size:11px;color:var(--muted)}
 .tc-empty{color:var(--muted)}
 .tc.is-loading .tc-cards{opacity:.6;transition:opacity .4s ease}
 
@@ -159,11 +160,11 @@
 .tc-ai-input{position:relative;margin-top:4px}
 .tc-ai-input textarea{width:100%;box-sizing:border-box;min-height:84px;resize:vertical;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px 10px;padding-right:86px;font:inherit;font-size:14px;line-height:1.5;color:var(--text);background:#fff}
 .tc-ai-input textarea:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(11,90,145,.12)}
-.tc-ai-mic{position:absolute;right:8px;top:8px;display:inline-flex;align-items:center;gap:4px;border:1.5px solid var(--line);background:#fff;color:var(--navy);border-radius:999px;padding:6px 10px;font-weight:700;font-size:13px;cursor:pointer}
+.tc-ai-mic{font-family:inherit;position:absolute;right:8px;top:8px;display:inline-flex;align-items:center;gap:4px;border:1.5px solid var(--line);background:#fff;color:var(--navy);border-radius:999px;padding:6px 10px;font-weight:700;font-size:13px;cursor:pointer}
 .tc-ai-mic.is-on{background:#c62828;border-color:#c62828;color:#fff;animation:tc-mic 1.4s ease-in-out infinite}
 @keyframes tc-mic{0%,100%{box-shadow:0 0 0 0 rgba(198,40,40,.45)}50%{box-shadow:0 0 0 7px rgba(198,40,40,0)}}
 .tc-ai-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px}
-.tc-ai-go{border:0;border-radius:12px;padding:11px 18px;font-weight:800;font-size:14px;color:var(--navy);background:linear-gradient(115deg,#f9d34d,#e5ac00);cursor:pointer}
+.tc-ai-go{font-family:inherit;line-height:1.3;border:0;border-radius:12px;padding:11px 18px;font-weight:800;font-size:14px;color:var(--navy);background:linear-gradient(115deg,#f9d34d,#e5ac00);cursor:pointer}
 .tc-ai-go:disabled{opacity:.6;cursor:not-allowed}
 .tc-ai-go.is-busy{opacity:.85}
 .tc-ai-turns{font-size:12.5px;color:var(--muted)}

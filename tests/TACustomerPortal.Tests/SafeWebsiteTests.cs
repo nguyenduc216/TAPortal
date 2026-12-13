@@ -1115,6 +1115,8 @@ public sealed class SafeWebsiteTests
         Assert.Contains("/js/so-sanh-thue.js", page);
         Assert.Contains("id=\"tc-bars\"", page); // bar chart of the four totals
         Assert.Contains("id=\"tc-busy\"", page); // T.A logo spinner while results update
+        Assert.Contains("href=\"https://vanban.chinhphu.vn/?pageid=27160&amp;docid=212476&amp;classid=1&amp;orggroupid=1\" target=\"_blank\" rel=\"noopener nofollow\"", page); // legal basis links to the source
+        Assert.DoesNotContain(" | https://", page);
         Assert.Contains("class=\"vl-grid\"", page); // related videos
         Assert.Contains("/media/e37b5c75d76c4ab2ab8ee5fe183f7f4a", page);
         Assert.DoesNotContain("name=\"kind\"", page); // no "Bạn đang là" picker: all four options are always shown
