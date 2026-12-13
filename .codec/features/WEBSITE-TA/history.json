@@ -65,11 +65,11 @@
     "change_id": "WEBSITE-TA-CHG-20261213T085242Z-660FB4",
     "created_at": "2026-12-13T08:52:42.089398+00:00",
     "title": "Menu Cong cu va cong cu so sanh cach tinh thue HKD va doanh nghiep",
-    "status": "IMPLEMENTED",
-    "commit_sha": null,
+    "status": "DEPLOYED",
+    "commit_sha": "bf43a843",
     "migration_status": "NOT_APPLICABLE",
-    "publish_status": "NOT_PUBLISHED",
-    "merge_status": "PENDING_APPROVAL",
+    "publish_status": "DEPLOYED website bf43a843",
+    "merge_status": "MERGED",
     "branch": "feature/website-tools",
     "summary": "Menu Cong cu (/cong-cu) va cong cu so sanh 4 cach tinh thue HKD/doanh nghiep (/cong-cu/so-sanh-thue); chua deploy, cho T.A duyet ty le"
   }
