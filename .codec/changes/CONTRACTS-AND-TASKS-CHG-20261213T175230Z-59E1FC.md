@@ -4,7 +4,7 @@
 - Change ID: `CONTRACTS-AND-TASKS-CHG-20261213T175230Z-59E1FC`
 - Created UTC: 2026-12-13T17:52:30.098536+00:00
 - Tiêu đề: Lich hen va ke hoach ngay trong Viec cua toi
-- Trạng thái: DEPLOYED_WITH_INCIDENT (see Rủi ro)
+- Trạng thái: DEPLOYED
 
 ## Yêu cầu và phạm vi
 Operator 2026-12-14: lên kế hoạch việc hàng ngày - gặp ai, giờ nào, việc gì của khách hàng nào, hẹn ở đâu (địa chỉ + bản đồ),
@@ -57,5 +57,5 @@ plus a per-watcher "nhận thông báo" toggle; push through the existing web pu
   20261214-011132) and failed with robocopy exit 11 while rolling back. The site is left mixed: TAPortal.Web.dll of 70dcaee,
   Shared/Integrations of 0949d5e, wwwroot/css/ta-admin.css still of 2026-12-10 (new styles of Kế hoạch ngày missing).
   That session has merged origin/main into feature/website-tools (8ba57855); it was asked to redeploy portal from that merge
-  so one build carries both changes. Status of that redeploy: PENDING.
+  so one build carries both changes. RESOLVED: portal 8ba5785 (contains 70dcaee) DEPLOYED 01:15 VN by that session; server files consistent, new ta-admin.css served, /Work/Plan and the Lịch hẹn form checked in the browser.
 - Deploy-TARemote / Apply-TARelease have no lock against two concurrent deploys of the same target: worth adding.
