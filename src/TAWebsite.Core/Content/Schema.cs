@@ -98,10 +98,11 @@ public static class SectionTypes
             FieldDef.Text("note", "Ghi chú dưới trích dẫn"),
             FieldDef.Text("newsTitle", "Tiêu đề phần tin tức")
         ]),
-        new("page-hero", "Banner đầu trang con", "Đường dẫn, tiêu đề, đoạn giới thiệu và ảnh minh họa bên phải (không bắt buộc).",
+        new("page-hero", "Banner đầu trang con", "Đường dẫn, tiêu đề, đoạn giới thiệu và ảnh hoặc video bên phải (không bắt buộc).",
         [
             ..Heading,
-            FieldDef.Image("image", "Ảnh minh họa bên phải", "Để trống: banner chỉ có chữ."), FieldDef.Text("imageAlt", "Mô tả ảnh (cho người khiếm thị, SEO)")
+            FieldDef.Image("image", "Ảnh minh họa bên phải", "Để trống: banner chỉ có chữ."), FieldDef.Text("imageAlt", "Mô tả ảnh (cho người khiếm thị, SEO)"),
+            FieldDef.Image("video", "Video bên phải (MP4 trong Media)", "Có video thì hiện video thay cho ảnh."), FieldDef.Image("poster", "Ảnh bìa của video")
         ]),
         new("tool-cards", "Danh sách công cụ", "Lưới thẻ công cụ: icon, tên, mô tả, nhãn và ảnh minh họa; bấm vào thẻ để mở công cụ.",
         [

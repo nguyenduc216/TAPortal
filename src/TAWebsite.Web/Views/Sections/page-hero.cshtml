@@ -3,13 +3,17 @@
     var c = Model.C;
     var crumb = Model.Site.Nav switch { "contact" => "Liên hệ – báo giá", "news" => "Tin tức – kiến thức", "tools" when Model.Site.CanonicalPath == "/cong-cu" => "Công cụ", _ => c["title"] };
     var toolChild = Model.Site.Nav == "tools" && Model.Site.CanonicalPath != "/cong-cu";
+    // A video (MP4 from Media) takes the place of the picture; nothing downloads until the visitor presses play.
+    var video = SiteContext.Img(c["video"]);
+    var art = !string.IsNullOrEmpty(video) || c.Has("image");
 }
-<section aria-labelledby="dv-title" class="dv-hero compact"><div class="wrap dv-hero-grid@(c.Has("image") ? " has-art" : "")" style="@(c.Has("image") ? "" : "grid-template-columns:1fr")"><div>
+<section aria-labelledby="dv-title" class="dv-hero compact"><div class="wrap dv-hero-grid@(art ? " has-art" : "")" style="@(art ? "" : "grid-template-columns:1fr")"><div>
     <nav aria-label="Breadcrumb" class="dv-crumb"><a href="/">Trang chủ</a><span aria-hidden="true">›</span>@if (toolChild) {<a href="/cong-cu">Công cụ</a><span aria-hidden="true">›</span>}<span>@crumb</span></nav>
     @if (c.Has("eyebrow")) {<span class="dv-kicker">@c["eyebrow"]</span>}
     <h1 id="dv-title">@SiteHtml.Heading(c["title"])</h1>
     @if (c.Has("intro")) {<p class="dv-hero-lead">@c["intro"]</p>}
     @if (ViewData["HeroExtra"] is Microsoft.AspNetCore.Html.IHtmlContent extra) {@extra}
 </div>
-@if (c.Has("image")) {<figure class="dv-hero-art"><img alt="@c["imageAlt"]" fetchpriority="high" src="@SiteContext.Img(c["image"])" /></figure>}
+@if (!string.IsNullOrEmpty(video)) {<figure class="dv-hero-art is-video"><video controls playsinline preload="none" src="@video" poster="@(c.Has("poster") ? SiteContext.Img(c["poster"]) : null)" aria-label="@(c.Has("imageAlt") ? c["imageAlt"] : c["title"])"></video></figure>}
+else if (c.Has("image")) {<figure class="dv-hero-art"><img alt="@c["imageAlt"]" fetchpriority="high" src="@SiteContext.Img(c["image"])" /></figure>}
 </div></section>
