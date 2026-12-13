@@ -1,0 +1,50 @@
+@model SectionVm
+@{
+    var c = Model.C;
+    // Icon outlines (24×24, stroke). An unknown key falls back to "calculator".
+    var icons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["calculator"] = "<rect x=\"5\" y=\"2.5\" width=\"14\" height=\"19\" rx=\"2\"/><rect x=\"8\" y=\"5.5\" width=\"8\" height=\"3.5\" rx=\".6\"/><path d=\"M8.5 13h.01M12 13h.01M15.5 13h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01\"/>",
+        ["chart"] = "<path d=\"M4 20V10M10 20V4M16 20v-7M22 20H2\"/>",
+        ["invoice"] = "<path d=\"M6 2.5h12v19l-3-2-3 2-3-2-3 2z\"/><path d=\"M9 7.5h6M9 11h6M9 14.5h3\"/>",
+        ["document"] = "<path d=\"M14 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8z\"/><path d=\"M14 2.5V8h5.5M8.5 13h7M8.5 17h5\"/>",
+        ["calendar"] = "<rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"16\" rx=\"2\"/><path d=\"M8 2.5v4M16 2.5v4M3.5 10h17\"/>",
+        ["scale"] = "<path d=\"M12 3v18M7 21h10M5 7h14M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z\"/>",
+        ["wallet"] = "<path d=\"M19 7V5.5a1.5 1.5 0 0 0-1.5-1.5h-12A2.5 2.5 0 0 0 3 6.5v11A2.5 2.5 0 0 0 5.5 20h14a1.5 1.5 0 0 0 1.5-1.5V9a2 2 0 0 0-2-2H5.5\"/><path d=\"M16.5 13.5h.01\"/>",
+        ["search"] = "<circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"m20.5 20.5-4.5-4.5\"/>"
+    };
+    string Icon(string key) => icons.TryGetValue(key.Trim(), out var svg) ? svg : icons["calculator"];
+}
+<section class="dv-section" id="@Model.Key"><div class="wrap">
+    @if (c.Has("title"))
+    {
+        <div class="dv-head"><div>@if (c.Has("eyebrow")) {<span class="eyebrow">@c["eyebrow"]</span>}<h2>@SiteHtml.Heading(c["title"])</h2></div>@if (c.Has("intro")) {<p>@c["intro"]</p>}</div>
+    }
+    <div class="tl-grid">
+        @foreach (var i in c.List("items"))
+        {
+            var ready = i.Has("url");
+            <article class="tl-card@(ready ? "" : " is-soon")">
+                <div class="tl-art" aria-hidden="@(i.Has("image") ? null : "true")">
+                    @if (i.Has("image"))
+                    {
+                        <img alt="@i["imageAlt"]" loading="lazy" src="@SiteContext.Img(i["image"])" />
+                    }
+                    else
+                    {
+                        <svg class="tl-art-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">@Html.Raw(Icon(i["icon"]))</svg>
+                    }
+                </div>
+                <div class="tl-body">
+                    <div class="tl-top">
+                        <span class="tl-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">@Html.Raw(Icon(i["icon"]))</svg></span>
+                        @if (i.Has("badge") || !ready) {<span class="tl-badge@(ready ? "" : " soon")">@(ready ? i["badge"] : "Sắp ra mắt")</span>}
+                    </div>
+                    <h3>@if (ready) {<a class="tl-link" href="@SiteContext.Link(i["url"])">@i["title"]</a>} else {@i["title"]}</h3>
+                    <p>@i["text"]</p>
+                    @if (ready) {<span class="tl-go" aria-hidden="true">Dùng công cụ →</span>}
+                </div>
+            </article>
+        }
+    </div>
+</div></section>

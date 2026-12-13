@@ -1,0 +1,231 @@
+// WEBSITE-TA: công cụ "So sánh cách tính thuế" (/cong-cu/so-sanh-thue). The estimate is computed by the server
+// (POST /cong-cu/so-sanh-thue/tinh, TAWebsite.Core.Tools.TaxCompare); this script only reads the form and draws the result.
+(function () {
+    'use strict';
+    var form = document.getElementById('tc-form');
+    if (!form) return;
+    var root = form.closest('.tc');
+    var linesBox = document.getElementById('tc-lines');
+    var cardsBox = document.getElementById('tc-cards');
+    var summaryBox = document.getElementById('tc-summary');
+    var chartBox = document.getElementById('tc-chart-box');
+    var errorBox = document.getElementById('tc-error');
+    var token = form.querySelector('input[name="__RequestVerificationToken"]');
+    var COLORS = { 'hkd-revenue': '#0b5a91', 'hkd-income': '#d7a407', 'dn-profit': '#08742c', 'dn-revenue': '#9b51e0' };
+    var SHORT = { 'hkd-revenue': 'Hộ – theo doanh thu', 'hkd-income': 'Hộ – theo lợi nhuận', 'dn-profit': 'DN – TNDN theo lợi nhuận', 'dn-revenue': 'DN – TNDN theo % doanh thu' };
+
+    function digits(s) { return (s || '').replace(/\D/g, '').slice(0, 15); }
+    function num(input) { var d = digits(input && input.value); return d ? Number(d) : 0; }
+    function fmt(n) { return Math.round(n).toLocaleString('vi-VN'); }
+    function money(n) { return fmt(n) + ' đ'; }
+    function short(n) {
+        var a = Math.abs(n);
+        if (a >= 1e9) return (n / 1e9).toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + ' tỷ';
+        if (a >= 1e6) return (n / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + ' tr';
+        return fmt(n);
+    }
+    function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+    function val(name) { var el = form.elements[name]; return el ? el.value : ''; }
+    function radio(name) { var el = form.querySelector('input[name="' + name + '"]:checked'); return el ? el.value : ''; }
+
+    // Money inputs keep thousand separators while typing.
+    form.addEventListener('input', function (e) {
+        var t = e.target;
+        if (t.closest && t.closest('.tc-money')) {
+            var d = digits(t.value);
+            t.value = d ? Number(d).toLocaleString('vi-VN') : '';
+        }
+    });
+
+    function revenueTotal() {
+        var sum = 0;
+        linesBox.querySelectorAll('input[name="revenue"]').forEach(function (i) { sum += num(i); });
+        return sum;
+    }
+
+    function costTotal() {
+        if (radio('costMode') === 'detail') {
+            return ['costGoods', 'costStaff', 'costRent', 'costDep', 'costOther'].reduce(function (s, n) { return s + num(form.elements[n]); }, 0);
+        }
+        return Math.round(revenueTotal() * (100 - Number(val('margin'))) / 100);
+    }
+
+    function input() {
+        var lines = [];
+        linesBox.querySelectorAll('.tc-line').forEach(function (row) {
+            lines.push({ code: row.querySelector('select').value, revenue: num(row.querySelector('input')) });
+        });
+        var prior = digits(val('priorRevenue'));
+        return {
+            lines: lines,
+            cost: costTotal(),
+            invoicedCostPercent: Number(val('invoiced')),
+            hkdBookkeepingCost: num(form.elements.hkdBook),
+            dnComplianceCost: num(form.elements.dnCost),
+            priorYearRevenue: prior ? Number(prior) : null,
+            newSmeExemption: form.elements.newSme.checked,
+            vatCredit: val('vatMethod') === 'credit',
+            outputVatPercent: Number(val('outputVat')),
+            withdrawPercent: Number(val('withdraw'))
+        };
+    }
+
+    function current() {
+        var kind = radio('kind');
+        if (kind === 'hkd') return ['hkd-revenue', 'hkd-income'];
+        if (kind === 'dn') return ['dn-profit', 'dn-revenue'];
+        return [];
+    }
+
+    function card(s, best, cur) {
+        var cls = 'tc-card' + (s.available ? '' : ' is-off') + (s.key === best ? ' is-best' : '') + (cur.indexOf(s.key) >= 0 ? ' is-current' : '');
+        var h = '<article class="' + cls + '"><h3>' + esc(s.name) + '</h3>';
+        if (!s.available) return h + '<p class="tc-off">' + esc(s.reason) + '</p></article>';
+        h += '<div class="tc-total">' + money(s.totalTax + s.compliance) + '<small>' + (s.compliance > 0 ? 'thuế + chi phí kế toán' : 'tổng thuế phải nộp') + ' · thuế bằng ' + s.effectiveRate.toLocaleString('vi-VN') + '% doanh thu</small></div>';
+        h += '<ul class="tc-rows">';
+        h += '<li><span>Thuế GTGT</span><b>' + money(s.vat) + '</b></li>';
+        h += '<li><span>' + (s.key.indexOf('hkd') === 0 ? 'Thuế TNCN' : 'Thuế TNDN') + '</span><b>' + money(s.incomeTax) + '</b></li>';
+        if (s.key.indexOf('dn') === 0) h += '<li><span>Thuế khi rút lợi nhuận</span><b>' + money(s.dividendTax) + '</b></li>';
+        if (s.compliance > 0) h += '<li><span>Chi phí kế toán, sổ sách</span><b>' + money(s.compliance) + '</b></li>';
+        h += '<li class="net"><span>Chủ thực nhận</span><b>' + money(s.ownerNet) + '</b></li></ul>';
+        if (s.notes && s.notes.length) h += '<ul class="tc-notes">' + s.notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>';
+        return h + '</article>';
+    }
+
+    function summary(r) {
+        if (!r.revenue) return '<p class="tc-help">Nhập doanh thu để xem kết quả.</p>';
+        var byKey = {};
+        r.scenarios.forEach(function (s) { byKey[s.key] = s; });
+        var h = '';
+        var best = byKey[r.best];
+        if (best) {
+            var others = r.scenarios.filter(function (s) { return s.available && s.key !== best.key && s.key !== 'dn-revenue'; })
+                .map(function (s) { return s.ownerNet; });
+            var gap = others.length ? Math.min.apply(null, others.map(function (n) { return best.ownerNet - n; })) : 0;
+            h += '<p class="tc-best">Có lợi nhất: <b>' + esc(best.name) + '</b>' + (gap > 0 ? ', chủ nhận nhiều hơn phương án kế tiếp <b>' + money(gap) + '</b>/năm.' : '.') + '</p>';
+        }
+        h += '<p>Doanh thu <b>' + money(r.revenue) + '</b> · chi phí <b>' + money(r.cost) + '</b> · lợi nhuận trước thuế <b>' + money(r.profit) + '</b>';
+        if (r.deductibleCost < r.cost) h += ' · chi phí được trừ khi tính thuế <b>' + money(r.deductibleCost) + '</b>';
+        h += '.</p>';
+        if (r.breakEven) {
+            h += '<p>Với hộ kinh doanh: nếu lợi nhuận dưới <b>' + money(r.breakEven.profit) + '</b> (khoảng ' + r.breakEven.marginPercent.toLocaleString('vi-VN') +
+                '% doanh thu) thì tính theo lợi nhuận có lợi hơn; trên mức đó thì tính theo doanh thu có lợi hơn.</p>';
+        }
+        return h;
+    }
+
+    function chart(points) {
+        if (!points || !points.length) { chartBox.hidden = true; return; }
+        var keys = Object.keys(COLORS).filter(function (k) { return points.some(function (p) { return p.totals[k] != null; }); });
+        var max = 0;
+        points.forEach(function (p) { keys.forEach(function (k) { if (p.totals[k] != null && p.totals[k] > max) max = p.totals[k]; }); });
+        if (max <= 0) max = 1;
+        var W = 560, H = 230, L = 58, R = 12, T = 12, B = 30;
+        function x(m) { return L + (W - L - R) * m / 40; }
+        function y(v) { return T + (H - T - B) * (1 - v / max); }
+        var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Biểu đồ tổng thuế theo tỷ lệ lợi nhuận">';
+        for (var g = 0; g <= 4; g++) {
+            var v = max * g / 4, yy = y(v);
+            s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '" stroke="#e6eef5"/>';
+            s += '<text x="' + (L - 6) + '" y="' + (yy + 4) + '" text-anchor="end" font-size="10.5" fill="#60758b">' + esc(short(v)) + '</text>';
+        }
+        for (var m = 0; m <= 40; m += 10) s += '<text x="' + x(m) + '" y="' + (H - 10) + '" text-anchor="middle" font-size="10.5" fill="#60758b">' + m + '%</text>';
+        keys.forEach(function (k) {
+            var d = '', pen = false;
+            points.forEach(function (p) {
+                var v = p.totals[k];
+                if (v == null) { pen = false; return; }
+                d += (pen ? 'L' : 'M') + x(p.margin).toFixed(1) + ' ' + y(v).toFixed(1);
+                pen = true;
+            });
+            if (d) s += '<path d="' + d + '" fill="none" stroke="' + COLORS[k] + '" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>';
+        });
+        var margin = radio('costMode') === 'margin' ? Number(val('margin')) : null;
+        if (margin != null && margin <= 40) s += '<line x1="' + x(margin) + '" x2="' + x(margin) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="#052b50" stroke-dasharray="3 3"/>';
+        s += '</svg><div class="tc-legend">' + keys.map(function (k) { return '<span><i style="background:' + COLORS[k] + '"></i>' + esc(SHORT[k]) + '</span>'; }).join('') + '</div>';
+        document.getElementById('tc-chart').innerHTML = s;
+        chartBox.hidden = false;
+    }
+
+    var timer = 0, seq = 0;
+    function schedule() { clearTimeout(timer); timer = setTimeout(run, 280); }
+
+    function run() {
+        var body = input();
+        if (!body.lines.some(function (l) { return l.revenue > 0; })) {
+            summaryBox.innerHTML = summary({ revenue: 0 });
+            cardsBox.innerHTML = '';
+            chartBox.hidden = true;
+            return;
+        }
+        var mine = ++seq;
+        root.classList.add('is-loading');
+        fetch(form.dataset.endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token ? token.value : '' },
+            credentials: 'same-origin',
+            body: JSON.stringify(body)
+        }).then(function (res) {
+            return res.json().catch(function () { return { ok: false }; }).then(function (data) { return { res: res, data: data }; });
+        }).then(function (x) {
+            if (mine !== seq) return;
+            root.classList.remove('is-loading');
+            if (!x.res.ok || !x.data.ok) throw new Error((x.data && x.data.error) || 'Chưa tính được, vui lòng tải lại trang và thử lại.');
+            errorBox.hidden = true;
+            var r = x.data.result, cur = current();
+            summaryBox.innerHTML = summary(r);
+            cardsBox.innerHTML = r.scenarios.map(function (s) { return card(s, r.best, cur); }).join('');
+            chart(r.chart);
+        }).catch(function (err) {
+            if (mine !== seq) return;
+            root.classList.remove('is-loading');
+            errorBox.textContent = err.message || 'Chưa tính được, vui lòng thử lại.';
+            errorBox.hidden = false;
+        });
+    }
+
+    // Industry lines: add / remove (at most 6).
+    function refreshRemove() {
+        var rows = linesBox.querySelectorAll('.tc-line');
+        rows.forEach(function (r) { r.querySelector('.tc-remove').hidden = rows.length < 2; });
+        document.getElementById('tc-add').hidden = rows.length >= 6;
+    }
+    document.getElementById('tc-add').addEventListener('click', function () {
+        var first = linesBox.querySelector('.tc-line');
+        var row = first.cloneNode(true);
+        row.querySelector('input').value = '';
+        var sel = row.querySelector('select');
+        sel.selectedIndex = Math.min(linesBox.children.length, sel.options.length - 1);
+        linesBox.appendChild(row);
+        refreshRemove();
+        row.querySelector('input').focus();
+        schedule();
+    });
+    linesBox.addEventListener('click', function (e) {
+        if (!e.target.classList.contains('tc-remove')) return;
+        e.target.closest('.tc-line').remove();
+        refreshRemove();
+        schedule();
+    });
+
+    // Cost mode, VAT method, slider labels.
+    function sync() {
+        var mode = radio('costMode');
+        form.querySelectorAll('.tc-cost').forEach(function (b) { b.hidden = b.dataset.mode !== mode; });
+        form.querySelector('[data-vat-credit]').hidden = val('vatMethod') !== 'credit';
+        document.getElementById('tc-margin-out').textContent = val('margin') + '%';
+        document.getElementById('tc-invoiced-out').textContent = val('invoiced') + '%';
+        document.getElementById('tc-withdraw-out').textContent = val('withdraw') + '%';
+    }
+    form.addEventListener('input', function () { sync(); schedule(); });
+    form.addEventListener('change', function (e) {
+        if (e.target.name === 'kind' && e.target.value === 'dn') document.getElementById('tc-more').open = true;
+        sync();
+        schedule();
+    });
+    form.addEventListener('submit', function (e) { e.preventDefault(); run(); });
+
+    refreshRemove();
+    sync();
+    run();
+})();

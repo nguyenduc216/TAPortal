@@ -1,0 +1,56 @@
+{
+ "key": "tools",
+ "path": "/cong-cu",
+ "name": "Công cụ",
+ "title": "Công cụ miễn phí cho hộ kinh doanh và doanh nghiệp | T.A Tư vấn giải pháp",
+ "description": "Công cụ tính thuế, so sánh phương án và tra cứu nhanh cho hộ kinh doanh, doanh nghiệp nhỏ từ T.A – Tư vấn giải pháp.",
+ "main": "dv-main tl-main",
+ "nav": "tools",
+ "styles": ["/css/cong-cu.css"],
+ "scripts": [],
+ "sections": [
+  {
+   "key": "hero",
+   "type": "page-hero",
+   "name": "Banner đầu trang",
+   "content": {
+    "eyebrow": "CÔNG CỤ MIỄN PHÍ",
+    "title": "Công cụ cho hộ kinh doanh và doanh nghiệp",
+    "intro": "Nhập vài con số, xem ngay kết quả ước tính để quyết định nhanh hơn. Cần phân tích kỹ cho trường hợp của bạn, chuyên viên T.A luôn sẵn sàng hỗ trợ."
+   }
+  },
+  {
+   "key": "list",
+   "type": "tool-cards",
+   "name": "Danh sách công cụ",
+   "content": {
+    "eyebrow": "CHỌN CÔNG CỤ",
+    "title": "Bạn muốn tính gì hôm nay?",
+    "intro": "Các công cụ được T.A cập nhật theo quy định mới nhất. Kết quả chỉ mang tính tham khảo.",
+    "items": [
+     {
+      "icon": "calculator",
+      "title": "So sánh cách tính thuế",
+      "text": "Hộ kinh doanh hay doanh nghiệp, tính thuế theo doanh thu hay theo lợi nhuận: so sánh 4 phương án theo doanh thu và chi phí của bạn.",
+      "badge": "Mới",
+      "url": "/cong-cu/so-sanh-thue"
+     }
+    ]
+   }
+  },
+  {
+   "key": "cta",
+   "type": "cta",
+   "name": "Kêu gọi liên hệ",
+   "content": {
+    "eyebrow": "CẦN TƯ VẤN RIÊNG?",
+    "title": "Chuyên viên T.A phân tích & tư vấn miễn phí",
+    "intro": "Gửi thông tin doanh nghiệp, T.A liên hệ lại trong giờ làm việc.",
+    "primaryLabel": "NHẬN TƯ VẤN",
+    "primaryUrl": "/lien-he?dv=ke-toan",
+    "secondaryLabel": "XEM DỊCH VỤ",
+    "secondaryUrl": "/dich-vu"
+   }
+  }
+ ]
+}

@@ -100,6 +100,22 @@ public sealed partial class SiteController(IWebsiteReader reader, ILogger<SiteCo
         return View("Post", new PostVm(post, body, toc, site, await reader.RelatedAsync(post, 3), previous, next, news.Section("sidebar") ?? EmptyContent, videos));
     }
 
+    // Công cụ "So sánh cách tính thuế": stateless estimate (nothing is stored). Rates come from the page's "calc" section, so
+    // an editor's change in TA Portal applies at once. Antiforgery token in the X-CSRF-TOKEN header.
+    [HttpPost("/cong-cu/so-sanh-thue/tinh")]
+    [ValidateAntiForgeryToken]
+    [RequestSizeLimit(16_384)]
+    public async Task<IActionResult> TaxCompareEstimate([FromBody] TAWebsite.Core.Tools.TaxInput? input)
+    {
+        if (input is null) return BadRequest(new { ok = false, error = "Dữ liệu chưa đúng." });
+        var page = await reader.PageAsync("tool-tax-compare");
+        var section = page.Section("calc");
+        if (!page.IsPublished || section is null) return NotFound();
+        var rates = TAWebsite.Core.Tools.TaxCompare.Rates(section);
+        if (rates.Industries.Count == 0) return StatusCode(503, new { ok = false, error = "Công cụ đang được cập nhật." });
+        return Json(new { ok = true, result = TAWebsite.Core.Tools.TaxCompare.Compute(input, rates) });
+    }
+
     // Pages declared in TAWebsite.Core/Content/pages/*.json (Giới thiệu, Dịch vụ, dịch vụ chi tiết...). Lowest priority:
     // every explicit route above wins.
     [HttpGet("/{**path}", Order = 1000)]

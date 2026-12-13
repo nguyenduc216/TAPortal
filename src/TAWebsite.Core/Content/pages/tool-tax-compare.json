@@ -1,0 +1,89 @@
+{
+ "key": "tool-tax-compare",
+ "path": "/cong-cu/so-sanh-thue",
+ "name": "Công cụ: So sánh cách tính thuế",
+ "title": "So sánh thuế theo doanh thu và theo lợi nhuận – hộ kinh doanh, doanh nghiệp | T.A",
+ "description": "Nhập doanh thu và chi phí để so sánh thuế của hộ kinh doanh (theo doanh thu hoặc lợi nhuận) và doanh nghiệp, theo quy định 2026.",
+ "main": "dv-main tl-main",
+ "nav": "tools",
+ "styles": ["/css/cong-cu.css"],
+ "scripts": ["/js/so-sanh-thue.js"],
+ "sections": [
+  {
+   "key": "hero",
+   "type": "page-hero",
+   "name": "Banner đầu trang",
+   "content": {
+    "eyebrow": "CÔNG CỤ · CẬP NHẬT QUY ĐỊNH 2026",
+    "title": "So sánh cách tính thuế cho hộ kinh doanh và doanh nghiệp",
+    "intro": "Theo doanh thu hay theo lợi nhuận? Giữ hộ kinh doanh hay lên doanh nghiệp? Nhập doanh thu, chi phí dự kiến trong năm để xem số thuế ước tính của từng phương án."
+   }
+  },
+  {
+   "key": "calc",
+   "type": "tax-compare",
+   "name": "Công cụ tính",
+   "content": {
+    "eyebrow": "BƯỚC 1 · NHẬP THÔNG TIN",
+    "title": "Thông tin kinh doanh của bạn",
+    "intro": "Số liệu của cả năm. Bạn không cần đăng nhập, T.A không lưu số liệu bạn nhập.",
+    "industries": [
+     { "code": "hang-hoa", "label": "Phân phối, cung cấp hàng hóa (bán buôn, bán lẻ)", "vat": "1", "pit": "0,5", "cit": "0,3" },
+     { "code": "san-xuat", "label": "Sản xuất, vận tải, dịch vụ gắn với hàng hóa, xây dựng có bao thầu vật liệu", "vat": "3", "pit": "1,5", "cit": "1,2" },
+     { "code": "dich-vu", "label": "Dịch vụ, xây dựng không bao thầu vật liệu", "vat": "5", "pit": "2", "cit": "1,5" },
+     { "code": "cho-thue", "label": "Cho thuê tài sản, đại lý bảo hiểm, xổ số, bán hàng đa cấp", "vat": "5", "pit": "5", "cit": "4" },
+     { "code": "noi-dung-so", "label": "Nội dung số: trò chơi, phim, ảnh, nhạc, quảng cáo số", "vat": "5", "pit": "5", "cit": "4" },
+     { "code": "khac", "label": "Hoạt động kinh doanh khác", "vat": "2", "pit": "1", "cit": "0,5" }
+    ],
+    "taxFreeRevenue": "1.000.000.000",
+    "hkdRevenueMethodCap": "3.000.000.000",
+    "pitIncomeLow": "15",
+    "pitIncomeHigh": "17",
+    "citExemptRevenue": "1.000.000.000",
+    "citLowCap": "3.000.000.000",
+    "citMidCap": "50.000.000.000",
+    "citLow": "15",
+    "citMid": "17",
+    "citStandard": "20",
+    "dividendRate": "5",
+    "hkdBookkeepingCost": "0",
+    "dnComplianceCost": "0",
+    "basis": "Luật Thuế thu nhập cá nhân số 109/2025/QH15; Nghị định 68/2026/NĐ-CP\nNghị định 141/2026/NĐ-CP: ngưỡng doanh thu không chịu thuế của hộ kinh doanh 1 tỷ đồng/năm; miễn thuế TNDN cho doanh nghiệp có doanh thu năm từ 1 tỷ đồng trở xuống\nLuật Thuế thu nhập doanh nghiệp số 67/2025/QH15; Nghị định 320/2025/NĐ-CP\nLuật Thuế giá trị gia tăng số 48/2024/QH15\nThông tư 58/2026/TT-BTC về chế độ kế toán doanh nghiệp siêu nhỏ",
+    "disclaimer": "Kết quả là số ước tính để tham khảo, dựa trên số liệu bạn nhập và quy định tại thời điểm cập nhật; không thay thế ý kiến tư vấn chính thức. Số thuế thực tế phụ thuộc hồ sơ, chứng từ và hướng dẫn của cơ quan thuế.",
+    "ctaLabel": "NHẬN TƯ VẤN MIỄN PHÍ TỪ T.A",
+    "ctaUrl": "/lien-he?dv=ho-kd"
+   }
+  },
+  {
+   "key": "faq",
+   "type": "faq",
+   "name": "Câu hỏi thường gặp",
+   "content": {
+    "eyebrow": "HỎI ĐÁP",
+    "title": "Câu hỏi thường gặp",
+    "intro": "Những điều cần biết trước khi chọn cách tính thuế.",
+    "items": [
+     { "q": "Hộ kinh doanh doanh thu bao nhiêu thì phải nộp thuế?", "a": "Từ năm 2026, hộ kinh doanh có doanh thu từ 1 tỷ đồng/năm trở xuống không phải nộp thuế GTGT và thuế TNCN. Trên 1 tỷ đồng thì nộp thuế theo một trong hai cách: theo doanh thu hoặc theo lợi nhuận." },
+     { "q": "Tính thuế theo doanh thu khác theo lợi nhuận thế nào?", "a": "Theo doanh thu: thuế TNCN = (doanh thu − 1 tỷ) × tỷ lệ của ngành, không cần chứng minh chi phí.\nTheo lợi nhuận: thuế TNCN = (doanh thu − chi phí hợp lệ) × 15% (17% khi doanh thu trên 3 tỷ), cần đủ hóa đơn, chứng từ.\nThuế GTGT của hộ kinh doanh giống nhau ở cả hai cách." },
+     { "q": "Đã chọn cách tính theo lợi nhuận thì có đổi lại được không?", "a": "Hộ kinh doanh chọn cách tính theo lợi nhuận phải giữ ổn định 2 năm liên tục kể từ năm đầu áp dụng. Doanh thu năm trên 3 tỷ đồng thì từ năm sau bắt buộc tính theo lợi nhuận." },
+     { "q": "Doanh nghiệp có được nộp thuế TNDN theo % doanh thu không?", "a": "Doanh nghiệp có doanh thu năm từ 3 tỷ đồng trở xuống chỉ nộp theo % doanh thu khi không xác định được chi phí, thu nhập. Doanh nghiệp có doanh thu năm trước từ 1 tỷ đồng trở xuống được miễn thuế TNDN." },
+     { "q": "Vì sao công cụ tính cả thuế khi rút lợi nhuận về chủ?", "a": "Lợi nhuận sau thuế của doanh nghiệp khi chia cho chủ sở hữu là cá nhân chịu thêm thuế TNCN 5%. Tính cả phần này thì mới so sánh công bằng với hộ kinh doanh, nơi tiền lãi thuộc về chủ hộ ngay." }
+    ]
+   }
+  },
+  {
+   "key": "cta",
+   "type": "cta",
+   "name": "Kêu gọi liên hệ",
+   "content": {
+    "eyebrow": "CHƯA CHẮC CHỌN CÁCH NÀO?",
+    "title": "Để T.A rà soát & đề xuất phương án thuế phù hợp",
+    "intro": "Chuyên viên T.A xem sổ sách, chứng từ thực tế và tư vấn cách tính thuế, loại hình kinh doanh có lợi nhất cho bạn.",
+    "primaryLabel": "NHẬN TƯ VẤN",
+    "primaryUrl": "/lien-he?dv=ho-kd",
+    "secondaryLabel": "CÔNG CỤ KHÁC",
+    "secondaryUrl": "/cong-cu"
+   }
+  }
+ ]
+}

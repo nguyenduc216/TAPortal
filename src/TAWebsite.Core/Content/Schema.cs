@@ -103,6 +103,37 @@ public static class SectionTypes
             ..Heading,
             FieldDef.Image("image", "Ảnh minh họa bên phải", "Để trống: banner chỉ có chữ."), FieldDef.Text("imageAlt", "Mô tả ảnh (cho người khiếm thị, SEO)")
         ]),
+        new("tool-cards", "Danh sách công cụ", "Lưới thẻ công cụ: icon, tên, mô tả, nhãn và ảnh minh họa; bấm vào thẻ để mở công cụ.",
+        [
+            ..Heading,
+            FieldDef.List("items", "Công cụ", 24,
+                FieldDef.Text("icon", "Icon", "Một trong: calculator, chart, invoice, document, calendar, scale, wallet, search."),
+                FieldDef.Text("title", "Tên công cụ"), FieldDef.Area("text", "Mô tả ngắn"),
+                FieldDef.Text("badge", "Nhãn (vd Mới, Miễn phí)"),
+                FieldDef.Image("image", "Ảnh minh họa", "Để trống: dùng hình minh họa theo icon."), FieldDef.Text("imageAlt", "Mô tả ảnh"),
+                FieldDef.Url("url", "Liên kết tới công cụ", "Để trống: thẻ hiện 'Sắp ra mắt'."))
+        ]),
+        new("tax-compare", "Công cụ so sánh cách tính thuế", "Form nhập doanh thu, chi phí và bảng so sánh 4 cách tính thuế của hộ kinh doanh và doanh nghiệp. Tỷ lệ và ngưỡng sửa ở đây khi luật thay đổi.",
+        [
+            ..Heading,
+            FieldDef.List("industries", "Nhóm ngành và tỷ lệ (%)", 12,
+                FieldDef.Text("code", "Mã (không dấu)"), FieldDef.Text("label", "Tên nhóm ngành"),
+                FieldDef.Text("vat", "GTGT trực tiếp (%)"), FieldDef.Text("pit", "TNCN hộ theo doanh thu (%)"), FieldDef.Text("cit", "TNDN theo % doanh thu (%)")),
+            FieldDef.Text("taxFreeRevenue", "Ngưỡng doanh thu hộ không phải nộp thuế (đồng)"),
+            FieldDef.Text("hkdRevenueMethodCap", "Doanh thu tối đa hộ được tính theo doanh thu (đồng)"),
+            FieldDef.Text("pitIncomeLow", "TNCN hộ theo lợi nhuận, đến mức trên (%)"),
+            FieldDef.Text("pitIncomeHigh", "TNCN hộ theo lợi nhuận, trên mức trên (%)"),
+            FieldDef.Text("citExemptRevenue", "Doanh thu năm trước được miễn TNDN (đồng)"),
+            FieldDef.Text("citLowCap", "Doanh thu tối đa áp dụng TNDN thấp (đồng)"),
+            FieldDef.Text("citMidCap", "Doanh thu tối đa áp dụng TNDN trung bình (đồng)"),
+            FieldDef.Text("citLow", "TNDN thấp (%)"), FieldDef.Text("citMid", "TNDN trung bình (%)"), FieldDef.Text("citStandard", "TNDN phổ thông (%)"),
+            FieldDef.Text("dividendRate", "TNCN khi rút lợi nhuận về chủ (%)"),
+            FieldDef.Text("hkdBookkeepingCost", "Gợi ý chi phí sổ sách của hộ tính theo lợi nhuận (đồng/năm)"),
+            FieldDef.Text("dnComplianceCost", "Gợi ý chi phí kế toán, hóa đơn, chữ ký số của doanh nghiệp (đồng/năm)"),
+            FieldDef.Lines("basis", "Căn cứ pháp lý (hiện dưới kết quả)"),
+            FieldDef.Area("disclaimer", "Ghi chú miễn trừ"),
+            FieldDef.Text("ctaLabel", "Nút tư vấn – chữ"), FieldDef.Url("ctaUrl", "Nút tư vấn – liên kết")
+        ]),
         new("contact-channels", "Kênh liên hệ", "Các ô liên hệ lấy từ Cài đặt chung (hotline, email, Zalo, văn phòng).",
         [
             FieldDef.Text("hotlineNote", "Ghi chú ô Hotline"), FieldDef.Text("emailNote", "Ghi chú ô Email"),

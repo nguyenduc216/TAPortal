@@ -1,0 +1,107 @@
+@model SectionVm
+@using TAWebsite.Core.Tools
+@{
+    var c = Model.C;
+    var rates = TaxCompare.Rates(c);
+    var hkdBook = TaxCompare.Money(c["hkdBookkeepingCost"], 0);
+    var dnCost = TaxCompare.Money(c["dnComplianceCost"], 0);
+    string Money(decimal v) => v.ToString("#,0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"));
+}
+<section class="dv-section tc" id="@Model.Key"><div class="wrap">
+@if (rates.Industries.Count == 0)
+{
+    <p class="tc-empty">Công cụ đang được cập nhật. Vui lòng quay lại sau hoặc gọi hotline để được tư vấn.</p>
+}
+else
+{
+<form class="tc-grid" id="tc-form" data-endpoint="/cong-cu/so-sanh-thue/tinh" novalidate autocomplete="off">
+    @Html.AntiForgeryToken()
+    <div class="tc-input">
+        <div class="tc-head">@if (c.Has("eyebrow")) {<span class="eyebrow">@c["eyebrow"]</span>}<h2>@c["title"]</h2>@if (c.Has("intro")) {<p>@c["intro"]</p>}</div>
+
+        <fieldset class="tc-box">
+            <legend>Bạn đang là</legend>
+            <div class="tc-seg" role="radiogroup">
+                <label><input type="radio" name="kind" value="hkd" checked /><span>Hộ kinh doanh</span></label>
+                <label><input type="radio" name="kind" value="dn" /><span>Doanh nghiệp</span></label>
+                <label><input type="radio" name="kind" value="new" /><span>Chưa thành lập</span></label>
+            </div>
+        </fieldset>
+
+        <fieldset class="tc-box">
+            <legend>Ngành nghề & doanh thu dự kiến trong năm</legend>
+            <p class="tc-help">Doanh thu là tổng tiền thu từ khách trong năm. Kinh doanh nhiều ngành thì thêm từng dòng.</p>
+            <div id="tc-lines">
+                <div class="tc-line">
+                    <select name="code" aria-label="Nhóm ngành">
+                        @foreach (var i in rates.Industries) {<option value="@i.Code">@i.Label</option>}
+                    </select>
+                    <div class="tc-money"><input name="revenue" inputmode="numeric" aria-label="Doanh thu năm" placeholder="0" value="2.000.000.000" /><span>đ</span></div>
+                    <button type="button" class="tc-remove" aria-label="Xóa dòng" hidden>×</button>
+                </div>
+            </div>
+            <button type="button" class="tc-add" id="tc-add">+ Thêm ngành</button>
+        </fieldset>
+
+        <fieldset class="tc-box">
+            <legend>Chi phí trong năm</legend>
+            <div class="tc-seg small" role="radiogroup">
+                <label><input type="radio" name="costMode" value="margin" checked /><span>Ước tính nhanh</span></label>
+                <label><input type="radio" name="costMode" value="detail" /><span>Nhập chi tiết</span></label>
+            </div>
+            <div class="tc-cost" data-mode="margin">
+                <label class="tc-field">Tỷ lệ lợi nhuận trên doanh thu
+                    <span class="tc-range"><input type="range" name="margin" min="0" max="60" step="1" value="10" /><output id="tc-margin-out">10%</output></span>
+                </label>
+                <p class="tc-help">Ví dụ bán 100 đồng lãi 10 đồng thì chọn 10%.</p>
+            </div>
+            <div class="tc-cost" data-mode="detail" hidden>
+                @foreach (var (name, label) in new[] { ("costGoods", "Giá vốn hàng hóa, nguyên vật liệu"), ("costStaff", "Lương nhân viên, bảo hiểm"), ("costRent", "Thuê mặt bằng, điện nước"), ("costDep", "Khấu hao, sửa chữa tài sản"), ("costOther", "Chi phí khác") })
+                {
+                    <label class="tc-field">@label<span class="tc-money"><input name="@name" inputmode="numeric" placeholder="0" /><span>đ</span></span></label>
+                }
+            </div>
+            <label class="tc-field">Phần chi phí có hóa đơn, chứng từ hợp lệ
+                <span class="tc-range"><input type="range" name="invoiced" min="0" max="100" step="5" value="100" /><output id="tc-invoiced-out">100%</output></span>
+            </label>
+            <p class="tc-help">Chi phí không có hóa đơn (hoặc khoản từ 5 triệu trả bằng tiền mặt) không được trừ khi tính thuế theo lợi nhuận.</p>
+        </fieldset>
+
+        <details class="tc-box tc-more" id="tc-more">
+            <summary>Thông tin thêm (doanh nghiệp, chi phí kế toán)</summary>
+            <label class="tc-field">Doanh thu năm trước của doanh nghiệp<span class="tc-money"><input name="priorRevenue" inputmode="numeric" placeholder="Bằng năm nay" /><span>đ</span></span></label>
+            <label class="tc-check"><input type="checkbox" name="newSme" /> Doanh nghiệp nhỏ và vừa mới thành lập, đủ điều kiện miễn thuế TNDN 3 năm đầu</label>
+            <label class="tc-field">Cách kê khai thuế GTGT của doanh nghiệp
+                <select name="vatMethod"><option value="direct">Trực tiếp (theo tỷ lệ trên doanh thu)</option><option value="credit">Khấu trừ</option></select>
+            </label>
+            <label class="tc-field" data-vat-credit hidden>Thuế suất GTGT đầu ra
+                <select name="outputVat"><option value="10">10%</option><option value="8">8%</option><option value="5">5%</option></select>
+            </label>
+            <label class="tc-field">Phần lợi nhuận sau thuế doanh nghiệp chia cho chủ
+                <span class="tc-range"><input type="range" name="withdraw" min="0" max="100" step="10" value="100" /><output id="tc-withdraw-out">100%</output></span>
+            </label>
+            <label class="tc-field">Chi phí sổ sách, kế toán của hộ khi tính theo lợi nhuận (năm)<span class="tc-money"><input name="hkdBook" inputmode="numeric" value="@Money(hkdBook)" /><span>đ</span></span></label>
+            <label class="tc-field">Chi phí kế toán, hóa đơn, chữ ký số, báo cáo tài chính của doanh nghiệp (năm)<span class="tc-money"><input name="dnCost" inputmode="numeric" value="@Money(dnCost)" /><span>đ</span></span></label>
+        </details>
+    </div>
+
+    <div class="tc-output" aria-live="polite">
+        <div class="tc-head"><span class="eyebrow">BƯỚC 2 · KẾT QUẢ ƯỚC TÍNH</span><h2>So sánh 4 phương án</h2></div>
+        <div class="tc-summary" id="tc-summary"><p class="tc-help">Nhập doanh thu để xem kết quả.</p></div>
+        <div class="tc-cards" id="tc-cards"></div>
+        <div class="tc-chart-box" id="tc-chart-box" hidden>
+            <h3>Tổng thuế theo tỷ lệ lợi nhuận</h3>
+            <p class="tc-help">Cùng doanh thu, chi phí có hóa đơn đầy đủ. Đường thấp hơn là phương án nộp ít thuế hơn.</p>
+            <div id="tc-chart"></div>
+        </div>
+        <p class="tc-error" id="tc-error" role="alert" hidden></p>
+        @if (c.Has("ctaLabel")) {<a class="btn btn-gold btn-action tc-cta" href="@SiteContext.Link(c["ctaUrl"], "/lien-he")">@c["ctaLabel"]</a>}
+        @if (c.Has("disclaimer")) {<p class="tc-disclaimer">@c["disclaimer"]</p>}
+        @if (c.Lines("basis").Count > 0)
+        {
+            <details class="tc-basis"><summary>Căn cứ pháp lý</summary><ul>@foreach (var b in c.Lines("basis")) {<li>@b</li>}</ul></details>
+        }
+    </div>
+</form>
+}
+</div></section>

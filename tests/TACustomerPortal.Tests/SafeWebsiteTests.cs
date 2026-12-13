@@ -1027,6 +1027,119 @@ public sealed class SafeWebsiteTests
         Assert.Contains("chinh-sach-bao-mat", await client.GetStringAsync("/sitemap.xml"));
     }
 
+    // ---- Công cụ: so sánh cách tính thuế ----------------------------------------------------------------------------
+    private static TAWebsite.Core.Tools.TaxRates ShippedTaxRates() =>
+        TAWebsite.Core.Tools.TaxCompare.Rates(new SectionContent(SiteMap.Get("tool-tax-compare").Section("calc")!.Defaults));
+
+    private static TAWebsite.Core.Tools.TaxInput TaxIn(decimal cost, params (string Code, decimal Revenue)[] lines) =>
+        new() { Lines = lines.Select(l => new TAWebsite.Core.Tools.TaxLine(l.Code, l.Revenue)).ToList(), Cost = cost };
+
+    [Fact]
+    public void TaxCompareFollowsTheHouseholdAndEnterpriseRules()
+    {
+        var rates = ShippedTaxRates();
+        Assert.Equal(6, rates.Industries.Count);
+        Assert.Equal(1_000_000_000m, rates.TaxFreeRevenue);
+        Assert.Equal(0.005m, rates.Industries.Single(i => i.Code == "hang-hoa").Pit);
+
+        // Bán hàng 2 tỷ, lãi 5% (100 triệu): theo doanh thu (2 tỷ − 1 tỷ) × 0,5% = 5 triệu; theo lợi nhuận 100 triệu × 15% = 15 triệu.
+        var r = TAWebsite.Core.Tools.TaxCompare.Compute(TaxIn(1_900_000_000m, ("hang-hoa", 2_000_000_000m)), rates);
+        var s = r.Scenarios.ToDictionary(x => x.Key);
+        Assert.Equal(20_000_000m, s["hkd-revenue"].Vat);
+        Assert.Equal(5_000_000m, s["hkd-revenue"].IncomeTax);
+        Assert.Equal(15_000_000m, s["hkd-income"].IncomeTax);
+        Assert.Equal(15_000_000m, s["dn-profit"].IncomeTax);          // 15% (doanh thu ≤ 3 tỷ)
+        Assert.Equal(3_250_000m, s["dn-profit"].DividendTax);         // (100 − 20 − 15) triệu × 5%
+        Assert.Equal(6_000_000m, s["dn-revenue"].IncomeTax);          // 2 tỷ × 0,3%
+        Assert.Equal(75_000_000m, s["hkd-revenue"].OwnerNet);
+        Assert.Equal("hkd-revenue", r.Best);
+        Assert.Equal(33_333_333m, r.BreakEven!.Profit);
+
+        // Dịch vụ 2 tỷ, lãi 5%: theo doanh thu 20 triệu > theo lợi nhuận 15 triệu; hòa vốn ở lợi nhuận 133 triệu.
+        r = TAWebsite.Core.Tools.TaxCompare.Compute(TaxIn(1_900_000_000m, ("dich-vu", 2_000_000_000m)), rates);
+        Assert.Equal("hkd-income", r.Best);
+        Assert.Equal(133_333_333m, r.BreakEven!.Profit);
+        Assert.Equal(6.7m, r.BreakEven.MarginPercent);
+
+        // Nhiều ngành: khoản trừ 1 tỷ chia theo tỷ trọng doanh thu.
+        r = TAWebsite.Core.Tools.TaxCompare.Compute(TaxIn(1_800_000_000m, ("hang-hoa", 1_000_000_000m), ("dich-vu", 1_000_000_000m)), rates);
+        Assert.Equal(12_500_000m, r.Scenarios.Single(x => x.Key == "hkd-revenue").IncomeTax);
+
+        // Đến 1 tỷ: hộ không nộp GTGT, TNCN; doanh nghiệp có doanh thu năm trước ≤ 1 tỷ được miễn TNDN.
+        r = TAWebsite.Core.Tools.TaxCompare.Compute(TaxIn(800_000_000m, ("dich-vu", 900_000_000m)), rates);
+        Assert.All(r.Scenarios.Where(x => x.Key.StartsWith("hkd")), x => Assert.Equal(0m, x.TotalTax));
+        Assert.All(r.Scenarios.Where(x => x.Key.StartsWith("dn")), x => Assert.Equal(0m, x.IncomeTax));
+        Assert.True(r.Scenarios.Single(x => x.Key == "dn-profit").Vat > 0); // doanh nghiệp vẫn nộp GTGT
+
+        // Trên 3 tỷ: hộ bắt buộc theo lợi nhuận 17%, doanh nghiệp 17% và không được theo % doanh thu.
+        r = TAWebsite.Core.Tools.TaxCompare.Compute(TaxIn(4_500_000_000m, ("san-xuat", 5_000_000_000m)), rates);
+        s = r.Scenarios.ToDictionary(x => x.Key);
+        Assert.False(s["hkd-revenue"].Available);
+        Assert.False(s["dn-revenue"].Available);
+        Assert.Equal(85_000_000m, s["hkd-income"].IncomeTax);
+        Assert.Equal(85_000_000m, s["dn-profit"].IncomeTax);
+        Assert.Null(r.BreakEven);
+
+        // Chi phí không có hóa đơn không được trừ; miễn thuế doanh nghiệp mới thành lập.
+        r = TAWebsite.Core.Tools.TaxCompare.Compute(TaxIn(1_900_000_000m, ("hang-hoa", 2_000_000_000m)) with { InvoicedCostPercent = 50, NewSmeExemption = true }, rates);
+        Assert.Equal(950_000_000m, r.DeductibleCost);
+        Assert.Equal(157_500_000m, r.Scenarios.Single(x => x.Key == "hkd-income").IncomeTax); // (2 tỷ − 950 triệu) × 15%
+        Assert.Equal(0m, r.Scenarios.Single(x => x.Key == "dn-profit").IncomeTax);
+        Assert.Equal(21, r.Chart.Count);
+
+        // Dữ liệu lạ không làm hỏng phép tính.
+        r = TAWebsite.Core.Tools.TaxCompare.Compute(TaxIn(-5, ("khong-co", 1_000_000m), (null!, 5m), ("hang-hoa", -1m)), rates);
+        Assert.Equal(0m, r.Revenue);
+        Assert.Empty(r.Chart);
+        Assert.Equal(0.015m, TAWebsite.Core.Tools.TaxCompare.Pct("1,5%"));
+        Assert.Equal(0.2m, TAWebsite.Core.Tools.TaxCompare.Pct("x", 0.2m));
+        Assert.Equal(1_000_000_000m, TAWebsite.Core.Tools.TaxCompare.Money("1.000.000.000", 0));
+    }
+
+    [Fact]
+    public async Task ToolsMenuListsTheTaxToolAndItsEstimateUsesEditedRates()
+    {
+        var reader = new MemoryReader();
+        await using var f = SiteFactory(reader);
+        var client = f.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+
+        var tools = await client.GetStringAsync("/cong-cu");
+        Assert.Matches("class=\"is-current\"[^>]*href=\"/cong-cu\"", tools);
+        Assert.Contains("href=\"/cong-cu/so-sanh-thue\"", tools);
+        Assert.Contains("class=\"tl-card\"", tools);
+        Assert.Contains("/css/cong-cu.css", tools);
+        Assert.Contains("href=\"/cong-cu\"", await client.GetStringAsync("/")); // menu item on every page
+
+        var page = await client.GetStringAsync("/cong-cu/so-sanh-thue");
+        Assert.Contains("id=\"tc-form\"", page);
+        Assert.Contains("/js/so-sanh-thue.js", page);
+        Assert.Contains("<a href=\"/cong-cu\">Công cụ</a>", page); // breadcrumb
+        Assert.Contains("/cong-cu/so-sanh-thue", await client.GetStringAsync("/sitemap.xml"));
+
+        static StringContent Body(string json) => new(json, System.Text.Encoding.UTF8, "application/json");
+        const string json = "{\"lines\":[{\"code\":\"hang-hoa\",\"revenue\":2000000000}],\"cost\":1900000000}";
+        var noToken = await f.CreateClient().PostAsync("/cong-cu/so-sanh-thue/tinh", Body(json));
+        Assert.Equal(HttpStatusCode.BadRequest, noToken.StatusCode);
+
+        var request = new HttpRequestMessage(HttpMethod.Post, "/cong-cu/so-sanh-thue/tinh") { Content = Body(json) };
+        request.Headers.Add("X-CSRF-TOKEN", Token(page));
+        var answer = JsonNode.Parse(await (await client.SendAsync(request)).Content.ReadAsStringAsync())!;
+        Assert.True(answer["ok"]!.GetValue<bool>());
+        Assert.Equal("hkd-revenue", answer["result"]!["best"]!.GetValue<string>());
+
+        // An editor changes a rate in TA Portal: the estimate follows without a deploy.
+        reader.Overrides[("tool-tax-compare", "calc")] = new JsonObject
+        {
+            ["industries"] = new JsonArray(new JsonObject { ["code"] = "hang-hoa", ["label"] = "Hàng hóa", ["vat"] = "1", ["pit"] = "3", ["cit"] = "0,3" })
+        };
+        request = new HttpRequestMessage(HttpMethod.Post, "/cong-cu/so-sanh-thue/tinh") { Content = Body(json) };
+        request.Headers.Add("X-CSRF-TOKEN", Token(page));
+        answer = JsonNode.Parse(await (await client.SendAsync(request)).Content.ReadAsStringAsync())!;
+        var hkd = answer["result"]!["scenarios"]!.AsArray().Single(s => s!["key"]!.GetValue<string>() == "hkd-revenue")!;
+        Assert.Equal(30_000_000m, hkd["incomeTax"]!.GetValue<decimal>());
+        Assert.Equal("hkd-income", answer["result"]!["best"]!.GetValue<string>());
+    }
+
     // ---- helpers --------------------------------------------------------------------------------------------------
     private static string RepoRoot()
     {
