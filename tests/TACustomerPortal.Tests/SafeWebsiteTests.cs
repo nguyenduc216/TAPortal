@@ -1114,6 +1114,9 @@ public sealed class SafeWebsiteTests
         Assert.Contains("id=\"tc-form\"", page);
         Assert.Contains("/js/so-sanh-thue.js", page);
         Assert.Contains("id=\"tc-bars\"", page); // bar chart of the four totals
+        Assert.Contains("id=\"tc-busy\"", page); // T.A logo spinner while results update
+        Assert.Contains("class=\"vl-grid\"", page); // related videos
+        Assert.Contains("/media/e37b5c75d76c4ab2ab8ee5fe183f7f4a", page);
         Assert.Contains("<a href=\"/cong-cu\">Công cụ</a>", page); // breadcrumb
         Assert.Contains("/cong-cu/so-sanh-thue", await client.GetStringAsync("/sitemap.xml"));
 

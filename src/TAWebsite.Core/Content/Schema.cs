@@ -113,6 +113,17 @@ public static class SectionTypes
                 FieldDef.Image("image", "Ảnh minh họa", "Để trống: dùng hình minh họa theo icon."), FieldDef.Text("imageAlt", "Mô tả ảnh"),
                 FieldDef.Url("url", "Liên kết tới công cụ", "Để trống: thẻ hiện 'Sắp ra mắt'."))
         ]),
+        new("video-list", "Video liên quan", "Lưới video xem ngay trên trang: video hướng dẫn (ngang 16:9) và video truyền thông (dọc 9:16).",
+        [
+            ..Heading,
+            FieldDef.List("items", "Video", 12,
+                FieldDef.Text("title", "Tiêu đề"), FieldDef.Area("text", "Mô tả ngắn"),
+                FieldDef.Image("video", "Video MP4", "Chọn video MP4 trong Media."),
+                FieldDef.Image("poster", "Ảnh bìa", "Ảnh hiện trước khi bấm xem."),
+                FieldDef.Text("shape", "Khung", "ngang (16:9) hoặc doc (9:16)."),
+                FieldDef.Text("badge", "Nhãn (vd Hướng dẫn)"),
+                FieldDef.Url("url", "Liên kết bài viết", "Để trống nếu không có bài viết."))
+        ]),
         new("tax-compare", "Công cụ so sánh cách tính thuế", "Form nhập doanh thu, chi phí và bảng so sánh 4 cách tính thuế của hộ kinh doanh và doanh nghiệp. Tỷ lệ và ngưỡng sửa ở đây khi luật thay đổi.",
         [
             ..Heading,

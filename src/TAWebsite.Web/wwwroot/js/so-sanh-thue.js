@@ -167,6 +167,27 @@
     var timer = 0, seq = 0;
     function schedule() { clearTimeout(timer); timer = setTimeout(run, 280); }
 
+    // Busy state: the T.A logo with a spinning ring covers the results while they are recalculated, stays at least
+    // 650 ms so the change is noticed, then the new figures flash in and the "updated at" stamp refreshes.
+    var busyBox = document.getElementById('tc-busy'), stamp = document.getElementById('tc-stamp'), busySince = 0, busyTimer = 0;
+    var outBox = root.querySelector('.tc-output');
+    function busy(on) {
+        clearTimeout(busyTimer);
+        if (on) { busySince = Date.now(); root.classList.add('is-loading'); busyBox.classList.add('is-on'); return Promise.resolve(); }
+        var wait = Math.max(0, 650 - (Date.now() - busySince));
+        return new Promise(function (done) {
+            busyTimer = setTimeout(function () { root.classList.remove('is-loading'); busyBox.classList.remove('is-on'); done(); }, wait);
+        });
+    }
+    function flash() {
+        outBox.classList.remove('is-fresh');
+        void outBox.offsetWidth;
+        outBox.classList.add('is-fresh');
+        var t = new Date();
+        stamp.textContent = 'Vừa cập nhật ' + ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2) + ':' + ('0' + t.getSeconds()).slice(-2);
+        stamp.hidden = false;
+    }
+
     function run() {
         var body = input();
         if (!body.lines.some(function (l) { return l.revenue > 0; })) {
@@ -177,7 +198,7 @@
             return;
         }
         var mine = ++seq;
-        root.classList.add('is-loading');
+        busy(true);
         fetch(form.dataset.endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token ? token.value : '' },
@@ -187,7 +208,9 @@
             return res.json().catch(function () { return { ok: false }; }).then(function (data) { return { res: res, data: data }; });
         }).then(function (x) {
             if (mine !== seq) return;
-            root.classList.remove('is-loading');
+            return busy(false).then(function () { if (mine === seq) return x; });
+        }).then(function (x) {
+            if (!x) return;
             if (!x.res.ok || !x.data.ok) throw new Error((x.data && x.data.error) || 'Chưa tính được, vui lòng tải lại trang và thử lại.');
             errorBox.hidden = true;
             var r = x.data.result, cur = current();
@@ -196,9 +219,10 @@
             bars(r);
             document.getElementById('tc-bars-box').hidden = false;
             chart(r.chart);
+            flash();
         }).catch(function (err) {
             if (mine !== seq) return;
-            root.classList.remove('is-loading');
+            busy(false);
             errorBox.textContent = err.message || 'Chưa tính được, vui lòng thử lại.';
             errorBox.hidden = false;
         });

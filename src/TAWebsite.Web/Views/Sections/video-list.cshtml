@@ -1,0 +1,30 @@
+@model SectionVm
+@{
+    var c = Model.C;
+    // Native players (no script): the poster shows first, nothing downloads until the visitor presses play.
+}
+<section class="dv-section vl" id="@Model.Key"><div class="wrap">
+    @if (c.Has("title"))
+    {
+        <div class="dv-head"><div>@if (c.Has("eyebrow")) {<span class="eyebrow">@c["eyebrow"]</span>}<h2>@SiteHtml.Heading(c["title"])</h2></div>@if (c.Has("intro")) {<p>@c["intro"]</p>}</div>
+    }
+    <div class="vl-grid">
+        @foreach (var i in c.List("items"))
+        {
+            var src = SiteContext.Img(i["video"]);
+            if (string.IsNullOrEmpty(src)) { continue; }
+            var wide = string.Equals(i["shape"].Trim(), "ngang", StringComparison.OrdinalIgnoreCase);
+            <article class="vl-card@(wide ? " is-wide" : "")">
+                <div class="vl-player">
+                    <video controls playsinline preload="none" src="@src" poster="@(i.Has("poster") ? SiteContext.Img(i["poster"]) : null)" aria-label="@i["title"]"></video>
+                    @if (i.Has("badge")) {<span class="vl-badge">@i["badge"]</span>}
+                </div>
+                <div class="vl-body">
+                    <h3>@i["title"]</h3>
+                    @if (i.Has("text")) {<p>@i["text"]</p>}
+                    @if (i.Has("url")) {<a class="vl-link" href="@SiteContext.Link(i["url"])">Xem bài viết →</a>}
+                </div>
+            </article>
+        }
+    </div>
+</div></section>

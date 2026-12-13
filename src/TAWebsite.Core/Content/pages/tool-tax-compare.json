@@ -55,6 +55,21 @@
    }
   },
   {
+   "key": "videos",
+   "type": "video-list",
+   "name": "Video liên quan",
+   "content": {
+    "eyebrow": "VIDEO",
+    "title": "Video liên quan",
+    "intro": "Xem nhanh cách chọn phương pháp tính thuế và các quy định mới cho hộ kinh doanh.",
+    "items": [
+     { "title": "Hộ kinh doanh chọn cách tính thuế nào để có lợi?", "text": "Theo doanh thu hay theo lợi nhuận: khi nào nên chọn cách nào.", "video": "media:e37b5c75-d76c-4ab2-ab8e-e5fe183f7f4a", "poster": "media:86ffabd0-76b2-4eed-9d9d-acb48933daac", "shape": "doc", "url": "/tin-tuc/ho-kinh-doanh-chon-cach-tinh-thue-nao-de-co-loi" },
+     { "title": "Tin vui: ngưỡng tính thuế đơn giản nâng lên 10 tỷ", "text": "Doanh thu đến 10 tỷ đồng/năm được chọn cách tính thuế đơn giản.", "video": "media:1eace4de-0cc6-466c-875c-0140b2ff8576", "poster": "media:ffff179f-35dc-40f3-8927-957e47bff8a8", "shape": "doc", "url": "/tin-tuc/tin-vui-nguong-tinh-thue-don-gian-nang-len-10-ty-dong" },
+     { "title": "Chủ hộ kinh doanh có phải đóng BHXH năm 2026?", "text": "Chủ hộ thuộc diện BHXH bắt buộc từ 2026, kể cả khi không thuê nhân viên.", "video": "media:35b83e53-3c94-4a21-a077-b29723ec2eaa", "poster": "media:2577bb2d-0826-4610-8462-b340bc06982a", "shape": "doc", "url": "/tin-tuc/chu-ho-kinh-doanh-co-phai-dong-bhxh-nam-2026" }
+    ]
+   }
+  },
+  {
    "key": "faq",
    "type": "faq",
    "name": "Câu hỏi thường gặp",
