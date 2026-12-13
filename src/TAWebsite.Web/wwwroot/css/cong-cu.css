@@ -119,7 +119,7 @@
 .tc-busy-card b{margin-top:14px;font-size:17px;font-weight:700;color:#0f172a}
 .tc-busy-card small{margin-top:4px;font-size:13.5px;color:#334155;line-height:1.5}
 .tc-busy-logo{position:relative;display:grid;place-items:center;width:88px;height:88px;isolation:isolate}
-.tc-busy-logo i{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,#e6edf1 12%,#e4bd43 48%,#147b9a 80%,#07345c);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 0);mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 0);animation:tc-spin 1.2s linear infinite}
+.tc-busy-logo i{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,#e6edf1 12%,#e4bd43 48%,#147b9a 80%,#07345c);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 0);mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 0);will-change:transform;animation:tc-spin 2.6s linear infinite}
 .tc-busy-logo img{position:relative;width:52px;height:auto}
 @keyframes tc-spin{to{transform:rotate(1turn)}}
 .tc-head{position:relative}
