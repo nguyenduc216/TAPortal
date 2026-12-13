@@ -114,6 +114,23 @@
         return h;
     }
 
+    // Horizontal bars: total tax (+ accounting cost) of each scenario at the visitor's own numbers.
+    function bars(r) {
+        var box = document.getElementById('tc-bars');
+        var list = r.scenarios;
+        var max = 0;
+        list.forEach(function (s) { if (s.available && s.totalTax + s.compliance > max) max = s.totalTax + s.compliance; });
+        if (max <= 0) max = 1;
+        box.innerHTML = list.map(function (s) {
+            var total = s.totalTax + s.compliance;
+            var cls = 'tc-bar' + (!s.available ? ' is-off' : s.key === r.best ? ' is-best' : s.key === 'dn-revenue' ? ' is-ref' : '');
+            var width = s.available ? Math.max(2, Math.round(total / max * 100)) : 0;
+            var value = s.available ? money(total) : 'Không áp dụng';
+            return '<div class="' + cls + '"><div class="tc-bar-label"><span>' + esc(SHORT[s.key] + (s.key === 'dn-revenue' && s.available ? ' (tham khảo)' : '')) + '</span><b>' + esc(value) + '</b></div>' +
+                '<div class="tc-bar-track"><i style="width:' + width + '%"></i></div></div>';
+        }).join('');
+    }
+
     function chart(points) {
         if (!points || !points.length) { chartBox.hidden = true; return; }
         var keys = Object.keys(COLORS).filter(function (k) { return points.some(function (p) { return p.totals[k] != null; }); });
@@ -156,6 +173,7 @@
             summaryBox.innerHTML = summary({ revenue: 0 });
             cardsBox.innerHTML = '';
             chartBox.hidden = true;
+            document.getElementById('tc-bars-box').hidden = true;
             return;
         }
         var mine = ++seq;
@@ -175,6 +193,8 @@
             var r = x.data.result, cur = current();
             summaryBox.innerHTML = summary(r);
             cardsBox.innerHTML = r.scenarios.map(function (s) { return card(s, r.best, cur); }).join('');
+            bars(r);
+            document.getElementById('tc-bars-box').hidden = false;
             chart(r.chart);
         }).catch(function (err) {
             if (mine !== seq) return;

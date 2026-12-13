@@ -1113,6 +1113,7 @@ public sealed class SafeWebsiteTests
         var page = await client.GetStringAsync("/cong-cu/so-sanh-thue");
         Assert.Contains("id=\"tc-form\"", page);
         Assert.Contains("/js/so-sanh-thue.js", page);
+        Assert.Contains("id=\"tc-bars\"", page); // bar chart of the four totals
         Assert.Contains("<a href=\"/cong-cu\">Công cụ</a>", page); // breadcrumb
         Assert.Contains("/cong-cu/so-sanh-thue", await client.GetStringAsync("/sitemap.xml"));
 

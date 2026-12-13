@@ -88,12 +88,17 @@ else
     <div class="tc-output" aria-live="polite">
         <div class="tc-head"><span class="eyebrow">BƯỚC 2 · KẾT QUẢ ƯỚC TÍNH</span><h2>So sánh 4 phương án</h2></div>
         <div class="tc-summary" id="tc-summary"><p class="tc-help">Nhập doanh thu để xem kết quả.</p></div>
-        <div class="tc-cards" id="tc-cards"></div>
-        <div class="tc-chart-box" id="tc-chart-box" hidden>
-            <h3>Tổng thuế theo tỷ lệ lợi nhuận</h3>
-            <p class="tc-help">Cùng doanh thu, chi phí có hóa đơn đầy đủ. Đường thấp hơn là phương án nộp ít thuế hơn.</p>
-            <div id="tc-chart"></div>
+        <div class="tc-bars-box" id="tc-bars-box" hidden>
+            <h3>Tổng thuế phải nộp trong năm</h3>
+            <p class="tc-help">Cột ngắn hơn là nộp ít thuế hơn. Màu xanh: phương án có lợi nhất.</p>
+            <div id="tc-bars"></div>
         </div>
+        <div class="tc-cards" id="tc-cards"></div>
+        <details class="tc-chart-box" id="tc-chart-box" hidden>
+            <summary>Nếu lợi nhuận thay đổi thì sao? Xem biểu đồ theo tỷ lệ lợi nhuận</summary>
+            <p class="tc-help">Cùng doanh thu, chi phí có hóa đơn đầy đủ. Đường thấp hơn là phương án nộp ít thuế hơn; đường chấm là tỷ lệ lợi nhuận bạn đang chọn.</p>
+            <div id="tc-chart"></div>
+        </details>
         <p class="tc-error" id="tc-error" role="alert" hidden></p>
         @if (c.Has("ctaLabel")) {<a class="btn btn-gold btn-action tc-cta" href="@SiteContext.Link(c["ctaUrl"], "/lien-he")">@c["ctaLabel"]</a>}
         @if (c.Has("disclaimer")) {<p class="tc-disclaimer">@c["disclaimer"]</p>}
