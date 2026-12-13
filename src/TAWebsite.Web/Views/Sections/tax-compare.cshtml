@@ -20,15 +20,6 @@ else
         <div class="tc-head">@if (c.Has("eyebrow")) {<span class="eyebrow">@c["eyebrow"]</span>}<h2>@c["title"]</h2>@if (c.Has("intro")) {<p>@c["intro"]</p>}</div>
 
         <fieldset class="tc-box">
-            <legend>Bạn đang là</legend>
-            <div class="tc-seg" role="radiogroup">
-                <label><input type="radio" name="kind" value="hkd" checked /><span>Hộ kinh doanh</span></label>
-                <label><input type="radio" name="kind" value="dn" /><span>Doanh nghiệp</span></label>
-                <label><input type="radio" name="kind" value="new" /><span>Chưa thành lập</span></label>
-            </div>
-        </fieldset>
-
-        <fieldset class="tc-box">
             <legend>Ngành nghề & doanh thu dự kiến trong năm</legend>
             <p class="tc-help">Doanh thu là tổng tiền thu từ khách trong năm. Kinh doanh nhiều ngành thì thêm từng dòng.</p>
             <div id="tc-lines">

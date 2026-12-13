@@ -1117,6 +1117,8 @@ public sealed class SafeWebsiteTests
         Assert.Contains("id=\"tc-busy\"", page); // T.A logo spinner while results update
         Assert.Contains("class=\"vl-grid\"", page); // related videos
         Assert.Contains("/media/e37b5c75d76c4ab2ab8ee5fe183f7f4a", page);
+        Assert.DoesNotContain("name=\"kind\"", page); // no "Bạn đang là" picker: all four options are always shown
+        Assert.DoesNotContain("<span>QUY TRÌNH</span>", page); // header menu has no "Quy trình" item
         Assert.Contains("<a href=\"/cong-cu\">Công cụ</a>", page); // breadcrumb
         Assert.Contains("/cong-cu/so-sanh-thue", await client.GetStringAsync("/sitemap.xml"));
 

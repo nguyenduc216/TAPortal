@@ -70,15 +70,8 @@
         };
     }
 
-    function current() {
-        var kind = radio('kind');
-        if (kind === 'hkd') return ['hkd-revenue', 'hkd-income'];
-        if (kind === 'dn') return ['dn-profit', 'dn-revenue'];
-        return [];
-    }
-
-    function card(s, best, cur) {
-        var cls = 'tc-card' + (s.available ? '' : ' is-off') + (s.key === best ? ' is-best' : '') + (cur.indexOf(s.key) >= 0 ? ' is-current' : '');
+    function card(s, best) {
+        var cls = 'tc-card' + (s.available ? '' : ' is-off') + (s.key === best ? ' is-best' : '');
         var h = '<article class="' + cls + '"><h3>' + esc(s.name) + '</h3>';
         if (!s.available) return h + '<p class="tc-off">' + esc(s.reason) + '</p></article>';
         h += '<div class="tc-total">' + money(s.totalTax + s.compliance) + '<small>' + (s.compliance > 0 ? 'thuế + chi phí kế toán' : 'tổng thuế phải nộp') + ' · thuế bằng ' + s.effectiveRate.toLocaleString('vi-VN') + '% doanh thu</small></div>';
@@ -214,9 +207,9 @@
             if (!x) return;
             if (!x.res.ok || !x.data.ok) throw new Error((x.data && x.data.error) || 'Chưa tính được, vui lòng tải lại trang và thử lại.');
             errorBox.hidden = true;
-            var r = x.data.result, cur = current();
+            var r = x.data.result;
             summaryBox.innerHTML = summary(r);
-            cardsBox.innerHTML = r.scenarios.map(function (s) { return card(s, r.best, cur); }).join('');
+            cardsBox.innerHTML = r.scenarios.map(function (s) { return card(s, r.best); }).join('');
             bars(r);
             document.getElementById('tc-bars-box').hidden = false;
             chart(r.chart);
@@ -264,7 +257,6 @@
     }
     form.addEventListener('input', function () { sync(); schedule(); });
     form.addEventListener('change', function (e) {
-        if (e.target.name === 'kind' && e.target.value === 'dn') document.getElementById('tc-more').open = true;
         sync();
         schedule();
     });
