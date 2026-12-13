@@ -119,7 +119,7 @@
 .tc-busy-card b{margin-top:14px;font-size:17px;font-weight:700;color:#0f172a}
 .tc-busy-card small{margin-top:4px;font-size:13.5px;color:#334155;line-height:1.5}
 .tc-busy-logo{position:relative;display:grid;place-items:center;width:88px;height:88px;isolation:isolate}
-.tc-busy-logo i{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,#e6edf1 12%,#e4bd43 48%,#147b9a 80%,#07345c);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 0);mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 0);will-change:transform;animation:tc-spin 2.6s linear infinite}
+.tc-busy-logo i{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,#e6edf1 12%,#e4bd43 48%,#147b9a 80%,#07345c);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 0);mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 0);will-change:transform;animation:tc-spin 4s linear infinite}
 .tc-busy-logo img{position:relative;width:52px;height:auto}
 @keyframes tc-spin{to{transform:rotate(1turn)}}
 .tc-head{position:relative}
@@ -129,7 +129,7 @@
 .tc-output.is-fresh .tc-stamp{animation:tc-pop .6s ease-out both}
 @keyframes tc-fresh{0%{opacity:.35;transform:translateY(6px)}100%{opacity:1;transform:none}}
 @keyframes tc-pop{0%{opacity:0}100%{opacity:1}}
-@media (prefers-reduced-motion:reduce){.tc-busy-logo i{animation-duration:3s}.tc-busy-card{transition:none}.tc-output.is-fresh .tc-summary,.tc-output.is-fresh .tc-bars-box,.tc-output.is-fresh .tc-card,.tc-output.is-fresh .tc-stamp{animation:none}}
+@media (prefers-reduced-motion:reduce){.tc-busy-logo i{animation-duration:6s}.tc-busy-card{transition:none}.tc-output.is-fresh .tc-summary,.tc-output.is-fresh .tc-bars-box,.tc-output.is-fresh .tc-card,.tc-output.is-fresh .tc-stamp{animation:none}}
 
 /* Related videos: vertical reels (9:16) and wide guides (16:9, two columns) with native players. */
 .vl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:18px;align-items:start}
