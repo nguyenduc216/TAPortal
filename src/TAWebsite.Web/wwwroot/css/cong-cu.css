@@ -129,7 +129,9 @@
 .tc-output.is-fresh .tc-stamp{animation:tc-pop .6s ease-out both}
 @keyframes tc-fresh{0%{opacity:.35;transform:translateY(6px)}100%{opacity:1;transform:none}}
 @keyframes tc-pop{0%{opacity:0}100%{opacity:1}}
-@media (prefers-reduced-motion:reduce){.tc-busy-logo i{animation-duration:6s}.tc-busy-card{transition:none}.tc-output.is-fresh .tc-summary,.tc-output.is-fresh .tc-bars-box,.tc-output.is-fresh .tc-card,.tc-output.is-fresh .tc-stamp{animation:none}}
+/* styles.css cuts every animation to .01ms when the OS asks for reduced motion (Windows "Animation effects" off), which
+   leaves this infinite ring spinning as fast as the screen redraws. Keep the ring slow and the overlay fade gentle there. */
+@media (prefers-reduced-motion:reduce){.tc .tc-busy-logo i{animation-duration:4s!important}.tc .tc-busy{transition-duration:.3s!important}.tc .tc-busy-card{transition:none!important}.tc-output.is-fresh .tc-summary,.tc-output.is-fresh .tc-bars-box,.tc-output.is-fresh .tc-card,.tc-output.is-fresh .tc-stamp{animation:none}}
 
 /* Related videos: vertical reels (9:16) and wide guides (16:9, two columns) with native players. */
 .vl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:18px;align-items:start}
