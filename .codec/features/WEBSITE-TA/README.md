@@ -66,3 +66,4 @@ Quyền mới (module `WEBSITE`): `WEBSITE.VIEW`, `WEBSITE.CONTENT.EDIT`, `WEBSI
 | `WEBSITE-TA-CHG-20261130T061601Z-110963` | 2026-11-30 | Video ket thuc hien anh bia hoac logo thay man hinh den | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `WEBSITE-TA-CHG-20261130T093159Z-5C14BF` | 2026-11-30 | Bai soan san: soan them bai tu tin tuc bang AI | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `WEBSITE-TA-CHG-20261213T085242Z-660FB4` | 2026-12-13 | Menu Cong cu va cong cu so sanh cach tinh thue HKD va doanh nghiep | 0fe5c712, bf43a843 | NOT_APPLICABLE | DEPLOYED website bf43a843 | MERGED |
+| `WEBSITE-TA-CHG-20261213T161146Z-E8B815` | 2026-12-13 | Tro ly AI dien cong cu so sanh thue, cai dat va lich su trong Portal | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |

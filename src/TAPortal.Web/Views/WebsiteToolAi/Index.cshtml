@@ -1,0 +1,154 @@
+@model TAPortal.Web.Controllers.WebsiteToolAiController.IndexVm
+@using TAWebsite.Core.Tools
+@{
+    ViewData["ParentTitle"] = "Website TA";
+    ViewData["ParentController"] = "Website";
+    ViewData["Title"] = "Trợ lý AI thuế";
+    ViewData["Heading"] = "Trợ lý AI của công cụ so sánh thuế";
+    ViewData["Subtitle"] = "Khách mô tả việc kinh doanh (gõ hoặc nói), Claude tự điền công cụ /cong-cu/so-sanh-thue. Giới hạn lượt dùng, khóa API và lịch sử token.";
+    ViewData["PageIcon"] = "receipt-tax";
+    var canEdit = AdminPermissions.Has(User, AdminPermissions.WebsiteSettingsEdit);
+    var s = Model.Settings;
+    var st = Model.Stats;
+    var f = Model.Filter;
+    var vi = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+    string N(long v) => v.ToString("#,0", vi);
+    string Usd(decimal v) => "$" + v.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture);
+    string Local(DateTime utc) => TaxAssistantClock.ToVn(utc).ToString("dd/MM HH:mm", vi);
+    string Short(string? h) => string.IsNullOrEmpty(h) ? "—" : h[..Math.Min(8, h.Length)];
+    string Best(string? k) => k switch { "hkd-revenue" => "Hộ – theo doanh thu", "hkd-income" => "Hộ – theo lợi nhuận", "dn-profit" => "DN – TNDN theo lợi nhuận", "dn-revenue" => "DN – TNDN theo % doanh thu", _ => "" };
+    string Badge(string o) => o switch { "filled" => "ta-badge--success", "off-topic" => "ta-badge--neutral", "limited" => "ta-badge--warning", _ => "ta-badge--danger" };
+}
+@if (Model.Error is not null) {<div class="ta-alert ta-alert--danger" role="alert">@UiIcon.Render("alert-circle")<div class="ta-alert__body">@Model.Error</div></div>}
+@if (!Model.TablesReady && Model.Error is null)
+{
+    <div class="ta-alert ta-alert--warning" role="alert">@UiIcon.Render("alert-triangle")<div class="ta-alert__body">Chưa có bảng dữ liệu của trợ lý AI (migration 109-website-tax-assistant). Trợ lý trên website đang ẩn.</div></div>
+}
+else if (Model.TablesReady)
+{
+    <div class="ta-alert @(s.Enabled && s.HasKey ? "ta-alert--success" : "ta-alert--warning")" role="status">@UiIcon.Render(s.Enabled && s.HasKey ? "circle-check" : "alert-triangle")<div class="ta-alert__body">
+        @if (!s.HasKey) {<text>Chưa có khóa Claude API: ô trợ lý AI trên website đang ẩn.</text>}
+        else if (!s.Enabled) {<text>Trợ lý AI đang tắt: ô trợ lý trên website đang ẩn.</text>}
+        else {<text>Trợ lý AI đang bật trên <a href="https://tuvangiaiphapta.vn/cong-cu/so-sanh-thue" target="_blank" rel="noopener">trang so sánh thuế</a>: mỗi máy @s.PerDevicePerDay lượt/ngày, mỗi IP @(s.PerIpPerDay == 0 ? "không giới hạn" : s.PerIpPerDay + " lượt/ngày"), cả website @(s.TotalPerDay == 0 ? "không giới hạn" : N(s.TotalPerDay) + " lượt/ngày").</text>}
+    </div></div>
+
+    <div class="ta-form-grid ta-form-grid--2">
+        <form class="card" asp-action="Settings" method="post">
+            <div class="card-header"><h2 class="card-title">@UiIcon.Render("settings")Cài đặt</h2></div>
+            <div class="card-body">
+                <fieldset disabled="@(!canEdit)">
+                    <label class="form-check mb-3"><input class="form-check-input" type="checkbox" name="enabled" value="true" checked="@s.Enabled" /><span class="form-check-label">Bật trợ lý AI trên website</span></label>
+                    <div class="ta-form-grid ta-form-grid--2">
+                        <div><label class="form-label" for="perDevice">Số lượt mỗi máy mỗi ngày</label><input class="form-control" id="perDevice" name="perDevice" type="number" min="0" max="50" value="@s.PerDevicePerDay" /><small class="form-hint">Máy nhận theo cookie, bộ nhớ trình duyệt và dấu vân tay trình duyệt: đổi IP, dùng proxy hay mở cửa sổ ẩn danh vẫn tính là một máy. 0 = không giới hạn.</small></div>
+                        <div><label class="form-label" for="perIp">Số lượt mỗi IP mỗi ngày</label><input class="form-control" id="perIp" name="perIp" type="number" min="0" max="500" value="@s.PerIpPerDay" /><small class="form-hint">Chặn nhiều máy dùng chung một mạng. Văn phòng đông người có thể đặt cao hơn. 0 = không giới hạn.</small></div>
+                        <div><label class="form-label" for="total">Tối đa cả website mỗi ngày</label><input class="form-control" id="total" name="total" type="number" min="0" max="100000" value="@s.TotalPerDay" /><small class="form-hint">Trần chi phí API mỗi ngày. 0 = không giới hạn.</small></div>
+                        <div><label class="form-label" for="maxChars">Độ dài mô tả tối đa (ký tự)</label><input class="form-control" id="maxChars" name="maxChars" type="number" min="200" max="4000" value="@s.MaxChars" /></div>
+                    </div>
+                    <label class="form-label mt-2" for="model">Model Claude</label>
+                    <select class="form-select" id="model" name="model">
+                        @foreach (var m in TaxAssistantModels.All) {<option value="@m.Id" selected="@(m.Id == s.Model)">@m.Label – $@m.InputPerMTok.ToString(System.Globalization.CultureInfo.InvariantCulture) / $@m.OutputPerMTok.ToString(System.Globalization.CultureInfo.InvariantCulture) mỗi triệu token vào/ra</option>}
+                    </select>
+                    <small class="form-hint">Mỗi lượt khoảng 2.500 token vào và 500 token ra. Ngày tính theo giờ Việt Nam.</small>
+                </fieldset>
+            </div>
+            @if (canEdit) {<div class="card-footer d-flex justify-content-end"><button class="btn btn-ta-gold" type="submit">@UiIcon.Render("device-floppy")<span>Lưu cài đặt</span></button></div>}
+        </form>
+
+        <div class="card">
+            <div class="card-header"><h2 class="card-title">@UiIcon.Render("key")Khóa Claude API</h2></div>
+            <div class="card-body">
+                <p class="mb-2">@if (s.HasKey) {<span class="ta-badge ta-badge--success">Đã có khóa</span>} else {<span class="ta-badge ta-badge--warning">Chưa có khóa</span>}</p>
+                <p class="ta-cell-sub">Khóa được mã hóa trên máy chủ, không hiện lại sau khi lưu. Chi phí tính vào tài khoản Claude của khóa này.</p>
+                @if (canEdit)
+                {
+                    @if (Model.PortalKeyAvailable)
+                    {
+                        <form asp-action="Key" method="post" class="mb-3"><input type="hidden" name="usePortalKey" value="true" /><button class="btn" type="submit">@UiIcon.Render("link")<span>Dùng khóa Claude đang cấu hình cho Portal</span></button></form>
+                    }
+                    <form asp-action="Key" method="post" autocomplete="off">
+                        <label class="form-label" for="apiKey">Hoặc nhập khóa khác</label>
+                        <div class="d-flex gap-2"><input class="form-control" id="apiKey" name="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off" spellcheck="false" /><button class="btn btn-ta-gold" type="submit">Lưu khóa</button></div>
+                    </form>
+                    @if (s.HasKey) {<form asp-action="RemoveKey" method="post" class="mt-3"><button class="btn btn-sm" type="submit">@UiIcon.Render("trash")<span>Xóa khóa</span></button></form>}
+                }
+            </div>
+        </div>
+    </div>
+
+    <form class="card mt-3" method="get" asp-action="Index">
+        <div class="card-body ta-form-grid ta-form-grid--3">
+            <div><label class="form-label" for="from">Từ ngày</label><input class="form-control" id="from" name="from" type="date" value="@f.FromVn.ToString("yyyy-MM-dd")" /></div>
+            <div><label class="form-label" for="to">Đến ngày</label><input class="form-control" id="to" name="to" type="date" value="@f.ToVn.ToString("yyyy-MM-dd")" /></div>
+            <div><label class="form-label" for="outcome">Kết quả</label>
+                <select class="form-select" id="outcome" name="outcome"><option value="">Tất cả</option>
+                @foreach (var o in new[] { TaxAssistantOutcome.Filled, TaxAssistantOutcome.OffTopic, TaxAssistantOutcome.Limited, TaxAssistantOutcome.Error }) {<option value="@o" selected="@(f.Outcome == o)">@TaxAssistantOutcome.Label(o)</option>}
+                </select></div>
+            <div><label class="form-label" for="ip">IP</label><input class="form-control" id="ip" name="ip" value="@f.Ip" placeholder="113.161.20.x hoặc mã IP" /></div>
+            <div><label class="form-label" for="device">Máy</label><input class="form-control" id="device" name="device" value="@f.Device" placeholder="Mã máy" /></div>
+            <div><label class="form-label" for="q">Tìm trong mô tả</label><input class="form-control" id="q" name="q" value="@f.Search" placeholder="tạp hóa, xây dựng..." /></div>
+        </div>
+        <div class="card-footer d-flex justify-content-end gap-2"><a class="btn" asp-action="Index">Bỏ lọc</a><button class="btn btn-ta-gold" type="submit">@UiIcon.Render("filter")<span>Lọc</span></button></div>
+    </form>
+
+    @if (st is not null)
+    {
+        <div class="ta-web-stats mt-3" aria-label="Tổng quan sử dụng">
+            <div class="card ta-web-stat"><span class="ta-web-stat__num">@N(st.Uses)</span><span>Lượt gửi</span></div>
+            <div class="card ta-web-stat"><span class="ta-web-stat__num">@N(st.Filled)</span><span>Đã điền công cụ</span></div>
+            <div class="card ta-web-stat"><span class="ta-web-stat__num">@N(st.OffTopic)</span><span>Ngoài chủ đề</span></div>
+            <div class="card ta-web-stat"><span class="ta-web-stat__num">@N(st.Limited)</span><span>Bị chặn vì hết lượt</span></div>
+            <div class="card ta-web-stat"><span class="ta-web-stat__num">@N(st.Devices) / @N(st.Ips)</span><span>Máy / IP</span></div>
+            <div class="card ta-web-stat"><span class="ta-web-stat__num">@N(st.InputTokens + st.OutputTokens)</span><span>Token (@N(st.InputTokens) vào, @N(st.OutputTokens) ra)</span></div>
+            <div class="card ta-web-stat"><span class="ta-web-stat__num">@Usd(st.CostUsd)</span><span>Chi phí ước tính</span></div>
+            @if (st.Errors > 0) {<div class="card ta-web-stat is-hot"><span class="ta-web-stat__num">@N(st.Errors)</span><span>Lỗi gọi AI</span></div>}
+        </div>
+
+        <div class="ta-form-grid ta-form-grid--2 mt-3">
+            <section class="card ta-table-card" aria-label="Theo IP">
+                <div class="card-header"><h2 class="card-title">@UiIcon.Render("world")Theo IP</h2></div>
+                <div class="ta-table-wrap"><table class="ta-table ta-table-stack">
+                    <thead><tr><th scope="col">IP</th><th scope="col">Lượt</th><th scope="col">Token</th><th scope="col">Chi phí</th><th scope="col">Gần nhất</th></tr></thead>
+                    <tbody>@foreach (var g in st.ByIp) {<tr><td><a asp-action="Index" asp-route-from="@f.FromVn.ToString("yyyy-MM-dd")" asp-route-to="@f.ToVn.ToString("yyyy-MM-dd")" asp-route-ip="@g.Key">@(g.Label.Length > 0 ? g.Label : "—")</a><div class="ta-cell-sub">mã @Short(g.Key)</div></td><td data-label="Lượt">@g.Uses<div class="ta-cell-sub">@g.Counted tính lượt</div></td><td data-label="Token">@N(g.InputTokens + g.OutputTokens)</td><td data-label="Chi phí">@Usd(g.CostUsd)</td><td data-label="Gần nhất">@Local(g.Last)</td></tr>}</tbody>
+                </table></div>
+            </section>
+            <section class="card ta-table-card" aria-label="Theo máy">
+                <div class="card-header"><h2 class="card-title">@UiIcon.Render("device-mobile")Theo máy</h2></div>
+                <div class="ta-table-wrap"><table class="ta-table ta-table-stack">
+                    <thead><tr><th scope="col">Máy</th><th scope="col">Lượt</th><th scope="col">Token</th><th scope="col">Chi phí</th><th scope="col">Gần nhất</th></tr></thead>
+                    <tbody>@foreach (var g in st.ByDevice) {<tr><td><a asp-action="Index" asp-route-from="@f.FromVn.ToString("yyyy-MM-dd")" asp-route-to="@f.ToVn.ToString("yyyy-MM-dd")" asp-route-device="@g.Key">@Short(g.Key)</a><div class="ta-cell-sub">@g.Label</div></td><td data-label="Lượt">@g.Uses<div class="ta-cell-sub">@g.Counted tính lượt</div></td><td data-label="Token">@N(g.InputTokens + g.OutputTokens)</td><td data-label="Chi phí">@Usd(g.CostUsd)</td><td data-label="Gần nhất">@Local(g.Last)</td></tr>}</tbody>
+                </table></div>
+            </section>
+        </div>
+
+        @if (st.Days.Count > 0)
+        {
+            <section class="card ta-table-card mt-3" aria-label="Theo ngày">
+                <div class="card-header"><h2 class="card-title">@UiIcon.Render("calendar")Theo ngày</h2></div>
+                <div class="ta-table-wrap"><table class="ta-table ta-table-stack">
+                    <thead><tr><th scope="col">Ngày</th><th scope="col">Lượt gửi</th><th scope="col">Tính lượt</th><th scope="col">Token</th><th scope="col">Chi phí</th></tr></thead>
+                    <tbody>@foreach (var d in st.Days) {<tr><td>@d.Day.ToString("dd/MM/yyyy", vi)</td><td data-label="Lượt gửi">@d.Uses</td><td data-label="Tính lượt">@d.Counted</td><td data-label="Token">@N(d.Tokens)</td><td data-label="Chi phí">@Usd(d.CostUsd)</td></tr>}</tbody>
+                </table></div>
+            </section>
+        }
+
+        <section class="card ta-table-card mt-3" aria-label="Lịch sử sử dụng">
+            <div class="card-header"><h2 class="card-title">@UiIcon.Render("history")Lịch sử sử dụng</h2><span class="ta-cell-sub ms-auto">300 lượt gần nhất theo bộ lọc</span></div>
+            <div class="ta-table-wrap"><table class="ta-table ta-table-stack">
+                <thead><tr><th scope="col">Thời gian</th><th scope="col">Khách mô tả</th><th scope="col">Kết quả</th><th scope="col">Máy / IP</th><th scope="col">Token</th></tr></thead>
+                <tbody>
+                @foreach (var r in st.Rows)
+                {
+                    <tr>
+                        <td>@Local(r.CreatedAt)<div class="ta-cell-sub">@(r.Channel == "voice" ? "Giọng nói" : "Gõ chữ")</div></td>
+                        <td data-label="Khách mô tả"><div class="ta-taxai-text">@r.InputText</div>@if (r.Summary is not null) {<div class="ta-cell-sub">Đã điền: @r.Summary</div>}</td>
+                        <td data-label="Kết quả"><span class="ta-badge @Badge(r.Outcome)">@TaxAssistantOutcome.Label(r.Outcome)</span>@if (r.BestKey is not null) {<div class="ta-cell-sub">Có lợi nhất: @Best(r.BestKey)</div>}@if (r.Error is not null) {<div class="ta-cell-sub">@r.Error</div>}</td>
+                        <td data-label="Máy / IP"><a asp-action="Index" asp-route-from="@f.FromVn.ToString("yyyy-MM-dd")" asp-route-to="@f.ToVn.ToString("yyyy-MM-dd")" asp-route-device="@r.DeviceId">@Short(r.DeviceId)</a><div class="ta-cell-sub"><a asp-action="Index" asp-route-from="@f.FromVn.ToString("yyyy-MM-dd")" asp-route-to="@f.ToVn.ToString("yyyy-MM-dd")" asp-route-ip="@r.IpHash">@(r.IpPrefix ?? "—")</a></div></td>
+                        <td data-label="Token">@N(r.InputTokens + r.OutputTokens)<div class="ta-cell-sub">@Usd(r.CostUsd) · @r.Model.Replace("claude-", "")</div></td>
+                    </tr>
+                }
+                @if (st.Rows.Count == 0) {<tr><td colspan="5" class="ta-cell-sub">Chưa có lượt dùng nào trong khoảng này.</td></tr>}
+                </tbody>
+            </table></div>
+        </section>
+    }
+}

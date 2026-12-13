@@ -99,6 +99,7 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["Database:ConnectionString"
     builder.Services.AddHostedService<WorkPushWorker>();
 builder.Services.AddScoped<IEmployeePhotoStore, SqlEmployeePhotoStore>(); // Ảnh đại diện nhân viên (migration 051) // Danh mục công việc (operator 2026-11-14) // "Truy cập hộ" (operator 2026-11-14)
 builder.Services.AddScoped<IWebsiteAdminStore, SqlWebsiteAdminStore>(); // Website TA (WEBSITE-TA)
+builder.Services.AddScoped<ITaxAssistantAdmin, SqlTaxAssistantAdmin>(); // Website TA → Trợ lý AI thuế (migration 109)
 builder.Services.AddSingleton<TAPortal.Shared.IPortalContentStore, TAPortal.Shared.SqlPortalContentStore>(); // Hóa đơn tự động emails and terms
 builder.Services.AddScoped<ICustomerAdminStore, SqlCustomerAdminStore>();
 builder.Services.AddScoped<ICustomerProfileStore, SqlCustomerProfileStore>();

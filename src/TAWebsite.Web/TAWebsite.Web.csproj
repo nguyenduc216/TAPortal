@@ -8,6 +8,11 @@
     <RootNamespace>TAWebsite.Web</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Trợ lý AI of the tax comparison tool calls the Claude API (same SDK and System.Text.Json pin as TAPortal.Web). -->
+    <PackageReference Include="Anthropic" Version="13.8.0" />
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\TAWebsite.Core\TAWebsite.Core.csproj" />
   </ItemGroup>
 </Project>

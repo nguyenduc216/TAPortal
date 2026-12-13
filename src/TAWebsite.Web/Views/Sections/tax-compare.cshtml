@@ -19,6 +19,24 @@ else
     <div class="tc-input">
         <div class="tc-head">@if (c.Has("eyebrow")) {<span class="eyebrow">@c["eyebrow"]</span>}<h2>@c["title"]</h2>@if (c.Has("intro")) {<p>@c["intro"]</p>}</div>
 
+        <section class="tc-box tc-ai" id="tc-ai" data-endpoint="/cong-cu/so-sanh-thue/tro-ly" hidden aria-labelledby="tc-ai-title">
+            <div class="tc-ai-head">
+                <span class="tc-ai-icon" aria-hidden="true">AI</span>
+                <div><h3 id="tc-ai-title">Không rành cách nhập? Nhờ trợ lý AI điền giúp</h3>
+                <p class="tc-help">Gõ hoặc bấm micro rồi nói về việc kinh doanh của bạn: bán gì, làm dịch vụ gì, doanh thu một năm (hoặc một tháng), chi phí hay lãi khoảng bao nhiêu. Trợ lý sẽ tự điền các ô bên dưới.</p></div>
+            </div>
+            <div class="tc-ai-input">
+                <textarea id="tc-ai-text" rows="3" maxlength="1500" placeholder="Ví dụ: Tôi bán tạp hóa, mỗi tháng thu khoảng 200 triệu, lãi tầm 12%. Có thêm dịch vụ giao hàng khoảng 25 triệu một tháng." aria-label="Mô tả việc kinh doanh"></textarea>
+                <button type="button" class="tc-ai-mic" id="tc-ai-mic" aria-pressed="false" title="Bấm để nói" hidden><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg><span>Nói</span></button>
+            </div>
+            <div class="tc-ai-actions">
+                <button type="button" class="tc-ai-go" id="tc-ai-go">Phân tích và điền giúp tôi</button>
+                <span class="tc-ai-turns" id="tc-ai-turns"></span>
+            </div>
+            <div class="tc-ai-answer" id="tc-ai-answer" hidden></div>
+            <p class="tc-ai-note">Trợ lý chỉ giúp điền công cụ so sánh thuế, không trả lời câu hỏi khác. Mỗi máy được dùng giới hạn số lần mỗi ngày; tự nhập thì không giới hạn. Nội dung bạn gửi trợ lý được T.A lưu lại để cải thiện dịch vụ, vì vậy đừng ghi số điện thoại, mã số thuế hay thông tin cá nhân.</p>
+        </section>
+
         <fieldset class="tc-box">
             <legend>Ngành nghề & doanh thu dự kiến trong năm</legend>
             <p class="tc-help">Doanh thu là tổng tiền thu từ khách trong năm. Kinh doanh nhiều ngành thì thêm từng dòng.</p>

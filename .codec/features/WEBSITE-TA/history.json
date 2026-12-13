@@ -72,5 +72,15 @@
     "merge_status": "MERGED",
     "branch": "feature/website-tools",
     "summary": "Menu Cong cu (/cong-cu) va cong cu so sanh 4 cach tinh thue HKD/doanh nghiep (/cong-cu/so-sanh-thue); chua deploy, cho T.A duyet ty le"
+  },
+  {
+    "change_id": "WEBSITE-TA-CHG-20261213T161146Z-E8B815",
+    "created_at": "2026-12-13T16:11:46.368355+00:00",
+    "title": "Tro ly AI dien cong cu so sanh thue, cai dat va lich su trong Portal",
+    "status": "PLANNED",
+    "commit_sha": null,
+    "migration_status": "NOT_EXECUTED",
+    "publish_status": "NOT_PUBLISHED",
+    "merge_status": "PENDING_APPROVAL"
   }
 ]

@@ -255,11 +255,48 @@
         document.getElementById('tc-invoiced-out').textContent = val('invoiced') + '%';
         document.getElementById('tc-withdraw-out').textContent = val('withdraw') + '%';
     }
-    form.addEventListener('input', function () { sync(); schedule(); });
+    // Typing in the AI assistant box is not a change of the figures.
+    function inAssistant(e) { return e.target.closest && e.target.closest('.tc-ai'); }
+    form.addEventListener('input', function (e) { if (inAssistant(e)) return; sync(); schedule(); });
     form.addEventListener('change', function (e) {
+        if (inAssistant(e)) return;
         sync();
         schedule();
     });
+
+    // Filled in by the AI assistant (tro-ly-thue.js) with the values Claude read from the visitor's description.
+    function setMoney(input, v) { input.value = v > 0 ? Math.round(v).toLocaleString('vi-VN') : ''; }
+    function fill(f) {
+        var rows = linesBox.querySelectorAll('.tc-line');
+        for (var i = rows.length - 1; i > 0; i--) rows[i].remove();
+        var first = linesBox.querySelector('.tc-line');
+        (f.lines || []).slice(0, 6).forEach(function (l, i) {
+            var row = i === 0 ? first : first.cloneNode(true);
+            row.querySelector('select').value = l.code;
+            setMoney(row.querySelector('input'), l.revenue);
+            if (i > 0) linesBox.appendChild(row);
+        });
+        refreshRemove();
+        var mode = form.querySelector('input[name="costMode"][value="' + (f.costMode === 'detail' ? 'detail' : 'margin') + '"]');
+        if (mode) mode.checked = true;
+        form.elements.margin.value = f.margin;
+        setMoney(form.elements.costGoods, f.costGoods);
+        setMoney(form.elements.costStaff, f.costStaff);
+        setMoney(form.elements.costRent, f.costRent);
+        setMoney(form.elements.costDep, f.costDep);
+        setMoney(form.elements.costOther, f.costOther);
+        form.elements.invoiced.value = f.invoiced;
+        form.elements.vatMethod.value = f.vatMethod === 'credit' ? 'credit' : 'direct';
+        form.elements.outputVat.value = String(f.outputVat || 10);
+        form.elements.withdraw.value = f.withdraw;
+        form.elements.newSme.checked = !!f.newSme;
+        setMoney(form.elements.priorRevenue, f.priorRevenue || 0);
+        if (f.vatMethod === 'credit' || f.newSme || f.priorRevenue || f.withdraw < 100) document.getElementById('tc-more').open = true;
+        sync();
+        clearTimeout(timer);
+        run();
+    }
+    window.TATaxTool = { fill: fill, token: function () { return token ? token.value : ''; } };
     form.addEventListener('submit', function (e) { e.preventDefault(); run(); });
 
     refreshRemove();

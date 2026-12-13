@@ -24,6 +24,10 @@ builder.Services.AddResponseCompression(o =>
 builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
 builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
 builder.Services.AddSingleton<IWebsiteReader, SqlWebsiteReader>();
+// Trợ lý AI of the tax comparison tool: settings, limits and usage in dbo.WebsiteToolSettings / dbo.WebsiteToolAiUsage.
+builder.Services.AddSingleton<TAWebsite.Core.Tools.ITaxAssistantStore, TAWebsite.Core.Tools.SqlTaxAssistantStore>();
+builder.Services.AddSingleton<TAWebsite.Web.Services.ITaxAssistantModel, TAWebsite.Web.Services.ClaudeTaxAssistantModel>();
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddAntiforgery(o => { o.Cookie.Name = "ta-web-af"; o.HeaderName = "X-CSRF-TOKEN"; });
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
@@ -67,7 +71,8 @@ app.Use((context, next) =>
         var h = context.Response.Headers;
         h.XContentTypeOptions = "nosniff";
         h["Referrer-Policy"] = "strict-origin-when-cross-origin";
-        h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+        // Microphone: the tax tool's assistant can take a spoken description (browser speech recognition, same origin only).
+        h["Permissions-Policy"] = "camera=(), microphone=(self), geolocation=()";
         h.XFrameOptions = "SAMEORIGIN";
         // Pages always revalidate, so an edit saved in TA Portal shows on the next load (images and CSS keep their own cache).
         if (context.Response.ContentType?.StartsWith("text/html", StringComparison.OrdinalIgnoreCase) == true)
