@@ -72,6 +72,34 @@ public sealed class SafeInvoiceDraftConfirmTests
         Assert.Null(await invoicer.BuyerConfirmAsync(customer, order));
     }
 
+    // SELLER-CONSENT-OTP (operator 2026-12-14): a draft the buyer leaves unanswered is signed after the deadline so the invoice
+    // is not made late; a draft the buyer said is wrong waits for the seller.
+    [Fact]
+    public async Task ADraftUnansweredPastTheDeadlineIsSignedButNotOneTheBuyerDisputed()
+    {
+        var (store, api, invoicer, customer, order) = Setup();
+        await invoicer.IssueAsync(customer, order, manual: false);
+        store.Update(order, o => o with { InvoiceBuyerCheckAt = Now.UtcDateTime - InvoiceBuyerChecks.Deadline + TimeSpan.FromMinutes(1) });
+        Assert.Equal(0, await invoicer.RunOnceAsync());                   // not yet
+        Assert.Equal(InvoiceBuyerChecks.Waiting, store.Order(order).InvoiceBuyerCheck);
+
+        store.Update(order, o => o with { InvoiceBuyerCheckAt = Now.UtcDateTime - InvoiceBuyerChecks.Deadline - TimeSpan.FromMinutes(1) });
+        Assert.Equal(1, await invoicer.RunOnceAsync());
+        Assert.Equal((OrderInvoiceStatus.Issued, InvoiceBuyerChecks.Expired), (store.Order(order).InvoiceStatus, store.Order(order).InvoiceBuyerCheck));
+        Assert.Equal([api.Drafts[0].Ikey], api.Issued.Select(i => i.Ikey));   // the draft itself is signed
+        Assert.Equal(0, await invoicer.RunOnceAsync());
+
+        var (store2, api2, invoicer2, customer2, order2) = Setup();
+        await invoicer2.IssueAsync(customer2, order2, manual: false);
+        await store2.BuyerCheckAsync(customer2, order2, confirmed: false, "Sai tên");
+        store2.Update(order2, o => o with { InvoiceBuyerCheckAt = Now.UtcDateTime.AddDays(-10) });
+        Assert.Equal(0, await invoicer2.RunOnceAsync());
+        Assert.Equal((OrderInvoiceStatus.Draft, InvoiceBuyerChecks.Disputed), (store2.Order(order2).InvoiceStatus, store2.Order(order2).InvoiceBuyerCheck));
+        Assert.Empty(api2.Issued);
+        Assert.Contains("Sau 2 ngày chưa xác nhận", PayInvoiceView.DraftHint(OrderAt(OrderInvoiceStatus.Draft, InvoiceBuyerChecks.Waiting)));
+        Assert.False(PayInvoiceView.AwaitsBuyer(OrderAt(OrderInvoiceStatus.Draft, InvoiceBuyerChecks.Expired)));
+    }
+
     [Fact]
     public void OnlyIssuedInvoicesAndDraftsForTheBuyerAreShownOnThePaymentPage()
     {

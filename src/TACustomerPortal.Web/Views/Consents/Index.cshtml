@@ -1,0 +1,62 @@
+@model ConsentsVm
+@{
+    ViewData["Title"] = "Xác nhận pháp lý";
+    ViewData["Eyebrow"] = "Doanh nghiệp";
+    ViewData["Subtitle"] = "Các ủy quyền và thỏa thuận quan trọng được xác nhận bằng mã OTP gửi qua Zalo tới số điện thoại của người xác nhận.";
+    var codeOpen = Model.CanManage && Model.ChallengeId is not null && Model.Pending.Count > 0;
+}
+<div class="cp-consents" data-cp-consents>
+    @if (!Model.CanManage)
+    {
+        <div class="cp-alert" role="status">Chỉ chủ sở hữu hoặc quản trị viên của doanh nghiệp mới xác nhận được các văn bản này.</div>
+    }
+    @if (codeOpen)
+    {
+        <section class="cp-card" data-cp-consent-code>
+            <div class="cp-card__head"><span class="cp-blob cp-blob--blue">@UiIcon.Render("key")</span><h2>Nhập mã xác nhận</h2></div>
+            <div class="cp-card__body">
+                <p class="cp-hint">Mã gồm 6 chữ số, gửi qua Zalo. Nhập đúng mã là đồng ý với: <strong>@string.Join("; ", Model.Pending.Select(k => SellerConsentDocs.Get(k)?.Title).OfType<string>())</strong>.</p>
+                <form method="post" asp-action="Confirm" class="cp-field" data-cp-consent-confirm>
+                    <input type="hidden" name="challengeId" value="@Model.ChallengeId" />
+                    <input type="hidden" name="kinds" value="@string.Join(',', Model.Pending)" />
+                    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                    <label class="cp-label" for="consentCode">Mã xác nhận (6 chữ số)</label>
+                    <div class="cp-input-wrap">@UiIcon.Render("key")<input id="consentCode" name="code" class="cp-input" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus /></div>
+                    <button type="submit" class="cp-btn cp-btn--primary" style="margin-top:8px">@UiIcon.Render("shield-check")<span>Xác nhận</span></button>
+                </form>
+            </div>
+        </section>
+    }
+    <form method="post" asp-action="Send" data-cp-consent-send>
+        <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+        @foreach (var doc in SellerConsentDocs.All)
+        {
+            var done = Model.Of(doc.Kind);
+            <section class="cp-card" data-cp-consent="@doc.Kind">
+                <div class="cp-card__head"><span class="cp-blob cp-blob--gold">@UiIcon.Render("file-text")</span><h2>@doc.Title</h2>
+                    @if (done is not null) {<span class="cp-badge cp-badge--green" style="margin-left:auto" data-cp-consent-done>Đã xác nhận</span>}
+                    else {<span class="cp-badge cp-badge--gold" style="margin-left:auto" data-cp-consent-missing>Chưa xác nhận</span>}
+                </div>
+                <div class="cp-card__body">
+                    <p class="cp-hint">@doc.Summary</p>
+                    <details @(done is null ? "open" : "")>
+                        <summary>Xem toàn văn (phiên bản @doc.Version)</summary>
+                        <div class="cp-consent__text">@foreach (var line in doc.Text.Replace("\r", "").Split('\n')) {<p>@line</p>}</div>
+                    </details>
+                    @if (done is not null)
+                    {
+                        <p class="cp-hint" data-cp-consent-when>@UiIcon.Render("circle-check") Xác nhận lúc <strong>@PaymentText.VietnamTime(done.ConfirmedAtUtc)</strong> bởi <strong>@(done.UserName ?? "thành viên doanh nghiệp")</strong>, mã OTP Zalo gửi tới số @done.MaskedPhone.</p>
+                    }
+                    else if (Model.CanManage)
+                    {
+                        <label class="cp-check"><input type="checkbox" name="kinds" value="@doc.Kind" checked="@Model.Pending.Contains(doc.Kind)" /><span>Tôi đã đọc và đồng ý với văn bản này, thay mặt @Model.Membership.Name.</span></label>
+                    }
+                </div>
+            </section>
+        }
+        @if (Model.CanManage && SellerConsentDocs.All.Any(d => Model.Of(d.Kind) is null))
+        {
+            <div class="cp-consents__actions"><button type="submit" class="cp-btn cp-btn--primary" data-cp-consent-send-btn>@UiIcon.Render("send")<span>@(codeOpen ? "Gửi lại mã" : "Gửi mã xác nhận qua Zalo")</span></button></div>
+        }
+    </form>
+</div>

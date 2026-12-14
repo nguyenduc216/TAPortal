@@ -84,7 +84,8 @@ public static partial class ZaloOaChatText
         (reminder ? "Nhắc lại: " : "") +
         $"Hóa đơn nháp đơn hàng {i.OrderNo} của {i.CompanyName} đang chờ quý khách xác nhận.\n" +
         $"Tổng tiền: {Money(i.Amount)}\n" +
-        "Bấm \"Xem hóa đơn\" để kiểm tra thông tin, rồi bấm \"Xác nhận hóa đơn chính xác\" để hóa đơn được ký và phát hành (hoặc báo cho người bán nếu thông tin chưa đúng).";
+        "Bấm \"Xem hóa đơn\" để kiểm tra thông tin, rồi bấm \"Xác nhận hóa đơn chính xác\" để hóa đơn được ký và phát hành (hoặc báo cho người bán nếu thông tin chưa đúng).\n" +
+        $"Sau {TAPortal.Integrations.Tingee.InvoiceBuyerChecks.Deadline.TotalDays:0} ngày chưa xác nhận, hóa đơn được tự động phát hành.";
 
     public const string NotFound = "Không tìm thấy đơn hàng đang chờ thanh toán với mã này cho số điện thoại Zalo của bạn. Vui lòng kiểm tra lại mã đơn, hoặc mở đường dẫn thanh toán trong tin nhắn người bán gửi.";
     /// <summary>The event result recorded when the share-phone card was sent (also how "asked in the last 7 days" is found).</summary>

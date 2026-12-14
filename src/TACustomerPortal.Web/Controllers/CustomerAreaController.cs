@@ -26,6 +26,25 @@ public abstract class CustomerAreaController(ICurrentCustomerContext customer) :
 
     protected IActionResult SelectCustomer() => RedirectToAction("SelectCustomer", "Account");
 
+    /// <summary>
+    /// SELLER-CONSENT-OTP: the documents <paramref name="step"/> needs (<see cref="SellerConsentKinds"/>) that the company has not
+    /// confirmed by Zalo OTP yet, as the message for the user; null when all are confirmed (or the service is not registered).
+    /// </summary>
+    protected async Task<string?> ConsentMissing(CustomerMembership m, string step)
+    {
+        if (HttpContext.RequestServices.GetService<SellerConsents>() is not { } consents) return null;
+        var missing = await consents.MissingAsync(m.CustomerId, step, HttpContext.RequestAborted);
+        return missing.Count == 0 ? null
+            : $"Cần xác nhận bằng mã OTP Zalo trước: {string.Join("; ", missing.Select(d => d.Title))}. Vào mục Xác nhận pháp lý để xác nhận.";
+    }
+
+    /// <summary>Sends the user to "Xác nhận pháp lý" with the step's documents ticked, coming back to <paramref name="returnUrl"/> afterwards.</summary>
+    protected IActionResult ToConsents(string message, string step, string? returnUrl)
+    {
+        Flash(message, error: true);
+        return RedirectToAction("Index", "Consents", new { need = step, returnUrl });
+    }
+
     // Messages may carry text from a payment partner: partner names are scrubbed before the customer sees them (PartnerText).
     protected void Flash(string message, bool error = false) => TempData[error ? "Error" : "Success"] = PartnerText.Scrub(message);
 }

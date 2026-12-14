@@ -32,6 +32,7 @@ public sealed class EInvoiceController(ICurrentCustomerContext customer, IPaymen
     {
         if (await Current() is not { } m) return SelectCustomer();
         if (!CanManage(m)) return Forbid();
+        if (await ConsentMissing(m, SellerConsentKinds.EInvoice) is { } needConsent) return ToConsents(needConsent, SellerConsentKinds.EInvoice, Url.Action(nameof(Index)));
         var settings = await store.SettingsAsync(m.CustomerId);
         input.TaxCode = input.TaxCode?.Trim();
         input.Username = input.Username?.Trim();
@@ -213,6 +214,10 @@ public sealed class EInvoiceController(ICurrentCustomerContext customer, IPaymen
         if (input.AutoIssueEnabled && !settings.IsConnected) ModelState.AddModelError(string.Empty, $"Kết nối tài khoản {settings.Info.Name} trước khi bật xuất hóa đơn tự động.");
         if (input.AutoIssueEnabled && input.Pattern is null) ModelState.AddModelError(string.Empty, "Chọn mẫu hóa đơn trước khi bật xuất hóa đơn tự động.");
         if (!ModelState.IsValid) return await Page(m, settings, template: input, status: StatusCodes.Status400BadRequest);
+        // SELLER-CONSENT-OTP: turning automatic invoices on, or switching to signing them, needs the authorisation confirmed by Zalo OTP;
+        // settings already running are left as they are.
+        var widens = input.AutoIssueEnabled && (!settings.AutoIssueEnabled || (input.IssueMode == InvoiceIssueModes.Signed && settings.IssueMode != InvoiceIssueModes.Signed));
+        if (widens && await ConsentMissing(m, SellerConsentKinds.EInvoice) is { } needConsent) return ToConsents(needConsent, SellerConsentKinds.EInvoice, Url.Action(nameof(Index)));
         var now = clock.GetUtcNow().UtcDateTime;
         await store.SaveSettingsAsync(settings with
         {
@@ -411,6 +416,7 @@ public sealed class EInvoiceController(ICurrentCustomerContext customer, IPaymen
         IReadOnlyList<TingeeInvoiceTemplate>? templates = null, bool connect = false, string? error = null, int? status = null)
     {
         if (error is not null) ModelState.AddModelError(string.Empty, PartnerText.Scrub(error));
+        if (CanManage(m) && await ConsentMissing(m, SellerConsentKinds.EInvoice) is { } needConsent) { ViewData["ConsentNeeded"] = needConsent; ViewData["ConsentStep"] = SellerConsentKinds.EInvoice; }
         if (status is int code) Response.StatusCode = code;
         else if (error is not null) Response.StatusCode = StatusCodes.Status400BadRequest;
         account ??= new EInvoiceAccountInput { Provider = settings.Provider, TaxCode = settings.ProviderTaxCode ?? m.TaxCode, Username = settings.ProviderUsername,

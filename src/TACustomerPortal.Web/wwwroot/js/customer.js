@@ -433,6 +433,8 @@ document.addEventListener("click", event => {
     fetch(logo.closest("[data-cp-banklink]").dataset.cpBanklink, { method: "POST", body, credentials: "same-origin", headers: { "Accept": "application/json" } })
         .then(r => r.json())
         .then(s => {
+            // SELLER-CONSENT-OTP: the bank consent is confirmed by Zalo OTP first; go there.
+            if (!s.ok && s.consentUrl) { window.location.assign(s.consentUrl); return; }
             if (!s.ok) throw new Error(s.error);
             return loadBankLinkSdk(s.script).then(sdk => {
                 const color = getComputedStyle(document.documentElement).getPropertyValue("--cp-blue-600").trim() || "#206bc4";

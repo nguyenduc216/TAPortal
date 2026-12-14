@@ -194,6 +194,33 @@ WHERE Id=@id AND CustomerId=@c AND InvoiceStatus='DRAFT' AND InvoiceBuyerCheck I
         return true;
     }
 
+    public async Task<IReadOnlyList<(Guid CustomerId, Guid OrderId)>> BuyerCheckOverdueAsync(DateTime beforeUtc, int max, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, null, """
+SELECT TOP (@max) CustomerId,Id FROM dbo.CustomerOrders
+WHERE InvoiceStatus='DRAFT' AND InvoiceBuyerCheck='WAITING' AND InvoiceBuyerCheckAt<@before
+ORDER BY InvoiceBuyerCheckAt
+""", ("@max", max), ("@before", beforeUtc));
+        var list = new List<(Guid, Guid)>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct)) list.Add((r.GetGuid(0), r.GetGuid(1)));
+        return list;
+    }
+
+    public async Task<bool> BuyerCheckExpiredAsync(Guid customerId, Guid orderId, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, null, """
+UPDATE dbo.CustomerOrders SET InvoiceBuyerCheck='AUTO',InvoiceBuyerCheckAt=SYSUTCDATETIME(),UpdatedAt=SYSUTCDATETIME()
+WHERE Id=@id AND CustomerId=@c AND InvoiceStatus='DRAFT' AND InvoiceBuyerCheck='WAITING'
+""", ("@id", orderId), ("@c", customerId));
+        if (await cmd.ExecuteNonQueryAsync(ct) != 1) return false;
+        await OrderEventLog.AddAsync(configuration["Database:ConnectionString"], new OrderEvent(customerId, orderId, OrderEventKinds.InvoiceBuyerExpired,
+            Actor: "Hệ thống", Content: $"Người mua chưa xác nhận hóa đơn nháp sau {InvoiceBuyerChecks.Deadline.TotalDays:0} ngày: tự động ký phát hành để đúng thời điểm lập hóa đơn"), ct);
+        return true;
+    }
+
     public async Task RetryLaterAsync(Guid customerId, Guid orderId, DateTime nextAttemptAt, string error, CancellationToken ct = default)
     {
         await Execute(ct, """

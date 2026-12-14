@@ -19,7 +19,7 @@ public static class OrderEventKinds
         // Operator 2026-12-04: the sale page buyer's "Xuất hóa đơn điện tử" choice.
         BuyerWantsInvoice = "BUYER_INVOICE", BuyerNoInvoice = "BUYER_NO_INVOICE",
         // INVOICE-DRAFT-CONFIRM (operator 2026-12-09): the buyer confirmed the draft e-invoice, or said it is wrong.
-        InvoiceBuyerConfirmed = "INVOICE_BUYER_OK", InvoiceBuyerDisputed = "INVOICE_BUYER_WRONG", ZaloInvoiceDraft = "ZALO_INVOICE_DRAFT";
+        InvoiceBuyerConfirmed = "INVOICE_BUYER_OK", InvoiceBuyerDisputed = "INVOICE_BUYER_WRONG", InvoiceBuyerExpired = "INVOICE_BUYER_LATE", ZaloInvoiceDraft = "ZALO_INVOICE_DRAFT";
 }
 
 /// <summary>Writes order history entries. A history entry never stops the work it describes: failures are swallowed.</summary>

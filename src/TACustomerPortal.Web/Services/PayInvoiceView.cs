@@ -23,7 +23,8 @@ public static class PayInvoiceView
     public static string DraftHint(Order o) => o.InvoiceBuyerCheck switch
     {
         InvoiceBuyerChecks.Confirmed => "Quý khách đã xác nhận hóa đơn nháp. Hóa đơn đang chờ người bán ký và phát hành.",
+        InvoiceBuyerChecks.Expired => "Hóa đơn nháp đã quá thời hạn xác nhận và đang được ký phát hành.",
         InvoiceBuyerChecks.Disputed => "Người bán đang sửa lại hóa đơn theo góp ý của quý khách. Nếu thông tin đã đúng, quý khách vẫn có thể xác nhận.",
-        _ => "Hóa đơn nháp đang chờ quý khách kiểm tra và xác nhận trước khi được ký và phát hành.",
+        _ => $"Hóa đơn nháp đang chờ quý khách kiểm tra và xác nhận trước khi được ký và phát hành. Sau {InvoiceBuyerChecks.Deadline.TotalDays:0} ngày chưa xác nhận, hóa đơn được tự động phát hành.",
     };
 }

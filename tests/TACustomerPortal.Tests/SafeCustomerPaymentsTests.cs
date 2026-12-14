@@ -962,8 +962,11 @@ public sealed class SafeCustomerPaymentsTests
         f.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost"), HandleCookies = true });
 
     internal static WebApplicationFactory<Program> Factory(string role, out MemoryPaymentStore store, out FakeTingee tingee, MemoryServicePackageStore? packages = null,
-        IOrderInvoiceStore? invoiceStore = null, ITingeeInvoiceApi? invoiceApi = null, TAPortal.Integrations.SoftDreams.IEasyInvoiceApi? easyInvoice = null)
+        IOrderInvoiceStore? invoiceStore = null, ITingeeInvoiceApi? invoiceApi = null, TAPortal.Integrations.SoftDreams.IEasyInvoiceApi? easyInvoice = null,
+        ISellerConsentStore? consents = null)
     {
+        // SELLER-CONSENT-OTP: unless a test says otherwise, the companies have confirmed every document by Zalo OTP.
+        var consentStore = consents ?? new SafeSellerConsentTests.MemoryConsentStore { AllConfirmed = true };
         // Never SoftDreams' real EasyInvoice from a test, and a test-only protector instead of DPAPI.
         var easy = easyInvoice ?? new SafeEasyInvoiceTests.FakeEasyInvoice();
         var invoiceSettings = invoiceStore ?? new SafeCustomerEInvoiceTests.MemoryInvoiceStore();
@@ -997,6 +1000,8 @@ public sealed class SafeCustomerPaymentsTests
                 services.AddSingleton<IPaymentCollectionStore>(collections);
                 services.RemoveAll<IStandeeStore>();
                 services.AddSingleton<IStandeeStore>(new SafeBankStandeeTests.MemoryStandeeStore());
+                services.RemoveAll<ISellerConsentStore>();
+                services.AddSingleton(consentStore);
                 services.RemoveAll<ITourReadStore>();
                 services.AddSingleton<ITourReadStore>(new SafeTourReadTests.MemoryTourReadStore());
                 services.RemoveAll<ITaxCodeLookup>();   // never the public register from a test

@@ -12,6 +12,7 @@
     var canEdit = Model.CanManage && Model.Linked && Model.ServiceReady;
     var picked = CustomerInvoiceProviders.Get(Model.Account.Provider);
 }
+<partial name="_ConsentNeeded" />
 @if (!Model.Linked) { <partial name="_PaymentsNotLinked" /> }
 else if (!Model.ServiceReady) { <aside class="cp-note" style="margin-bottom:14px" data-cp-not-ready>@UiIcon.Render("info-circle")<div><strong>Dịch vụ hóa đơn điện tử đang được cấu hình.</strong> Vui lòng liên hệ bộ phận hỗ trợ Hóa đơn tự động nếu cần gấp.</div></aside> }
 <div asp-validation-summary="ModelOnly" class="cp-alert" role="alert"></div>

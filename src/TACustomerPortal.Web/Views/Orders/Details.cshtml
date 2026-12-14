@@ -124,6 +124,7 @@
                     <div class="@(buyerCheck == InvoiceBuyerChecks.Disputed ? "cp-error" : "cp-muted")" style="margin-top:6px" data-cp-invoice-buyer-check="@buyerCheck">@(buyerCheck switch
                     {
                         InvoiceBuyerChecks.Confirmed => "Người mua đã xác nhận hóa đơn nháp" + (o.InvoiceBuyerCheckAt is DateTime okAt ? " lúc " + PaymentText.VietnamTime(okAt) : "") + ": ký và phát hành hóa đơn.",
+                        InvoiceBuyerChecks.Expired => "Người mua chưa xác nhận trong thời hạn" + (o.InvoiceBuyerCheckAt is DateTime lateAt ? " (" + PaymentText.VietnamTime(lateAt) + ")" : "") + ": hệ thống tự ký phát hành; nếu chưa ký được, ký và phát hành hóa đơn.",
                         InvoiceBuyerChecks.Disputed => "Người mua báo hóa đơn nháp chưa đúng" + (o.InvoiceBuyerNote is { Length: > 0 } wrong ? ": “" + wrong + "”" : "") + ". Hủy bản nháp, sửa đơn rồi xuất lại hóa đơn nháp.",
                         _ => "Đang chờ người mua kiểm tra và xác nhận hóa đơn nháp trên trang thanh toán.",
                     })</div>

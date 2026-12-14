@@ -1,0 +1,55 @@
+# Change SELLER-CONSENT-OTP-CHG-20261214T154532Z-4E7B41
+
+- Feature ID: `SELLER-CONSENT-OTP`
+- Change ID: `SELLER-CONSENT-OTP-CHG-20261214T154532Z-4E7B41`
+- Created UTC: 2026-12-14T15:45:32.806285+00:00
+- Tiêu đề: Nguoi ban xac nhan uy quyen va xu ly du lieu bang ma OTP Zalo
+- Trạng thái: IMPLEMENTED (chưa chạy migration, chưa deploy)
+
+## Yêu cầu và phạm vi
+Operator 2026-12-14: bổ sung giấy tờ và quy trình pháp lý cho Hóa đơn tự động; "các thông tin quan trọng cần sự xác nhận của người bán bổ sung chức năng gửi OTP tới Zalo khách để xác nhận, thay vì tick, và lưu lại thời gian xác nhận khi thành công".
+- Trang "Xác nhận pháp lý" (/consents): 3 văn bản (ủy quyền kết nối và ký số hóa đơn; đồng ý liên kết ngân hàng nhận biến động số dư; thỏa thuận xử lý dữ liệu cá nhân), xác nhận bằng mã OTP ZNS gửi tới số của tài khoản đang đăng nhập (OWNER/ADMIN). Lưu phiên bản, SHA-256 nội dung, người, số điện thoại, thời điểm, IP, trình duyệt.
+- Chặn: kết nối phần mềm hóa đơn, bật tự động xuất hóa đơn hoặc chuyển sang tự ký, liên kết ngân hàng (form và popup) khi chưa xác nhận. Cấu hình đang chạy không bị tắt; trang Hóa đơn điện tử và Ngân hàng hiện nhắc "Xác nhận ngay".
+- Bản nháp chờ người mua quá 2 ngày (InvoiceBuyerChecks.Deadline) được tự ký phát hành (trạng thái AUTO, lịch sử đơn INVOICE_BUYER_LATE); bản nháp người mua báo sai không tự ký; nhà cung cấp qua đối tác để người bán ký. Tin Zalo và trang thanh toán báo trước.
+- Trang thanh toán: dòng tiền vào thẳng tài khoản người bán, cách gửi hóa đơn, link Điều khoản và Chính sách bảo mật.
+- Văn bản giấy (ngoài repo): D:\T.A\hoa-don-tu-dong\phap-ly\ (danh mục việc, hợp đồng mẫu, phụ lục xử lý dữ liệu, giấy ủy quyền, quy trình khiếu nại, khung đánh giá tác động, quy trình an toàn thông tin).
+
+## File thay đổi (relative path, thao tác ADD/MODIFY/DELETE)
+- ADD database/migrations/112-seller-consent-otp.sql, database/scripts/209-verify-seller-consent-otp.sql, database/scripts/210-rollback-seller-consent-otp.sql
+- ADD src/TACustomerPortal.Web/Services/SellerConsents.cs, Controllers/ConsentsController.cs, Models/ConsentModels.cs, Views/Consents/Index.cshtml, Views/Shared/_ConsentNeeded.cshtml
+- MODIFY src/TACustomerPortal.Web/Controllers/CustomerAreaController.cs, EInvoiceController.cs, BanksController.cs, Program.cs, Views/EInvoice/Index.cshtml, Views/Banks/Index.cshtml, Views/Shared/_Layout.cshtml, Views/Pay/Index.cshtml, Views/Orders/Details.cshtml, Models/OrderHistory.cs, Services/PayInvoiceView.cs, wwwroot/css/customer.css, wwwroot/js/customer.js
+- MODIFY src/TAPortal.Integrations/ZaloMiniApp/PhoneVerification.cs, ZaloMiniApp.cs, SqlMiniAppStore.cs (mã OTP theo mục đích)
+- MODIFY src/TAPortal.Integrations/Tingee/OrderInvoices.cs, SqlOrderInvoiceStore.cs, OrderEventLog.cs, Notifications/ZaloOaChat.cs (tự ký bản nháp quá hạn)
+- ADD tests/TACustomerPortal.Tests/SafeSellerConsentTests.cs; MODIFY SafeInvoiceDraftConfirmTests.cs, SafeCustomerEInvoiceTests.cs, SafeCustomerPaymentsTests.cs, SafeZaloMiniAppTests.cs
+
+## Migration SQL (KHÔNG tự chạy)
+- Database: TAPortalSys
+- Script / absolute path: database/migrations/112-seller-consent-otp.sql (mở rộng CK_POC_Purpose thêm SELLER_CONSENT; bảng mới dbo.CustomerConsents)
+- Thứ tự chạy: sau 111
+- Preflight / Verify / Rollback: database/scripts/209-verify-seller-consent-otp.sql / database/scripts/210-rollback-seller-consent-otp.sql
+- Execution: NOT_EXECUTED
+
+## Test và kết quả
+- dotnet build TAPortal.sln -c Release: 0 lỗi.
+- Safe tests: 1191/1191 PASS (SafeSellerConsentTests 6 test mới; SafeInvoiceDraftConfirmTests thêm test tự ký quá hạn).
+- codec unittest OK; codec validate chỉ báo đường dẫn publish của máy khác (có sẵn); git diff --check OK.
+
+## Publish
+- Project: TACustomerPortal.Web, TAPortal.Webhooks, TAPortal.Web (Integrations đổi)
+- Destination (chỉ từ config):
+- Trạng thái: NOT_PUBLISHED
+- Artifact SHA256:
+- Smoke test:
+
+## Git
+- Branch: feature/legal-compliance
+- Commit SHA:
+- PR:
+- Merge: PENDING_APPROVAL
+- Merge SHA:
+
+## Rủi ro, quyết định và việc còn lại
+- Ảnh hưởng mọi doanh nghiệp: kết nối hóa đơn, bật tự động, liên kết ngân hàng mới phải xác nhận OTP; bản nháp chờ người mua quá 2 ngày tự ký. Cần operator đồng ý trước khi chạy migration và deploy.
+- Brand rule: văn bản trên app không ghi "T.A", chỉ dẫn Điều 16 Điều khoản sử dụng và MST.
+- Chưa có màn hình TA Portal xem danh sách xác nhận (dbo.CustomerConsents).
+- Trang hoadontudong.vn (quy trình khiếu nại, chân trang đủ thông tin) không nằm trong repo này.

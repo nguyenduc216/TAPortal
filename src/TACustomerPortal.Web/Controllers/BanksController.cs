@@ -20,6 +20,7 @@ public sealed partial class BanksController(ICurrentCustomerContext customer, IP
     public async Task<IActionResult> Index()
     {
         if (await Current() is not { } m) return SelectCustomer();
+        if (CanManage(m) && await ConsentMissing(m, SellerConsentKinds.BankLink) is { } needConsent) { ViewData["ConsentNeeded"] = needConsent; ViewData["ConsentStep"] = SellerConsentKinds.BankLink; }
         var merchant = await store.MerchantIdAsync(m.CustomerId);
         return View(new BanksVm(m, merchant is not null, tingee.IsConfigured, CanManage(m), await store.BankAccountsAsync(m.CustomerId)));
     }
@@ -43,6 +44,7 @@ public sealed partial class BanksController(ICurrentCustomerContext customer, IP
     {
         if (await Current() is not { } m) return SelectCustomer();
         if (!CanManage(m)) return Forbid();
+        if (await ConsentMissing(m, SellerConsentKinds.BankLink) is { } needConsent) return ToConsents(needConsent, SellerConsentKinds.BankLink, Url.Action(nameof(Index)));
         if (await BankLimitError(m) is { } limit) { Flash(limit, error: true); return RedirectToAction(nameof(Index)); }
         var bank = TingeeBankCatalog.Find(bin);
         type = bank is not null && type is not null && bank.AccountTypes.Contains(type) ? type : null;
@@ -54,6 +56,7 @@ public sealed partial class BanksController(ICurrentCustomerContext customer, IP
     {
         if (await Current() is not { } m) return SelectCustomer();
         if (!CanManage(m)) return Forbid();
+        if (await ConsentMissing(m, SellerConsentKinds.BankLink) is { } needConsent) return ToConsents(needConsent, SellerConsentKinds.BankLink, Url.Action(nameof(Index)));
         if (await BankLimitError(m) is { } limit) { Flash(limit, error: true); return RedirectToAction(nameof(Index)); }
         var merchant = await store.MerchantIdAsync(m.CustomerId);
         var bank = TingeeBankCatalog.Find(input.Bin);
@@ -140,6 +143,8 @@ public sealed partial class BanksController(ICurrentCustomerContext customer, IP
         if (await Current() is not { } m) return SelectCustomer();
         if (!CanManage(m)) return Forbid();
         IActionResult Fail(string message) => Json(new { ok = false, error = PartnerText.Scrub(message) });
+        if (await ConsentMissing(m, SellerConsentKinds.BankLink) is { } needConsent)
+            return Json(new { ok = false, error = needConsent, consentUrl = Url.Action("Index", "Consents", new { need = SellerConsentKinds.BankLink, returnUrl = Url.Action(nameof(Index)) }) });
         var bank = TingeeBankCatalog.Find(bin);
         if (bank is null) return Fail("Vui lòng chọn ngân hàng.");
         if (await store.MerchantIdAsync(m.CustomerId) is not long merchantId) return Fail("Doanh nghiệp chưa được kích hoạt dịch vụ thanh toán.");

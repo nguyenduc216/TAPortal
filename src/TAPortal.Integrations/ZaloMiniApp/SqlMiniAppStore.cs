@@ -172,11 +172,11 @@ IF @@ROWCOUNT=0 INSERT dbo.ZaloMiniAppLinks(ZaloUserId,UserId,Phone,Source,LastU
     public async Task<OtpChallenge?> OtpAsync(Guid id, Guid userId, CancellationToken ct = default)
     {
         await using var cn = await Open(ct);
-        await using var cmd = Command(cn, "SELECT Id,UserId,Phone,CodeHash,Attempts,ExpiresAt,ConsumedAt FROM dbo.PhoneOtpChallenges WHERE Id=@id AND UserId=@u", ("@id", id), ("@u", userId));
+        await using var cmd = Command(cn, "SELECT Id,UserId,Phone,CodeHash,Attempts,ExpiresAt,ConsumedAt,Purpose FROM dbo.PhoneOtpChallenges WHERE Id=@id AND UserId=@u", ("@id", id), ("@u", userId));
         await using var r = await cmd.ExecuteReaderAsync(ct);
         return await r.ReadAsync(ct)
             ? new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), (byte[])r[3], r.GetInt32(4), DateTime.SpecifyKind(r.GetDateTime(5), DateTimeKind.Utc),
-                r.IsDBNull(6) ? null : DateTime.SpecifyKind(r.GetDateTime(6), DateTimeKind.Utc))
+                r.IsDBNull(6) ? null : DateTime.SpecifyKind(r.GetDateTime(6), DateTimeKind.Utc), r.GetString(7))
             : null;
     }
 

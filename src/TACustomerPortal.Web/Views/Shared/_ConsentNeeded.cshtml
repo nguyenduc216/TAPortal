@@ -1,0 +1,6 @@
+@* SELLER-CONSENT-OTP: a notice while the step's documents are not confirmed by Zalo OTP (the controller sets ConsentNeeded/ConsentStep). *@
+@if (ViewData["ConsentNeeded"] is string needed)
+{
+    <aside class="cp-note cp-consent-needed" style="margin-bottom:14px" data-cp-consent-needed>@UiIcon.Render("shield-check")<div>@needed</div>
+        <a class="cp-btn cp-btn--primary" asp-controller="Consents" asp-action="Index" asp-route-need="@ViewData["ConsentStep"]" asp-route-returnUrl="@Context.Request.Path">Xác nhận ngay</a></aside>
+}

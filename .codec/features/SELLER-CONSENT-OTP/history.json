@@ -1,0 +1,12 @@
+[
+  {
+    "change_id": "SELLER-CONSENT-OTP-CHG-20261214T154532Z-4E7B41",
+    "created_at": "2026-12-14T15:45:32.806285+00:00",
+    "title": "Nguoi ban xac nhan uy quyen va xu ly du lieu bang ma OTP Zalo",
+    "status": "IMPLEMENTED",
+    "commit_sha": null,
+    "migration_status": "NOT_EXECUTED (112)",
+    "publish_status": "NOT_PUBLISHED",
+    "merge_status": "PENDING_APPROVAL"
+  }
+]

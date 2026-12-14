@@ -64,6 +64,8 @@ public sealed class PhoneVerification(IMiniAppStore store, IZnsSender sender, IO
     public static readonly TimeSpan MinInterval = TimeSpan.FromSeconds(60);
     public const int MaxPerHour = 5, MaxAttempts = 5;
     public const string Purpose = "VERIFY_PHONE";
+    /// <summary>SELLER-CONSENT-OTP (migration 112): a code that confirms documents the seller agrees to.</summary>
+    public const string ConsentPurpose = "SELLER_CONSENT";
 
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
@@ -71,7 +73,13 @@ public sealed class PhoneVerification(IMiniAppStore store, IZnsSender sender, IO
     public async Task<bool> IsVerifiedAsync(Guid userId, CancellationToken ct = default) =>
         await store.AccountAsync(userId, ct) is { NormalizedPhone: string phone } a && await store.VerifiedPhoneAsync(a.UserId, ct) == phone;
 
-    public async Task<OtpRequest> RequestAsync(Guid userId, string? ip, CancellationToken ct = default)
+    public Task<OtpRequest> RequestAsync(Guid userId, string? ip, CancellationToken ct = default) => RequestAsync(userId, Purpose, ip, ct);
+
+    /// <summary>
+    /// A code for <paramref name="purpose"/> (<see cref="Purpose"/> or <see cref="ConsentPurpose"/>) sent to the account's own phone,
+    /// under the same limits as the phone check (they share the per-account count).
+    /// </summary>
+    public async Task<OtpRequest> RequestAsync(Guid userId, string purpose, string? ip, CancellationToken ct = default)
     {
         if (await template.TemplateIdAsync(ct) is not string templateId) return new(false, "Chưa cấu hình mẫu tin OTP Zalo, vui lòng liên hệ bộ phận hỗ trợ.");
         if (await store.AccountAsync(userId, ct) is not { } account) return new(false, "Tài khoản không còn hoạt động.");
@@ -81,27 +89,38 @@ public sealed class PhoneVerification(IMiniAppStore store, IZnsSender sender, IO
         if (count >= MaxPerHour) return new(false, "Bạn đã yêu cầu quá nhiều mã trong một giờ. Vui lòng thử lại sau.");
         var id = Guid.NewGuid();
         var code = MiniAppSecrets.NewOtp();
-        await store.CreateOtpAsync(id, userId, phone, Purpose, MiniAppSecrets.OtpHash(id, code), Now + Lifetime, ip, ct);
+        await store.CreateOtpAsync(id, userId, phone, purpose, MiniAppSecrets.OtpHash(id, code), Now + Lifetime, ip, ct);
         var error = await sender.SendAsync(phone, templateId, new Dictionary<string, string> { [options.Value.OtpTemplateParam] = code }, ct);
         return error is null ? new(true, null, id, MiniAppPhone.Masked(phone)) : new(false, "Không gửi được mã qua Zalo: " + error);
     }
 
-    /// <summary>Null when the code is right (the phone is then verified), else the message for the user.</summary>
-    public async Task<string?> VerifyAsync(Guid userId, Guid challengeId, string? code, CancellationToken ct = default)
+    /// <summary>
+    /// Checks and uses up a code sent for <paramref name="purpose"/>: the phone it went to when right (still the account's phone),
+    /// else the message for the user. A code sent for another purpose never counts.
+    /// </summary>
+    public async Task<(string? Phone, string? Error)> UseCodeAsync(Guid userId, Guid challengeId, string? code, string purpose, CancellationToken ct = default)
     {
         var c = await store.OtpAsync(challengeId, userId, ct);
-        if (c is null || c.ConsumedAtUtc is not null || c.ExpiresAtUtc <= Now) return "Mã đã hết hạn, vui lòng gửi lại mã mới.";
-        if (c.Attempts >= MaxAttempts) return "Bạn đã nhập sai quá nhiều lần, vui lòng gửi lại mã mới.";
+        if (c is null || c.ConsumedAtUtc is not null || c.ExpiresAtUtc <= Now || (c.Purpose ?? Purpose) != purpose) return (null, "Mã đã hết hạn, vui lòng gửi lại mã mới.");
+        if (c.Attempts >= MaxAttempts) return (null, "Bạn đã nhập sai quá nhiều lần, vui lòng gửi lại mã mới.");
         var digits = (code ?? "").Trim();
         if (digits.Length != 6 || !digits.All(char.IsAsciiDigit) || !CryptographicOperations.FixedTimeEquals(MiniAppSecrets.OtpHash(challengeId, digits), c.CodeHash))
         {
             await store.FailOtpAsync(challengeId, ct);
             var left = MaxAttempts - c.Attempts - 1;
-            return left > 0 ? $"Mã không đúng, bạn còn {left} lần thử." : "Bạn đã nhập sai quá nhiều lần, vui lòng gửi lại mã mới.";
+            return (null, left > 0 ? $"Mã không đúng, bạn còn {left} lần thử." : "Bạn đã nhập sai quá nhiều lần, vui lòng gửi lại mã mới.");
         }
-        if (await store.AccountAsync(userId, ct) is not { } account || account.NormalizedPhone != c.Phone) return "Số điện thoại của tài khoản đã thay đổi, vui lòng gửi lại mã mới.";
-        if (!await store.ConsumeOtpAsync(challengeId, Now, ct)) return "Mã đã hết hạn, vui lòng gửi lại mã mới.";
-        await store.SetVerifiedPhoneAsync(userId, c.Phone, VerifiedPhoneMethod.ZnsOtp, ct);
+        if (await store.AccountAsync(userId, ct) is not { } account || account.NormalizedPhone != c.Phone) return (null, "Số điện thoại của tài khoản đã thay đổi, vui lòng gửi lại mã mới.");
+        if (!await store.ConsumeOtpAsync(challengeId, Now, ct)) return (null, "Mã đã hết hạn, vui lòng gửi lại mã mới.");
+        return (c.Phone, null);
+    }
+
+    /// <summary>Null when the code is right (the phone is then verified), else the message for the user.</summary>
+    public async Task<string?> VerifyAsync(Guid userId, Guid challengeId, string? code, CancellationToken ct = default)
+    {
+        var (phone, error) = await UseCodeAsync(userId, challengeId, code, Purpose, ct);
+        if (phone is null) return error;
+        await store.SetVerifiedPhoneAsync(userId, phone, VerifiedPhoneMethod.ZnsOtp, ct);
         return null;
     }
 }

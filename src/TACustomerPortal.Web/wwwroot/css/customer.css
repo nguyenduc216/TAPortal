@@ -1563,3 +1563,13 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-captcha { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .cp-captcha__img { flex: 0 1 180px; min-width: 0; width: 180px; max-width: 100%; height: auto; aspect-ratio: 3 / 1; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; }
 .cp-captcha .cp-btn { flex: 0 0 auto; white-space: nowrap; }
+/* SELLER-CONSENT-OTP: "Xác nhận pháp lý" (operator 2026-12-14) */
+.cp-consents, .cp-consents > form { display: grid; gap: 16px; }
+.cp-consents details { margin: 8px 0; }
+.cp-consents summary { cursor: pointer; font-weight: 600; color: var(--cp-blue, #0b5a91); }
+.cp-consent__text { max-height: 320px; overflow: auto; padding: 12px 14px; margin-top: 8px; border: 1px solid var(--cp-border, #dbe7f0); border-radius: 10px; background: #f8fbfd; font-size: 14px; line-height: 1.6; }
+.cp-consent__text p { margin: 0 0 8px; }
+.cp-consents__actions { display: flex; justify-content: flex-end; }
+.cp-consent-needed { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.cp-pay__legal { margin: 6px 0 0; text-align: center; font-size: 12px; color: var(--cp-muted, #60758b); }
+.cp-pay__legal a { color: inherit; text-decoration: underline; }

@@ -153,6 +153,12 @@ public static class OrderInvoiceStatus
 public static class InvoiceBuyerChecks
 {
     public const string Waiting = "WAITING", Confirmed = "CONFIRMED", Disputed = "DISPUTED";
+    /// <summary>
+    /// SELLER-CONSENT-OTP (operator 2026-12-14): the buyer did not answer within <see cref="Deadline"/>, so the draft was signed
+    /// (or, when it cannot be signed here, left for the seller) to keep the invoice on time. A draft the buyer said is wrong is never signed this way.
+    /// </summary>
+    public const string Expired = "AUTO";
+    public static readonly TimeSpan Deadline = TimeSpan.FromDays(2);
     /// <summary>Longest note the buyer can leave when the draft is wrong.</summary>
     public const int NoteMax = 500;
 }
@@ -199,6 +205,11 @@ public interface IOrderInvoiceStore
     /// CONFIRMED, or DISPUTED with <paramref name="note"/>; kept in the order history. False when the order is no longer such a draft.
     /// </summary>
     Task<bool> BuyerCheckAsync(Guid customerId, Guid orderId, bool confirmed, string? note, CancellationToken ct = default) => Task.FromResult(false);
+    /// <summary>Drafts still WAITING for the buyer since before <paramref name="beforeUtc"/> (<see cref="InvoiceBuyerChecks.Deadline"/>), oldest first.</summary>
+    Task<IReadOnlyList<(Guid CustomerId, Guid OrderId)>> BuyerCheckOverdueAsync(DateTime beforeUtc, int max, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<(Guid, Guid)>>([]);
+    /// <summary>A draft still WAITING becomes <see cref="InvoiceBuyerChecks.Expired"/> (kept in the order history). False when the buyer answered meanwhile.</summary>
+    Task<bool> BuyerCheckExpiredAsync(Guid customerId, Guid orderId, CancellationToken ct = default) => Task.FromResult(false);
     /// <summary>Leaves the order PENDING and tries again from <paramref name="nextAttemptAt"/>.</summary>
     Task RetryLaterAsync(Guid customerId, Guid orderId, DateTime nextAttemptAt, string error, CancellationToken ct = default);
     Task FailAsync(Guid customerId, Guid orderId, string error, CancellationToken ct = default);
@@ -336,6 +347,20 @@ public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi in
         {
             try { if ((await IssueAsync(customerId, orderId, manual: false, ct)).Issued) issued++; }
             catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "ORDER_INVOICE_FAILED order={Order}", orderId); }
+        }
+        // SELLER-CONSENT-OTP (operator 2026-12-14): a draft the buyer has not answered within the deadline is signed, so the
+        // invoice is not made late; the seller's authorisation (confirmed by Zalo OTP) says so.
+        foreach (var (customerId, orderId) in await store.BuyerCheckOverdueAsync(clock.GetUtcNow().UtcDateTime - InvoiceBuyerChecks.Deadline, max, ct))
+        {
+            try
+            {
+                if (!await store.BuyerCheckExpiredAsync(customerId, orderId, ct)) continue;
+                if ((await store.SettingsAsync(customerId, ct)).Info.ViaPartner) continue;   // signed by the seller at the provider
+                var result = await IssueAsync(customerId, orderId, manual: true, ct, InvoiceIssueModes.Signed);
+                if (result.Issued) issued++;
+                else logger.LogWarning("ORDER_INVOICE_DRAFT_DEADLINE_NOT_SIGNED order={Order} status={Status}", orderId, result.Status);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "ORDER_INVOICE_DRAFT_DEADLINE_FAILED order={Order}", orderId); }
         }
         return issued;
     }

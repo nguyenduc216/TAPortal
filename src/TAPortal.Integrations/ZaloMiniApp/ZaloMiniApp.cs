@@ -63,7 +63,7 @@ public sealed record MiniAppAccount(Guid UserId, string Username, string Display
 /// <summary>Who opened the Mini App: Zalo user id, and the Zalo-verified phone when the user allowed it.</summary>
 public sealed record ZaloIdentity(string ZaloUserId, string? Phone);
 
-public sealed record OtpChallenge(Guid Id, Guid UserId, string Phone, byte[] CodeHash, int Attempts, DateTime ExpiresAtUtc, DateTime? ConsumedAtUtc);
+public sealed record OtpChallenge(Guid Id, Guid UserId, string Phone, byte[] CodeHash, int Attempts, DateTime ExpiresAtUtc, DateTime? ConsumedAtUtc, string? Purpose = null);
 
 public static class MiniAppPhone
 {

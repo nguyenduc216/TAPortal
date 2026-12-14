@@ -722,7 +722,7 @@ public sealed class SafeCustomerEInvoiceTests
     }
 
     // ---- helpers ---------------------------------------------------------------------------------------
-    private static CustomerInvoiceSettings Ready(Guid customer) =>
+    internal static CustomerInvoiceSettings Ready(Guid customer) =>
         new(customer, TingeeInvoiceProviders.Misa, 77, "0109999999", "ketoan@seller.vn", "1", "C26TAA", true, true, Now.UtcDateTime.AddDays(-1), Now.UtcDateTime.AddDays(-1));
 
     private static OrderInvoiceJob Job(string? type, string? name, string? legal, string? tax, string? email) =>
@@ -859,6 +859,19 @@ public sealed class SafeCustomerEInvoiceTests
                 { InvoiceStatus: OrderInvoiceStatus.Draft, InvoiceBuyerCheck: InvoiceBuyerChecks.Waiting or InvoiceBuyerChecks.Disputed }) return Task.FromResult(false);
             Update(orderId, o => o with { InvoiceBuyerCheck = confirmed ? InvoiceBuyerChecks.Confirmed : InvoiceBuyerChecks.Disputed, InvoiceBuyerCheckAt = DateTime.UtcNow,
                 InvoiceBuyerNote = confirmed ? null : note });
+            return Task.FromResult(true);
+        }
+
+        public Task<IReadOnlyList<(Guid CustomerId, Guid OrderId)>> BuyerCheckOverdueAsync(DateTime beforeUtc, int max, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<(Guid, Guid)>>(Payments.Orders
+                .Where(x => x.Order is { InvoiceStatus: OrderInvoiceStatus.Draft, InvoiceBuyerCheck: InvoiceBuyerChecks.Waiting } && x.Order.InvoiceBuyerCheckAt < beforeUtc)
+                .OrderBy(x => x.Order.InvoiceBuyerCheckAt).Take(max).Select(x => (x.Customer, x.Order.Id)).ToList());
+
+        public Task<bool> BuyerCheckExpiredAsync(Guid customerId, Guid orderId, CancellationToken ct = default)
+        {
+            if (Payments.Orders.FirstOrDefault(x => x.Customer == customerId && x.Order.Id == orderId).Order is not
+                { InvoiceStatus: OrderInvoiceStatus.Draft, InvoiceBuyerCheck: InvoiceBuyerChecks.Waiting }) return Task.FromResult(false);
+            Update(orderId, o => o with { InvoiceBuyerCheck = InvoiceBuyerChecks.Expired, InvoiceBuyerCheckAt = DateTime.UtcNow });
             return Task.FromResult(true);
         }
 

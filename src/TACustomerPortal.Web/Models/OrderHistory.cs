@@ -45,6 +45,7 @@ public static class OrderHistory
                 OrderEventKinds.InvoiceDraft => new(e.At, "file-text", "Tạo hóa đơn nháp", who, e.Content, null, false),
                 // INVOICE-DRAFT-CONFIRM (operator 2026-12-09): the buyer's answer on the draft, and the draft sent to the buyer.
                 OrderEventKinds.InvoiceBuyerConfirmed => new(e.At, "circle-check", "Người mua xác nhận hóa đơn nháp chính xác", who, null, null, false),
+                OrderEventKinds.InvoiceBuyerExpired => new(e.At, "clock", "Hết hạn chờ người mua xác nhận hóa đơn nháp", who, e.Content, null, false),
                 OrderEventKinds.InvoiceBuyerDisputed => new(e.At, "alert-triangle", "Người mua báo hóa đơn nháp chưa đúng", who, e.Content, null, true),
                 OrderEventKinds.ZaloInvoiceDraft when Zns(e) => new(e.At, "send", e.Ok ? "Gửi tin ZNS hóa đơn nháp để người mua xác nhận" : "Không gửi được tin ZNS hóa đơn nháp", who, Join(to, e.Error), e.Content, !e.Ok),
                 OrderEventKinds.ZaloInvoiceDraft => new(e.At, "send", e.Ok ? "Gửi hóa đơn nháp qua Zalo OA để người mua xác nhận" : "Không gửi được hóa đơn nháp qua Zalo OA", who, Join(to, e.Error), e.Content, !e.Ok),

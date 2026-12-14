@@ -145,6 +145,7 @@
                         @if (current?.Role == "OWNER") {<a asp-controller="Integrations" asp-action="Index" data-cp-integrations-link>@UiIcon.Render("link")<span>Tích hợp (Webhook, API)</span></a>}
                         <a asp-controller="Account" asp-action="ChangePassword">@UiIcon.Render("key")<span>Đổi mật khẩu</span></a>
                         <a asp-controller="Zalo" asp-action="Index">@UiIcon.Render("qrcode")<span>Ứng dụng trên Zalo</span></a>
+                        <a asp-controller="Consents" asp-action="Index">@UiIcon.Render("shield-check")<span>Xác nhận pháp lý</span></a>
                         <a asp-controller="Account" asp-action="SelectCustomer">@UiIcon.Render("switch-horizontal")<span>Đổi doanh nghiệp</span></a>
                         <hr />
                         <form method="post" asp-controller="Account" asp-action="Logout" data-ta-hard><button type="submit" class="cp-danger">@UiIcon.Render("logout")<span>Đăng xuất</span></button></form>

@@ -9,10 +9,10 @@ namespace TACustomerPortal.Tests;
 // username + password and the same phone; phones are verified by a ZNS OTP. No network, no database.
 public sealed class SafeZaloMiniAppTests
 {
-    private static readonly Guid Ann = Guid.Parse("a0000000-0000-0000-0000-00000000000a"), Bob = Guid.Parse("b0000000-0000-0000-0000-00000000000b");
+    internal static readonly Guid Ann = Guid.Parse("a0000000-0000-0000-0000-00000000000a"), Bob = Guid.Parse("b0000000-0000-0000-0000-00000000000b");
     private const string AnnPhone = "84912345678", BobPhone = "84987654321";
 
-    private sealed class Clock : TimeProvider
+    internal sealed class Clock : TimeProvider
     {
         public DateTimeOffset Now = new(2026, 11, 13, 8, 0, 0, TimeSpan.Zero);
         public override DateTimeOffset GetUtcNow() => Now;
@@ -68,7 +68,7 @@ public sealed class SafeZaloMiniAppTests
         }
         public Task CreateOtpAsync(Guid id, Guid userId, string phone, string purpose, byte[] codeHash, DateTime expiresUtc, string? ip, CancellationToken ct = default)
         {
-            Otps.Add(new(id, userId, phone, codeHash, 0, expiresUtc, null));
+            Otps.Add(new(id, userId, phone, codeHash, 0, expiresUtc, null, purpose));
             OtpTimes.Add(Now());
             return Task.CompletedTask;
         }
@@ -101,7 +101,7 @@ public sealed class SafeZaloMiniAppTests
         }
     }
 
-    private sealed class Passwords : IMiniAppPasswordCheck
+    internal sealed class Passwords : IMiniAppPasswordCheck
     {
         public int Attempts;
         public bool TryAcquire(string username) => ++Attempts <= 5;
@@ -119,7 +119,7 @@ public sealed class SafeZaloMiniAppTests
         }
     }
 
-    private sealed class Rig
+    internal sealed class Rig
     {
         public readonly Clock Clock = new();
         public readonly Store Store = new();
