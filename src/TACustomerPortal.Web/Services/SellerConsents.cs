@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Data.SqlClient;
+using TAPortal.Integrations.Notifications;
 using TAPortal.Integrations.ZaloMiniApp;
 
 namespace TACustomerPortal.Web.Services;
@@ -138,8 +139,24 @@ VALUES(@c,@u,@k,@v,@h,@p,@ch,@at,@ip,@ua)
     }
 }
 
+/// <summary>Operator 2026-12-14: told once a company has confirmed every document; null when sent, else the reason.</summary>
+public interface ISellerConsentNotice
+{
+    Task<string?> SendAsync(string phone, string? personName, string? companyName, string? taxCode, DateTime confirmedAtUtc, CancellationToken ct = default);
+}
+
+/// <summary>The ZNS "Hoàn tất xác nhận pháp lý" through the SYSTEM Zalo OA (template set in Admin, 683520 by default).</summary>
+public sealed class ZnsSellerConsentNotice(IZnsSender sender, NotificationSettings settings) : ISellerConsentNotice
+{
+    public async Task<string?> SendAsync(string phone, string? personName, string? companyName, string? taxCode, DateTime confirmedAtUtc, CancellationToken ct = default) =>
+        await settings.SystemConsentTemplateIdAsync(ct) is string templateId
+            ? await sender.SendAsync(phone, templateId, ConsentDoneZns.Data(personName, companyName, taxCode, confirmedAtUtc), ct)
+            : "Chưa bật kênh Zalo OA hệ thống.";
+}
+
 /// <summary>Sends the confirmation code and records the documents once the code is right.</summary>
-public sealed class SellerConsents(ISellerConsentStore store, PhoneVerification otp, TimeProvider clock, ILogger<SellerConsents> logger)
+public sealed class SellerConsents(ISellerConsentStore store, PhoneVerification otp, TimeProvider clock, ILogger<SellerConsents> logger,
+    IEnumerable<ISellerConsentNotice> notices)
 {
     public async Task<IReadOnlyList<SellerConsent>> CurrentAsync(Guid customerId, CancellationToken ct = default) =>
         (await store.LatestAsync(customerId, ct)).Where(c => SellerConsentDocs.Get(c.Kind) is { } d && d.Version == c.Version && d.Sha256 == c.TextSha256).ToList();
@@ -155,16 +172,44 @@ public sealed class SellerConsents(ISellerConsentStore store, PhoneVerification 
 
     /// <summary>Null when the code is right and the documents are recorded, else the message for the user.</summary>
     public async Task<string?> ConfirmAsync(Guid customerId, Guid userId, IReadOnlyList<string> kinds, Guid challengeId, string? code, string? ip, string? userAgent,
-        CancellationToken ct = default)
+        CancellationToken ct = default, string? companyName = null, string? taxCode = null)
     {
         var docs = kinds.Distinct().Select(SellerConsentDocs.Get).OfType<SellerConsentDoc>().ToList();
         if (docs.Count == 0) return "Chọn văn bản cần xác nhận.";
         var (phone, error) = await otp.UseCodeAsync(userId, challengeId, code, PhoneVerification.ConsentPurpose, ct);
         if (phone is null) return error;
         var now = clock.GetUtcNow().UtcDateTime;
+        var before = (await CurrentAsync(customerId, ct)).Select(c => c.Kind).ToHashSet();
         await store.AddAsync(docs.Select(d => new SellerConsent(customerId, userId, d.Kind, d.Version, d.Sha256, phone, challengeId, now, ip, userAgent)).ToList(), ct);
         logger.LogInformation("SELLER_CONSENT_CONFIRMED customer={Customer} user={User} kinds={Kinds} version={Version}", customerId, userId,
             string.Join(",", docs.Select(d => d.Kind)), SellerConsentDocs.Version);
+        if (SellerConsentDocs.All.Any(d => !before.Contains(d.Kind)))
+        {
+            var after = await CurrentAsync(customerId, ct);
+            if (SellerConsentDocs.All.All(d => after.Any(c => c.Kind == d.Kind)))
+                await NotifyAsync(customerId, phone, after.FirstOrDefault(c => c.UserId == userId)?.UserName, companyName, taxCode, now, ct);
+        }
         return null;
+    }
+
+    /// <summary>
+    /// Operator 2026-12-14: "nếu có được chuyển thì tốt, nếu chưa có thì vẫn chờ mẫu được duyệt": the message never undoes or
+    /// blocks the confirmation; a failure is only logged.
+    /// </summary>
+    private async Task NotifyAsync(Guid customerId, string phone, string? personName, string? companyName, string? taxCode, DateTime at, CancellationToken ct)
+    {
+        foreach (var notice in notices)
+        {
+            try
+            {
+                var error = await notice.SendAsync(phone, personName, companyName, taxCode, at, ct);
+                if (error is null) logger.LogInformation("SELLER_CONSENT_ZNS_SENT customer={Customer}", customerId);
+                else logger.LogWarning("SELLER_CONSENT_ZNS_FAILED customer={Customer} error={Error}", customerId, error);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "SELLER_CONSENT_ZNS_FAILED customer={Customer}", customerId);
+            }
+        }
     }
 }

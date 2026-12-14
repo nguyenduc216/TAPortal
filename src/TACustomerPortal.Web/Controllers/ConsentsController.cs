@@ -54,7 +54,8 @@ public sealed class ConsentsController(ICurrentCustomerContext customer, SellerC
         if (await Current() is not { } m) return SelectCustomer();
         if (!CanManage(m)) return Forbid();
         var picked = (kinds ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
-        var error = await consents.ConfirmAsync(m.CustomerId, Actor, picked, challengeId, code, Ip, Request.Headers.UserAgent.ToString(), HttpContext.RequestAborted);
+        var error = await consents.ConfirmAsync(m.CustomerId, Actor, picked, challengeId, code, Ip, Request.Headers.UserAgent.ToString(), HttpContext.RequestAborted,
+            m.Name, m.TaxCode);
         if (error is not null)
         {
             Flash(error, error: true);

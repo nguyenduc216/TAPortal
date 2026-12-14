@@ -59,3 +59,9 @@ Operator 2026-12-14: bổ sung giấy tờ và quy trình pháp lý cho Hóa đ�
 - Trang Xác nhận pháp lý: dòng tổng "Đã hoàn thành x/3", 3 tab (xanh lá = đã xác nhận, đỏ = chưa), mở tab đầu tiên còn thiếu hoặc tab của bước đang cần; ô đồng ý ở tab ẩn vẫn được gửi (MODIFY Views/Consents/Index.cshtml, wwwroot/css/customer.css, wwwroot/js/customer.js).
 - Test: SafeSellerConsentTests kiểm tab đỏ/xanh, dòng tổng và bước legal đứng trước company; Safe tests 1191/1191 PASS. Không có migration. Chỉ deploy invoice.
 - DEPLOYED invoice 3842f3d8 lúc 2026-12-14 16:26Z, artifact 94a727687e344bb345fd213244a68182086a242d8b4bef6157ced83ca50f12f8, health 200; customer.css có cp-consent-tab, customer.js có data-cp-consent-tab.
+
+## Bổ sung 2026-12-14 (operator): ZNS "Hoàn tất xác nhận pháp lý"
+- Mẫu ZNS 683520 "TA - Hoan tat xac nhan phap ly" đăng ký trên ZBS 14/12/2026 (Đang duyệt): customer_name, shop_name, tax_code, status ("Đã xác nhận pháp lý thành công"), confirmed_time (HH:mm:ss dd/MM/yyyy giờ VN); nút "Xem xác nhận" → https://app.hoadontudong.vn/consents.
+- Khi lần xác nhận làm đủ 3 văn bản (trước đó còn thiếu), gửi 1 tin tới số nhận mã OTP qua kênh Zalo OA hệ thống. Lỗi gửi (mẫu chưa duyệt, kênh tắt) chỉ ghi log SELLER_CONSENT_ZNS_FAILED, không chặn xác nhận.
+- Admin Cài đặt thông báo → Zalo OA hệ thống: ô mới "Mã mẫu ZNS hoàn tất xác nhận pháp lý" (consentTemplateId); để trống dùng 683520.
+- File: Integrations Notifications.cs, NotificationService.cs (SystemConsentTemplateIdAsync), ZaloOaChat.cs (ConsentDoneZns); Web Services/SellerConsents.cs (ISellerConsentNotice, ZnsSellerConsentNotice), ConsentsController.cs, Program.cs; test ConfirmingTheLastDocumentSendsTheDoneMessageOnce. Safe tests 1192/1192 PASS. Deploy invoice, portal, webhooks.

@@ -1,3 +1,4 @@
+using TAPortal.Integrations.Notifications;
 using System.Text.RegularExpressions;
 using System.Net;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -38,11 +39,56 @@ public sealed class SafeSellerConsentTests
 
     private static readonly Guid Company = Guid.Parse("c0000000-0000-0000-0000-00000000000c");
 
-    private static (SafeZaloMiniAppTests.Rig Rig, MemoryConsentStore Store, SellerConsents Consents) Setup()
+    internal sealed class MemoryNotice : ISellerConsentNotice
+    {
+        public readonly List<(string Phone, string? Person, string? Company, string? TaxCode, DateTime At)> Sent = [];
+        public string? Fail;
+        public Task<string?> SendAsync(string phone, string? personName, string? companyName, string? taxCode, DateTime confirmedAtUtc, CancellationToken ct = default)
+        {
+            Sent.Add((phone, personName, companyName, taxCode, confirmedAtUtc));
+            return Task.FromResult(Fail);
+        }
+    }
+
+    private static (SafeZaloMiniAppTests.Rig Rig, MemoryConsentStore Store, SellerConsents Consents) Setup() => Setup(new MemoryNotice());
+
+    private static (SafeZaloMiniAppTests.Rig Rig, MemoryConsentStore Store, SellerConsents Consents) Setup(MemoryNotice notice)
     {
         var rig = new SafeZaloMiniAppTests.Rig();
         var store = new MemoryConsentStore();
-        return (rig, store, new SellerConsents(store, rig.Otp, rig.Clock, NullLogger<SellerConsents>.Instance));
+        return (rig, store, new SellerConsents(store, rig.Otp, rig.Clock, NullLogger<SellerConsents>.Instance, [notice]));
+    }
+
+    // Operator 2026-12-14: once the last of the three documents is confirmed, one ZNS "Hoàn tất xác nhận pháp lý" goes to the
+    // phone that received the code; a failed message never undoes the confirmation.
+    [Fact]
+    public async Task ConfirmingTheLastDocumentSendsTheDoneMessageOnce()
+    {
+        var notice = new MemoryNotice { Fail = "Template chưa được duyệt" };
+        var (rig, store, consents) = Setup(notice);
+        async Task<string?> Confirm(params string[] kinds)
+        {
+            rig.Clock.Now += PhoneVerification.MinInterval;
+            var sent = await consents.SendAsync(SafeZaloMiniAppTests.Ann, null);
+            Assert.True(sent.Ok, sent.Error);
+            return await consents.ConfirmAsync(Company, SafeZaloMiniAppTests.Ann, kinds, sent.ChallengeId!.Value, rig.Sender.Sent[^1].Data["otp"], null, null,
+                default, "Công ty A", "0312345678");
+        }
+        Assert.Null(await Confirm(SellerConsentKinds.EInvoice, SellerConsentKinds.DataProcessing));
+        Assert.Empty(notice.Sent);
+        Assert.Null(await Confirm(SellerConsentKinds.BankLink));   // the message fails: the confirmation still stands
+        var (phone, _, company, tax, at) = Assert.Single(notice.Sent);
+        Assert.Equal(("84912345678", "Công ty A", "0312345678"), (phone, company, tax));
+        Assert.Equal(rig.Clock.GetUtcNow().UtcDateTime, at);
+        Assert.Equal(3, (await consents.CurrentAsync(Company)).Count);
+        Assert.Null(await Confirm(SellerConsentKinds.BankLink));   // confirming again later sends nothing
+        Assert.Single(notice.Sent);
+
+        var data = ConsentDoneZns.Data("Nguyễn Văn An", "Công ty A", "0312345678", new DateTime(2026, 12, 14, 2, 30, 0, DateTimeKind.Utc));
+        Assert.Equal("Đã xác nhận pháp lý thành công", data["status"]);
+        Assert.Equal("09:30:00 14/12/2026", data["confirmed_time"]);
+        Assert.Equal(["customer_name", "shop_name", "tax_code", "status", "confirmed_time"], data.Keys);
+        Assert.Equal("Quý khách", ConsentDoneZns.Data(null, null, null, DateTime.UtcNow)["customer_name"]);
     }
 
     [Fact]

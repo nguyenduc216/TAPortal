@@ -155,6 +155,15 @@ public sealed class NotificationSettings(INotificationStore store, ISecretProtec
         (await store.ChannelsAsync(NotificationScope.System, null, ct)).FirstOrDefault(x => x.Channel == NotificationChannelKind.ZaloOa && x.IsEnabled) is { } c
         && c.Settings.TryGetValue("oaId", out var id) && System.Text.RegularExpressions.Regex.IsMatch(id ?? "", "^[0-9]{5,30}$") ? id!.Trim() : null;
 
+    /// <summary>
+    /// Operator 2026-12-14: the template "Hoàn tất xác nhận pháp lý" on the SYSTEM Zalo OA channel, 683520 when not set;
+    /// null when the channel is off.
+    /// </summary>
+    public async Task<string?> SystemConsentTemplateIdAsync(CancellationToken ct = default) =>
+        (await store.ChannelsAsync(NotificationScope.System, null, ct)).FirstOrDefault(x => x.Channel == NotificationChannelKind.ZaloOa && x.IsEnabled) is { } c
+            ? (c.Settings.GetValueOrDefault("consentTemplateId")?.Trim() is { Length: > 0 } id ? id : ConsentDoneZns.DefaultTemplateId)
+            : null;
+
     /// <summary>The OTP template set on T.A's SYSTEM Zalo OA channel in Admin (operator 2026-11-17); null when the channel is off or has none.</summary>
     public async Task<string?> SystemOtpTemplateIdAsync(CancellationToken ct = default) =>
         (await store.ChannelsAsync(NotificationScope.System, null, ct)).FirstOrDefault(x => x.Channel == NotificationChannelKind.ZaloOa && x.IsEnabled) is { } c

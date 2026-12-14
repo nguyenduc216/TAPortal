@@ -31,6 +31,7 @@ builder.Services.AddScoped<IStandeeStore, SqlStandeeStore>(); // standee per rec
 builder.Services.AddScoped<IProductStore, SqlProductStore>();
 builder.Services.AddScoped<IStorefrontStore, SqlStorefrontStore>();   // product storefront (/gian-hang/{slug}, migration 103, operator 2026-12-05)
 builder.Services.AddScoped<ISellerConsentStore, SqlSellerConsentStore>();   // confirmations by Zalo OTP (migration 112, operator 2026-12-14)
+builder.Services.AddScoped<ISellerConsentNotice, ZnsSellerConsentNotice>();
 builder.Services.AddScoped<SellerConsents>();
 builder.Services.AddScoped<ITourReadStore, SqlTourReadStore>(); // page guides marked as read, per account (migration 085, operator 2026-12-01)
 builder.Services.AddScoped<OrderPayments>();

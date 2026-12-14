@@ -396,6 +396,31 @@ public static class ZaloExtraPhones
 /// approved): sent when the order's e-invoice is issued to a buyer the OA cannot chat with. Its button ("Tra cứu hoá đơn")
 /// opens https://app.hoadontudong.vn/pay/&lt;pay_token&gt;, the order's own page that shows the invoice.
 /// </summary>
+/// <summary>
+/// Operator 2026-12-14: ZNS "Hoàn tất xác nhận pháp lý" (template 683520), sent once to the person who confirmed the last of
+/// the three legal documents with a Zalo code.
+/// </summary>
+public static class ConsentDoneZns
+{
+    public const string DefaultTemplateId = "683520";
+    public const string Status = "Đã xác nhận pháp lý thành công";
+
+    private static string Cut(string? value, int max, string fallback)
+    {
+        var v = string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
+        return v.Length <= max ? v : v[..max].TrimEnd();
+    }
+
+    public static Dictionary<string, string> Data(string? personName, string? companyName, string? taxCode, DateTime confirmedAtUtc) => new()
+    {
+        ["customer_name"] = Cut(personName, 30, "Quý khách"),
+        ["shop_name"] = Cut(companyName, 200, "Doanh nghiệp"),
+        ["tax_code"] = Cut(taxCode, 30, "-"),
+        ["status"] = Status,
+        ["confirmed_time"] = confirmedAtUtc.AddHours(7).ToString("HH:mm:ss dd/MM/yyyy", CultureInfo.InvariantCulture),
+    };
+}
+
 public static class InvoiceIssuedZns
 {
     private static string Cut(string? value, int max, string fallback)
