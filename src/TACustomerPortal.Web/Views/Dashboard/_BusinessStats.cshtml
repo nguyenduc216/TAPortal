@@ -20,8 +20,9 @@
     var barW = Math.Min(28, slot * 0.6);
 }
 <div class="cp-section" data-cp-business><h2>Hiệu quả kinh doanh</h2><p>30 ngày gần nhất, so với 30 ngày trước đó. Doanh thu là tiền khách chuyển khoản đã khớp đơn và các khoản thu ghi nhận tay.</p></div>
-@* Operator 2026-11-13: a card group is one row of at most 4 cards; the 10 figures are 3 groups so none slides out of view. *@
-<div class="cp-stats cp-biz">
+@* Operator 2026-12-15: the 10 figures are small cards in one grid (5 a row on a wide screen, 2 on a phone) instead of three
+   rows of large cards. *@
+<div class="cp-biz cp-biz-kpis" data-cp-biz-kpis>
     <a class="cp-card cp-stat" asp-controller="Transactions" asp-action="Index" data-cp-kpi="revenue">
         <div class="cp-stat__top"><span class="cp-stat__label">Doanh thu 30 ngày</span><span class="cp-blob cp-blob--green">@UiIcon.Render("report-money")</span></div>
         <div class="cp-stat__value">@PaymentText.Money(Model.Revenue30)</div>
@@ -42,8 +43,6 @@
         <div class="cp-stat__value">@Model.MultiPaymentOrders90 đơn</div>
         <div class="cp-stat__hint">Nhận từ 2 lần chuyển khoản trở lên (90 ngày)</div>
     </a>
-</div>
-<div class="cp-stats cp-biz">
     <a class="cp-card cp-stat" asp-controller="Contacts" asp-action="Index" data-cp-kpi="customers">
         <div class="cp-stat__top"><span class="cp-stat__label">Khách hàng</span><span class="cp-blob cp-blob--gold">@UiIcon.Render("users")</span></div>
         <div class="cp-stat__value">@Model.Customers.ToString("N0", vi) khách</div>
@@ -64,8 +63,6 @@
         <div class="cp-stat__value">@Model.InvoicesIssued30 đã xuất</div>
         <div class="cp-stat__hint">@Model.InvoiceDrafts hóa đơn nháp · @Model.InvoicesFailed lỗi cần xuất lại</div>
     </a>
-</div>
-<div class="cp-stats cp-biz">
     <a class="cp-card cp-stat" asp-controller="Recurring" asp-action="Index" data-cp-kpi="recurring">
         <div class="cp-stat__top"><span class="cp-stat__label">Thu định kỳ tháng này</span><span class="cp-blob cp-blob--green">@UiIcon.Render("calendar")</span></div>
         <div class="cp-stat__value">@Model.RecurringPaid/@Model.RecurringRuns kỳ đã thu</div>

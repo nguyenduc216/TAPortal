@@ -1716,3 +1716,8 @@ document.addEventListener('click', function (e) {
     document.querySelectorAll('[data-cp-consent-tab]').forEach(function (t) { t.setAttribute('aria-selected', t === tab ? 'true' : 'false'); });
     document.querySelectorAll('[data-cp-consent]').forEach(function (p) { p.hidden = p.getAttribute('data-cp-consent') !== kind; });
 });
+
+// Hiệu quả kinh doanh (operator 2026-12-15): a compact card shows one line of hint; the whole text is its tooltip.
+document.querySelectorAll('[data-cp-biz-kpis] .cp-stat__hint, [data-cp-biz-kpis] .cp-stat__value').forEach(function (el) {
+    el.title = el.textContent.replace(/\s+/g, ' ').trim();
+});

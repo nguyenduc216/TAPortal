@@ -1585,3 +1585,16 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-consent-tab[aria-selected="true"].is-done{background:#08742c;color:#fff;border-color:#08742c}
 .cp-consent-tab[aria-selected="true"].is-missing{background:#b42318;color:#fff;border-color:#b42318}
 .cp-consent-panel[hidden]{display:none}
+/* Hiệu quả kinh doanh (operator 2026-12-15): 10 compact cards in one grid, one line of hint each (full text on hover). */
+.cp-biz-kpis { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); margin-bottom: 14px; }
+@media (min-width: 1200px) { .cp-biz-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .cp-biz-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; } }
+.cp-biz-kpis > .cp-stat { padding: 9px 11px; min-width: 0; text-decoration: none; }
+.cp-biz-kpis .cp-stat__label { font-size: 10.5px; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.cp-biz-kpis .cp-stat__top { gap: 6px; }
+.cp-biz-kpis .cp-blob { width: 24px; height: 24px; border-radius: 7px; flex: none; }
+.cp-biz-kpis .cp-blob .ta-icon { width: 14px; height: 14px; }
+.cp-biz-kpis .cp-stat__value { margin-top: 4px; font-size: 15.5px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-biz-kpis .cp-stat__hint { display: block; margin-top: 1px; font-size: 11px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-biz-kpis .cp-biz__delta { font-size: 10.5px; padding: 0 5px; margin-right: 4px; }
+@media (max-width: 640px) { .cp-biz-kpis > .cp-stat { padding: 8px 9px; } .cp-biz-kpis .cp-stat__value { font-size: 14px; } }
