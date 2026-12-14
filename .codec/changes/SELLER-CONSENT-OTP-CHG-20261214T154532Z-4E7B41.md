@@ -4,7 +4,7 @@
 - Change ID: `SELLER-CONSENT-OTP-CHG-20261214T154532Z-4E7B41`
 - Created UTC: 2026-12-14T15:45:32.806285+00:00
 - Tiêu đề: Nguoi ban xac nhan uy quyen va xu ly du lieu bang ma OTP Zalo
-- Trạng thái: MIGRATED (chờ deploy)
+- Trạng thái: DEPLOYED
 
 ## Yêu cầu và phạm vi
 Operator 2026-12-14: bổ sung giấy tờ và quy trình pháp lý cho Hóa đơn tự động; "các thông tin quan trọng cần sự xác nhận của người bán bổ sung chức năng gửi OTP tới Zalo khách để xác nhận, thay vì tick, và lưu lại thời gian xác nhận khi thành công".
@@ -37,7 +37,7 @@ Operator 2026-12-14: bổ sung giấy tờ và quy trình pháp lý cho Hóa đ�
 ## Publish
 - Project: TACustomerPortal.Web, TAPortal.Webhooks, TAPortal.Web (Integrations đổi)
 - Destination (chỉ từ config):
-- Trạng thái: NOT_PUBLISHED
+- Trạng thái: DEPLOYED 2026-12-14 ~16:12Z, source 429ebb91; invoice artifact 74bf21154a0aab2462d3aaad02dcb24ec8c66f5d743865318f9366c343df8880, portal 68d9eb170bf659e612e6fcecae62393a84e54a9dacdc90acca5bb335a556b5e5, webhooks adcddabc58927f85d07d4fc096fc51443d36b406c44c632ba4726108304e488a; health 200 cả 3; customer.css mới đã phục vụ; /consents 302 về đăng nhập; webhook version 429ebb91, database ok
 - Artifact SHA256:
 - Smoke test:
 
@@ -45,7 +45,7 @@ Operator 2026-12-14: bổ sung giấy tờ và quy trình pháp lý cho Hóa đ�
 - Branch: feature/legal-compliance
 - Commit SHA:
 - PR:
-- Merge: PENDING_APPROVAL
+- Merge: vào main (fast-forward)
 - Merge SHA:
 
 ## Rủi ro, quyết định và việc còn lại
