@@ -1598,3 +1598,14 @@ fieldset.cp-field > legend { padding: 0; margin-bottom: 2px; }
 .cp-biz-kpis .cp-stat__hint { display: block; margin-top: 1px; font-size: 11px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cp-biz-kpis .cp-biz__delta { font-size: 10.5px; padding: 0 5px; margin-right: 4px; }
 @media (max-width: 640px) { .cp-biz-kpis > .cp-stat { padding: 8px 9px; } .cp-biz-kpis .cp-stat__value { font-size: 14px; } }
+/* Hiệu quả kinh doanh (operator 2026-12-15): quick choices and from / to dates above the cards. */
+.cp-biz-range { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: -4px 0 10px; }
+.cp-biz-range__presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.cp-biz-range__chip { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--cp-line); background: #fff; color: var(--cp-ink-2); font-size: 12.5px; font-weight: 600; text-decoration: none; }
+.cp-biz-range__chip:hover { background: var(--cp-hover-bg); border-color: var(--cp-hover-line); color: inherit; }
+.cp-biz-range__chip.is-active { background: var(--cp-blue-600); border-color: var(--cp-blue-600); color: #fff; }
+.cp-biz-range__dates { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 12.5px; color: var(--cp-ink-3); }
+.cp-biz-range__dates label { display: inline-flex; align-items: center; gap: 6px; }
+.cp-biz-range__dates .cp-input { width: auto; height: 32px; padding: 4px 8px 4px 32px; font-size: 13px; }
+.cp-biz-range__dates .cp-input-wrap > .ta-icon { width: 15px; height: 15px; left: 9px; }
+@media (max-width: 640px) { .cp-biz-range { justify-content: flex-start; } .cp-biz-range__dates .cp-input { width: 150px; } }

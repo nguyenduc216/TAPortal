@@ -10,7 +10,8 @@ namespace TACustomerPortal.Web.Controllers;
 public sealed class DashboardController(ICurrentCustomerContext customer, IPaymentStore payments, ILogoStore logos, IOrderInvoiceStore invoices,
     ILogger<DashboardController> logger, IServiceProvider services) : Controller
 {
-    public async Task<IActionResult> Index()
+    /// <summary>Operator 2026-12-15: <paramref name="from"/> / <paramref name="to"/> (yyyy-MM-dd) choose the days of the business figures.</summary>
+    public async Task<IActionResult> Index(string? from = null, string? to = null)
     {
         var current = await customer.Get();
         if (current is null) return RedirectToAction("SelectCustomer", "Account");
@@ -18,17 +19,19 @@ public sealed class DashboardController(ICurrentCustomerContext customer, IPayme
         if (CustomerAreaController.CanManage(current))
         {
             ViewData["Setup"] = await SetupAsync(current);
-            ViewData["Stats"] = await StatsAsync(current);
+            var range = DashboardRange.Parse(from, to, DateTime.UtcNow);
+            ViewData["Stats"] = await StatsAsync(current, range);
+            ViewData["StatsRangePicked"] = from is not null || to is not null;
         }
         return View(current);
     }
 
     /// <summary>Operator 2026-12-03: the business figures for OWNER / ADMIN; the overview still opens when they cannot be read.</summary>
-    private async Task<DashboardStats?> StatsAsync(CustomerMembership m)
+    private async Task<DashboardStats?> StatsAsync(CustomerMembership m, DashboardRange range)
     {
         if (services.GetService<IDashboardStatsStore>() is not { } stats
             || !Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var userId)) return null;
-        try { return await stats.ReadAsync(m.CustomerId, userId, m.Role == "OWNER", DateTime.UtcNow, HttpContext.RequestAborted); }
+        try { return await stats.ReadAsync(m.CustomerId, userId, m.Role == "OWNER", DateTime.UtcNow, range, HttpContext.RequestAborted); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "Dashboard figures could not be read.");

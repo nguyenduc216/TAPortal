@@ -8,6 +8,10 @@
     static string Short(decimal v, CultureInfo vi) => v >= 1_000_000_000 ? (v / 1_000_000_000m).ToString("0.##", vi) + " tỷ"
         : v >= 1_000_000 ? (v / 1_000_000m).ToString("0.#", vi) + " tr" : v >= 1000 ? (v / 1000m).ToString("0", vi) + "k" : v.ToString("0", vi);
     string Delta(int? pct) => pct is not int p ? "" : (p >= 0 ? "▲ " : "▼ ") + Math.Abs(p) + "%";
+    var range = Model.Range ?? DashboardRange.Default(DateTime.UtcNow);
+    string D(DateOnly d) => d.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+    string Iso(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    var today = DashboardRange.Today(DateTime.UtcNow);
     var revChange = DashboardStats.Change(Model.Revenue30, Model.RevenuePrev30);
     var orderChange = DashboardStats.Change(Model.PaidOrders30, Model.PaidOrdersPrev30);
     var max = Math.Max(1m, Model.Weeks.Max(w => w.Amount));
@@ -19,12 +23,27 @@
     var slot = plotW / (double)Model.Weeks.Count;
     var barW = Math.Min(28, slot * 0.6);
 }
-<div class="cp-section" data-cp-business><h2>Hiệu quả kinh doanh</h2><p>30 ngày gần nhất, so với 30 ngày trước đó. Doanh thu là tiền khách chuyển khoản đã khớp đơn và các khoản thu ghi nhận tay.</p></div>
+@* Operator 2026-12-15: the days are chosen (quick choices or from / to), compared with as many days right before. *@
+<div class="cp-section" id="business" data-cp-business><h2>Hiệu quả kinh doanh</h2><p data-cp-biz-period>Từ @D(range.From) đến @D(range.To) (@range.Days ngày), so với @D(range.PrevFrom) – @D(range.PrevTo). Doanh thu là tiền khách chuyển khoản đã khớp đơn và các khoản thu ghi nhận tay.</p></div>
 @* Operator 2026-12-15: the 10 figures are small cards in one grid (5 a row on a wide screen, 2 on a phone) instead of three
    rows of large cards. *@
+<form method="get" action="@Url.Action("Index", "Dashboard")#business" class="cp-biz-range" data-cp-biz-range>
+    <div class="cp-biz-range__presets">
+        @foreach (var (label, p) in DashboardRange.Presets(DateTime.UtcNow))
+        {
+            <a class="cp-biz-range__chip @(p == range ? "is-active" : "")" href="@Url.Action("Index", "Dashboard", new { from = Iso(p.From), to = Iso(p.To) })#business"
+               aria-current="@(p == range ? "true" : null)" data-cp-biz-preset="@label">@label</a>
+        }
+    </div>
+    <div class="cp-biz-range__dates">
+        <label>Từ <div class="cp-input-wrap">@UiIcon.Render("calendar")<input type="date" name="from" value="@Iso(range.From)" max="@Iso(today)" class="cp-input" required /></div></label>
+        <label>đến <div class="cp-input-wrap">@UiIcon.Render("calendar")<input type="date" name="to" value="@Iso(range.To)" max="@Iso(today)" class="cp-input" required /></div></label>
+        <button type="submit" class="cp-btn cp-btn--primary cp-btn--sm">@UiIcon.Render("search")<span>Xem</span></button>
+    </div>
+</form>
 <div class="cp-biz cp-biz-kpis" data-cp-biz-kpis>
     <a class="cp-card cp-stat" asp-controller="Transactions" asp-action="Index" data-cp-kpi="revenue">
-        <div class="cp-stat__top"><span class="cp-stat__label">Doanh thu 30 ngày</span><span class="cp-blob cp-blob--green">@UiIcon.Render("report-money")</span></div>
+        <div class="cp-stat__top"><span class="cp-stat__label">Doanh thu @range.Days ngày</span><span class="cp-blob cp-blob--green">@UiIcon.Render("report-money")</span></div>
         <div class="cp-stat__value">@PaymentText.Money(Model.Revenue30)</div>
         <div class="cp-stat__hint">@if (revChange is int rc) {<span class="cp-biz__delta @(rc >= 0 ? "is-up" : "is-down")">@Delta(rc)</span>} 90 ngày: @PaymentText.Money(Model.Revenue90)</div>
     </a>
@@ -138,17 +157,17 @@
     var total90 = Model.Branches.Sum(b => b.Revenue90);
     <section class="cp-card" style="margin-bottom:14px" aria-labelledby="bizBranchTitle" data-cp-branches>
         <div class="cp-card__head"><span class="cp-blob cp-blob--ink">@UiIcon.Render("building")</span>
-            <div><h2 id="bizBranchTitle">Doanh thu theo chi nhánh</h2><p class="cp-muted" style="margin:2px 0 0">@Model.Branches.Count workspace · tổng 90 ngày @PaymentText.Money(total90) · 30 ngày @PaymentText.Money(Model.Branches.Sum(b => b.Revenue30))</p></div></div>
+            <div><h2 id="bizBranchTitle">Doanh thu theo chi nhánh</h2><p class="cp-muted" style="margin:2px 0 0">@Model.Branches.Count workspace · tổng 90 ngày @PaymentText.Money(total90) · @range.Days ngày @PaymentText.Money(Model.Branches.Sum(b => b.Revenue30))</p></div></div>
         <div class="cp-table-wrap">
             <table class="cp-table cp-table--stack">
-                <thead><tr><th>Chi nhánh</th><th class="cp-num">30 ngày</th><th class="cp-num">90 ngày</th><th>Tỷ trọng</th><th class="cp-num">Đơn đã thu</th><th class="cp-num">Khách hàng</th><th></th></tr></thead>
+                <thead><tr><th>Chi nhánh</th><th class="cp-num">@range.Days ngày</th><th class="cp-num">90 ngày</th><th>Tỷ trọng</th><th class="cp-num">Đơn đã thu</th><th class="cp-num">Khách hàng</th><th></th></tr></thead>
                 <tbody>
                 @foreach (var b in Model.Branches)
                 {
                     var share = total90 == 0 ? 0 : (int)Math.Round(b.Revenue90 * 100 / total90);
                     <tr data-cp-branch>
                         <td data-label="Chi nhánh" class="cp-stack-title"><strong>@b.Name</strong>@if (b.IsCurrent) {<span class="cp-badge cp-badge--blue" style="margin-left:6px">Đang xem</span>}</td>
-                        <td class="cp-num" data-label="30 ngày">@PaymentText.Money(b.Revenue30)</td>
+                        <td class="cp-num" data-label="@range.Days ngày">@PaymentText.Money(b.Revenue30)</td>
                         <td class="cp-num" data-label="90 ngày">@PaymentText.Money(b.Revenue90)</td>
                         <td data-label="Tỷ trọng"><div class="cp-biz__share"><span style="width:@(share)%"></span></div> @share%</td>
                         <td class="cp-num" data-label="Đơn đã thu">@b.PaidOrders90.ToString("N0", vi)</td>

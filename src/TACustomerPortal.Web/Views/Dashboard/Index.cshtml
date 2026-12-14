@@ -73,7 +73,7 @@
         </dialog>
     }
 }
-@if (ViewData["Stats"] is DashboardStats stats && stats.HasData)
+@if (ViewData["Stats"] is DashboardStats stats && (stats.HasData || ViewData["StatsRangePicked"] is true))
 {
     <partial name="_BusinessStats" model="stats" />
 }

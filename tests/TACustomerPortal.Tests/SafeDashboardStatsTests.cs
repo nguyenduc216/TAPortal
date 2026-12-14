@@ -35,13 +35,14 @@ public sealed class SafeDashboardStatsTests
     public void OverviewShowsTheBusinessFiguresToManagersOnly()
     {
         var controller = File.ReadAllText(Path.Combine(Web(), "Controllers", "DashboardController.cs"));
-        Assert.Contains("ViewData[\"Stats\"] = await StatsAsync(current)", controller);
+        Assert.Contains("ViewData[\"Stats\"] = await StatsAsync(current, range)", controller);
         Assert.Matches(@"if \(CustomerAreaController\.CanManage\(current\)\)\s*\{[^}]*StatsAsync", controller);
         var view = File.ReadAllText(Path.Combine(Web(), "Views", "Dashboard", "_BusinessStats.cshtml"));
         foreach (var kpi in new[] { "revenue", "orders", "customers", "returning", "open", "reconcile", "multi", "invoices", "recurring", "products" })
             Assert.Contains($"data-cp-kpi=\"{kpi}\"", view);
         Assert.Contains("data-cp-branches", view);
         Assert.Contains("/qr.png", view);
+        Assert.Contains("data-cp-biz-range", view);   // operator 2026-12-15: from / to dates
     }
 
     [Fact]
