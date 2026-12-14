@@ -82,7 +82,7 @@
 .tc-rows li.net b{color:var(--green)}
 .tc-notes{margin:8px 0 0;padding:0;border:0;font-size:12px;color:var(--muted);line-height:1.5}.tc-notes summary{font-size:12px;font-weight:700;color:var(--blue)}.tc-notes ul{margin:6px 0 0;padding-left:16px}
 .tc-off{font-size:13px;color:var(--muted);margin:6px 0 0}
-.tc-bars-box{border:1px solid var(--line);border-radius:16px;padding:16px 18px;background:#fff;margin-bottom:14px}
+.tc-bars-box{border:1px solid var(--line);border-radius:16px;padding:16px 18px;background:#fff;margin:14px 0}
 .tc-bars-box h3{font-size:15px;margin:0}
 .tc-bar{margin-top:12px}
 .tc-bar-label{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:5px}

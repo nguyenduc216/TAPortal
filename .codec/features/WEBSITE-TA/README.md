@@ -69,3 +69,4 @@ Quyền mới (module `WEBSITE`): `WEBSITE.VIEW`, `WEBSITE.CONTENT.EDIT`, `WEBSI
 | `WEBSITE-TA-CHG-20261213T161146Z-E8B815` | 2026-12-13 | Tro ly AI dien cong cu so sanh thue, cai dat va lich su trong Portal | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `WEBSITE-TA-CHG-20261214T013658Z-569033` | 2026-12-14 | Thue GTGT doanh nghiep khau tru va tro ly AI hoi bo sung | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `WEBSITE-TA-CHG-20261214T034044Z-2CAFCD` | 2026-12-14 | Giao dien gon cong cu so sanh thue va ket qua popup | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `WEBSITE-TA-CHG-20261214T040820Z-972961` | 2026-12-14 | Dua bieu do thue xuong duoi 4 the phuong an | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
