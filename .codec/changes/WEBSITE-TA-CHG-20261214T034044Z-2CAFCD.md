@@ -4,7 +4,7 @@
 - Change ID: `WEBSITE-TA-CHG-20261214T034044Z-2CAFCD`
 - Created UTC: 2026-12-14T03:40:44.815132+00:00
 - Tiêu đề: Giao dien gon cong cu so sanh thue va ket qua popup
-- Trạng thái: IMPLEMENTED
+- Trạng thái: DEPLOYED
 
 ## Yêu cầu và phạm vi
 Operator 2026-12-14: trang /cong-cu/so-sanh-thue quá nhiều chữ, rối. Mới vào chỉ thấy hướng dẫn nhanh và các ô nhập; kết quả chỉ hiện sau khi bấm nút, dạng popup hoặc chia đôi màn hình.
@@ -33,9 +33,11 @@ Operator 2026-12-14: trang /cong-cu/so-sanh-thue quá nhiều chữ, rối. Mớ
 ## Publish
 - Project: TAWebsite.Web (target website)
 - Destination (chỉ từ config): qua Deploy-TARemote.ps1
-- Trạng thái: xem mục deploy record
-- Artifact SHA256:
-- Smoke test:
+- Trạng thái: DEPLOYED 2026-12-14T03:48:22Z (server time 10:48:22 +07), health 200
+- Source commit: c3d78ce70a92ab43eda9124faafb496e65cc5e48
+- Artifact SHA256: 539fdb9918cbb7a9a6d4f177158f2cb16f69a00c2e302de37dd8b79a2150ffac (70 files)
+- Package SHA256: 1E90F846508DF94195B2046F25EB05D887962F01B71285456C714BC6C48C504E
+- Smoke test: trang thật có dải 3 bước, không còn #huong-dan, bấm Xem kết quả mở màn hình kết quả đúng số liệu.
 
 ## Git
 - Branch: feature/website-tools
