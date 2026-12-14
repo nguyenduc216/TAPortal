@@ -300,7 +300,8 @@ public sealed record ZaloOaOrder(Guid OrderId, Guid CustomerId, string OrderNo, 
 /// buyer, the account the order's bank receives on (VA, or the notified root account) and the QR's end.
 /// </summary>
 public sealed record ZaloOaTransferOrder(Guid OrderId, Guid CustomerId, string OrderNo, string? TaxCode, decimal Amount, decimal PaidAmount,
-    string? BuyerName, string? BuyerPhone, string? BuyerZalo, string? ReceiveAccount, DateTime? ExpiresAtUtc, string? DefaultReceiveAccount = null, string? ExtraPhones = null)
+    string? BuyerName, string? BuyerPhone, string? BuyerZalo, string? ReceiveAccount, DateTime? ExpiresAtUtc, string? DefaultReceiveAccount = null, string? ExtraPhones = null,
+    string? Description = null)
 {
     public decimal Remaining => Math.Max(0, Amount - PaidAmount);
 }
@@ -320,12 +321,24 @@ public static class TransferRequestZns
         return note.Length <= 90 ? note : note[..90];
     }
 
-    public static Dictionary<string, string> Data(ZaloOaTransferOrder o, string phone, DateTime nowUtc)
+    /// <summary>
+    /// Operator 2026-12-15: what the order is for (its description, e.g. "Nghiệm thu hợp đồng gia công phần mềm số …"), for the
+    /// "Nội dung" row of template 683523; "Thanh toán đơn hàng DH…" when the order has none. Zalo allows 200 characters.
+    /// </summary>
+    public static string PaymentContent(ZaloOaTransferOrder o)
+    {
+        var text = string.Join(' ', (o.Description ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (text.Length == 0) text = "Thanh toán đơn hàng " + o.OrderNo;
+        return text.Length <= 200 ? text : text[..199].TrimEnd() + "…";
+    }
+
+    /// <param name="content">The template has the "Nội dung" row (payment_content), operator 2026-12-15.</param>
+    public static Dictionary<string, string> Data(ZaloOaTransferOrder o, string phone, DateTime nowUtc, bool content = false)
     {
         var who = string.IsNullOrWhiteSpace(o.BuyerName) ? "Quý khách" : o.BuyerName.Trim();
         if (who.Length > 30) who = who[..30].TrimEnd();
         var due = o.ExpiresAtUtc is DateTime e && e > nowUtc ? e : nowUtc + DefaultDue;
-        return new()
+        var data = new Dictionary<string, string>
         {
             ["customer_name"] = who,
             ["price"] = NotificationPlanner.ZnsNumber(o.Amount),
@@ -336,11 +349,14 @@ public static class TransferRequestZns
             ["order_code"] = o.OrderNo.Length <= 30 ? o.OrderNo : o.OrderNo[..30],
             ["due_date"] = due.AddHours(7).ToString("HH:mm:ss dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture),
         };
+        if (content) data["payment_content"] = PaymentContent(o);
+        return data;
     }
 
     /// <summary>What the order history shows for a sent request (no secret, the buyer already sees all of it).</summary>
     public static string Summary(string templateId, IReadOnlyDictionary<string, string> data) =>
         $"Tin ZNS \"Yêu cầu chuyển khoản\" (mẫu {templateId}): số tiền {NotificationPlanner.Number(decimal.Parse(data["transfer_amount"], System.Globalization.CultureInfo.InvariantCulture))} đ, "
+        + (data.TryGetValue("payment_content", out var what) ? $"nội dung \"{what}\", " : "")
         + $"nội dung chuyển khoản {data["bank_transfer_note"]}, hạn {data["due_date"]}. Khách quét mã QR hoặc bấm Chuyển khoản ngay trong tin.";
 }
 
@@ -945,7 +961,7 @@ ELSE BEGIN INSERT dbo.ZaloOaInvites(Token,Phone,ZaloUserId,ExpiresAt) VALUES(@t,
 SELECT o.Id,o.CustomerId,o.OrderNo,c.TaxCode,o.Amount,o.PaidAmount,b.Name,b.Phone,b.Zalo,b.ZaloPaymentPhones,
        COALESCE(ba.VaAccountNumber, CASE WHEN ba.IsNotifyAccountNumber=1 THEN ba.AccountNumber END),o.ExpiresAt,
        (SELECT TOP 1 COALESCE(d.VaAccountNumber, CASE WHEN d.IsNotifyAccountNumber=1 THEN d.AccountNumber END) FROM dbo.CustomerBankAccounts d
-        WHERE d.CustomerId=o.CustomerId AND d.IsDefault=1 AND d.Status='ACTIVE')
+        WHERE d.CustomerId=o.CustomerId AND d.IsDefault=1 AND d.Status='ACTIVE'),o.Description
 FROM dbo.CustomerOrders o
 JOIN dbo.Customers c ON c.Id=o.CustomerId AND c.IsDeleted=0 AND c.IsActive=1
 LEFT JOIN dbo.CustomerBuyers b ON b.Id=o.ContactId AND b.CustomerId=o.CustomerId
@@ -956,7 +972,7 @@ WHERE o.CustomerId=@c AND o.Id=@o AND o.Status IN ('AWAITING_PAYMENT','PARTIALLY
         if (!await r.ReadAsync(ct)) return null;
         string? S(int i) => r.IsDBNull(i) ? null : r.GetString(i);
         return new(r.GetGuid(0), r.GetGuid(1), r.GetString(2), S(3), r.GetDecimal(4), r.GetDecimal(5), S(6), S(7), S(8), S(10),
-            r.IsDBNull(11) ? null : DateTime.SpecifyKind(r.GetDateTime(11), DateTimeKind.Utc), S(12), S(9));
+            r.IsDBNull(11) ? null : DateTime.SpecifyKind(r.GetDateTime(11), DateTimeKind.Utc), S(12), S(9), S(13));
     }
 
     public async Task<bool> ZnsOnlyAsync(Guid customerId, CancellationToken ct = default)
@@ -1432,7 +1448,7 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
         return error is null ? null : "Zalo không nhận tin: " + error;
     }
 
-    private sealed record TransferPlan(ZaloOaChatSettings? Settings, ZaloOaTransferOrder? Order, string? Phone, string? TemplateId, string? Why);
+    private sealed record TransferPlan(ZaloOaChatSettings? Settings, ZaloOaTransferOrder? Order, string? Phone, string? TemplateId, string? Why, bool Content = false);
 
     /// <summary>
     /// Operator 2026-12-05 (template 676990 on T.A's OA): whether the ZNS "Yêu cầu chuyển khoản" can go for this order. Only for a
@@ -1442,7 +1458,10 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
     private async Task<TransferPlan> TransferPlanAsync(Guid customerId, Guid orderId, CancellationToken ct)
     {
         if (await SettingsAsync(ct) is not { } settings) return new(null, null, null, null, "Chưa bật Zalo OA.");
-        var template = settings.Channel.Settings.GetValueOrDefault("transferTemplateId")?.Trim();
+        // Operator 2026-12-15: once the template with the "Nội dung" row is approved and filled in, it replaces the first one.
+        var withContent = settings.Channel.Settings.GetValueOrDefault("transferContentTemplateId")?.Trim();
+        var content = !string.IsNullOrEmpty(withContent) && NotificationCatalog.TemplateId(withContent);
+        var template = content ? withContent : settings.Channel.Settings.GetValueOrDefault("transferTemplateId")?.Trim();
         var account = settings.Channel.Settings.GetValueOrDefault("transferAccount")?.Trim();
         if (string.IsNullOrEmpty(template) || !NotificationCatalog.TemplateId(template))
             return new(settings, null, null, null, "Chưa cấu hình mẫu ZNS yêu cầu chuyển khoản.");
@@ -1457,7 +1476,7 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
             why = "Đơn nhận tiền vào tài khoản khác tài khoản của mẫu yêu cầu chuyển khoản.";
         else if (order.Remaining is < TransferRequestZns.MinAmount or >= TransferRequestZns.MaxAmount) why = "Số tiền còn phải trả nằm ngoài giới hạn của Zalo (từ 2.000 đ đến dưới 500 triệu đ).";
         else if (phone is null && ZaloExtraPhones.Parse(order.ExtraPhones).Count == 0) why = "Khách hàng chưa có số điện thoại di động.";
-        return new(settings, order, phone, template, why);
+        return new(settings, order, phone, template, why, content);
     }
 
     /// <summary>The buyer's number the ZNS "Yêu cầu chuyển khoản" would go to (0912345678), or null when it does not apply to the order.</summary>
@@ -1506,7 +1525,7 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
 
     private async Task<string?> SendTransferZnsToAsync(TransferPlan plan, string phone, Guid customerId, Guid orderId, Guid? actorUserId, string? actor, CancellationToken ct)
     {
-        var data = TransferRequestZns.Data(plan.Order!, phone, clock.GetUtcNow().UtcDateTime);
+        var data = TransferRequestZns.Data(plan.Order!, phone, clock.GetUtcNow().UtcDateTime, plan.Content);
         var channel = plan.Settings!.Channel with { Settings = new Dictionary<string, string>(plan.Settings.Channel.Settings) { ["templateId"] = plan.TemplateId! } };
         var message = new OutboxMessage($"transfer:{orderId:N}:{Guid.NewGuid():N}", NotificationScope.System, null, NotificationChannelKind.ZaloOa, phone, null, "", data, null);
         var (result, _) = await Dispatch.SendAsync(store, protector, transport, channel, message, ct);

@@ -784,6 +784,22 @@ public sealed class SafeZaloOaChatTests
         // Admin "Gửi thử yêu cầu chuyển khoản": the sample order TEST of 2.000 đ.
         Assert.StartsWith("Gửi thử yêu cầu chuyển khoản thành công", await settings.TestTransferAsync("0911222333"));
         Assert.Equal(("84911222333", "2000", "TEST"), (transport.Zns[^1].Phone, transport.Zns[^1].Data!["transfer_amount"], transport.Zns[^1].Data!["bank_transfer_note"]));
+        Assert.False(transport.Zns[^1].Data!.ContainsKey("payment_content"));
+
+        // Operator 2026-12-15: once template 683523 (with the "Nội dung" row) is filled in, it replaces 676990 and carries what the
+        // order is for; an order without a description says "Thanh toán đơn hàng DH…".
+        fields["transferContentTemplateId"] = "683523";
+        Assert.Empty(await settings.SaveAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, true, [], fields, [], Actor));
+        chats.TransferOrders[0] = transfer with { Description = "  Nghiệm thu hợp đồng   gia công phần mềm số 012025/TA-GCPM " };
+        Assert.Null(await chat.SendOrderTransferZnsAsync(order.CustomerId, order.OrderId));
+        Assert.Equal(("683523", "Nghiệm thu hợp đồng gia công phần mềm số 012025/TA-GCPM", "DH2612050001"),
+            (transport.Zns[^1].Template, transport.Zns[^1].Data!["payment_content"], transport.Zns[^1].Data!["bank_transfer_note"]));
+        chats.TransferOrders[0] = transfer;
+        Assert.Null(await chat.SendOrderTransferZnsAsync(order.CustomerId, order.OrderId));
+        Assert.Equal("Thanh toán đơn hàng DH261205-0001", transport.Zns[^1].Data!["payment_content"]);
+        Assert.Equal(200, TransferRequestZns.PaymentContent(transfer with { Description = new string('a', 300) }).Length);   // ZBS limit
+        Assert.StartsWith("Gửi thử yêu cầu chuyển khoản thành công", await settings.TestTransferAsync("0911222333"));
+        Assert.Equal(("683523", "Đơn thử gửi mẫu yêu cầu chuyển khoản"), (transport.Zns[^1].Template, transport.Zns[^1].Data!["payment_content"]));
 
         // The order page enables the button with the ZNS note; Admin has the test button.
         var view = File.ReadAllText(Path.Combine(Root(), "src", "TACustomerPortal.Web", "Views", "Orders", "Details.cshtml"));

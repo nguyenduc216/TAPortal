@@ -98,6 +98,8 @@ public static class NotificationCatalog
 
     public const string TransferTemplateHelp = "Mẫu \"Yêu cầu chuyển khoản\" đã được Zalo duyệt (tham số customer_name, price, transfer_amount, bank_transfer_note, phone_number, order_code, due_date). Hóa đơn tự động gửi mẫu này cho khách mua của doanh nghiệp dùng chung OA khi khách chưa nhắn tin với OA: lúc khách đặt ở trang bán hàng và khi người bán bấm \"Gửi QR qua Zalo\". Mỗi tin ZNS Zalo tính phí.";
 
+    public const string TransferContentTemplateHelp = "Mẫu \"Yêu cầu chuyển khoản\" có thêm dòng \"Nội dung\" (tham số payment_content: tiêu đề/nội dung của đơn, ví dụ \"Nghiệm thu hợp đồng gia công phần mềm số …\"; đơn không có nội dung thì ghi \"Thanh toán đơn hàng DH…\") và câu giới thiệu có gia công, sản xuất phần mềm. Đăng ký ngày 15/12/2026, mã 683523. Chỉ nhập khi Zalo đã duyệt mẫu; khi có mã này, hệ thống gửi mẫu này thay cho mẫu yêu cầu chuyển khoản ở trên. Để trống: vẫn gửi mẫu ở trên.";
+
     public const string InvoiceTemplateHelp = "Mẫu \"Thanh toán thành công và hóa đơn điện tử\" đã được Zalo duyệt (tham số customer_name, shop_name, order_code, amount, invoice_no, lookup_code, issued_time, pay_token; nút \"Tra cứu hoá đơn\" mở https://app.hoadontudong.vn/pay/<pay_token>). Khi hóa đơn điện tử của đơn được phát hành (không gửi cho hóa đơn nháp), Hóa đơn tự động gửi mẫu này tới số điện thoại người mua của doanh nghiệp dùng chung OA nếu OA không nhắn tin được với người mua (chưa nhắn với OA hoặc quá 7 ngày). Người mua đang nhắn với OA nhận tin nhắn thường, không mất phí. Mỗi tin ZNS Zalo tính phí.";
 
     public const string ConsentTemplateHelp = "Mẫu \"Hoàn tất xác nhận pháp lý\" (tham số customer_name, shop_name, tax_code, status, confirmed_time; nút \"Xem xác nhận\" mở https://app.hoadontudong.vn/consents). Gửi một lần tới số điện thoại người xác nhận khi doanh nghiệp xác nhận đủ 3 văn bản pháp lý bằng mã OTP. Để trống: dùng mẫu 683520. Gửi không được thì việc xác nhận vẫn hoàn tất. Mỗi tin ZNS Zalo tính phí.";
@@ -126,6 +128,7 @@ public static class NotificationCatalog
             new("otpTemplateId", "Mã mẫu ZNS OTP", false, false, null, "file-text", OtpTemplateHelp),
             new("passwordTemplateId", "Mã mẫu ZNS mật khẩu tạm", false, false, null, "file-text", PasswordTemplateHelp),
             new("transferTemplateId", "Mã mẫu ZNS yêu cầu chuyển khoản", false, false, "676990", "file-text", TransferTemplateHelp),
+            new("transferContentTemplateId", "Mã mẫu ZNS yêu cầu chuyển khoản có dòng Nội dung", false, false, "683523", "file-text", TransferContentTemplateHelp),
             new("invoiceTemplateId", "Mã mẫu ZNS thanh toán thành công và hóa đơn điện tử", false, false, "678643", "file-text", InvoiceTemplateHelp),
             new("consentTemplateId", "Mã mẫu ZNS hoàn tất xác nhận pháp lý", false, false, "683520", "file-text", ConsentTemplateHelp),
             new("transferAccount", "Số tài khoản nhận của mẫu yêu cầu chuyển khoản", false, false, "VQRQANIFW1102", "hash", TransferAccountHelp),
@@ -201,6 +204,7 @@ public static class NotificationCatalog
         if (V("otpTemplateId") is string otpTpl && !TemplateId(otpTpl)) errors.Add("Mã mẫu ZNS OTP chỉ gồm chữ và số.");
         if (V("passwordTemplateId") is string pwdTpl && !TemplateId(pwdTpl)) errors.Add("Mã mẫu ZNS mật khẩu tạm chỉ gồm chữ và số.");
         if (V("transferTemplateId") is string trTpl && !TemplateId(trTpl)) errors.Add("Mã mẫu ZNS yêu cầu chuyển khoản chỉ gồm chữ và số.");
+        if (V("transferContentTemplateId") is string trcTpl && !TemplateId(trcTpl)) errors.Add("Mã mẫu ZNS yêu cầu chuyển khoản có dòng Nội dung chỉ gồm chữ và số.");
         if (V("consentTemplateId") is string conTpl && !TemplateId(conTpl)) errors.Add("Mã mẫu ZNS hoàn tất xác nhận pháp lý chỉ gồm chữ và số.");
         if (V("invoiceTemplateId") is string invTpl && !TemplateId(invTpl)) errors.Add("Mã mẫu ZNS thanh toán thành công và hóa đơn điện tử chỉ gồm chữ và số.");
         if (V("transferAccount") is string trAcc && !Regex.IsMatch(trAcc, "^[A-Za-z0-9]{4,30}$")) errors.Add("Số tài khoản nhận của mẫu yêu cầu chuyển khoản chỉ gồm chữ và số.");
