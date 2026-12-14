@@ -22,7 +22,7 @@
 .tl-card.is-soon{opacity:.75}
 
 /* ---- Tax comparison ---- */
-.tc-grid{display:grid;grid-template-columns:minmax(320px,.9fr) 1.1fr;gap:clamp(20px,3vw,44px);align-items:start}
+.tc-grid{display:grid;grid-template-columns:minmax(0,1fr);max-width:860px;margin-inline:auto;gap:clamp(20px,3vw,40px);align-items:start}
 .tc-head{margin-bottom:18px}
 .tc-head h2{margin:8px 0 6px}
 .tc-head p{color:var(--muted);margin:0;font-size:14px}
@@ -63,7 +63,6 @@
 .tc-range input{flex:1;accent-color:var(--navy)}
 .tc-range output{min-width:48px;text-align:right;font-weight:800;color:var(--navy)}
 
-.tc-output{position:sticky;top:110px}
 .tc-summary{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:14px 18px;margin-bottom:14px;font-size:14px}
 .tc-summary p{margin:0}
 .tc-summary b{color:var(--navy)}
@@ -81,7 +80,7 @@
 .tc-rows li b{font-weight:700;color:var(--text)}
 .tc-rows li.net{border-bottom:0;padding-top:6px;font-size:13px}
 .tc-rows li.net b{color:var(--green)}
-.tc-notes{margin:10px 0 0;padding-left:16px;font-size:12px;color:var(--muted);line-height:1.5}
+.tc-notes{margin:8px 0 0;padding:0;border:0;font-size:12px;color:var(--muted);line-height:1.5}.tc-notes summary{font-size:12px;font-weight:700;color:var(--blue)}.tc-notes ul{margin:6px 0 0;padding-left:16px}
 .tc-off{font-size:13px;color:var(--muted);margin:6px 0 0}
 .tc-bars-box{border:1px solid var(--line);border-radius:16px;padding:16px 18px;background:#fff;margin-bottom:14px}
 .tc-bars-box h3{font-size:15px;margin:0}
@@ -112,15 +111,13 @@
 .tc-empty{color:var(--muted)}
 .tc.is-loading .tc-cards{opacity:.6;transition:opacity .4s ease}
 
-@media (max-width:1080px){.tc-grid{grid-template-columns:1fr}.tc-output{position:static}}
 @media (max-width:560px){.tc-cards{grid-template-columns:1fr}.tc-line{grid-template-columns:1fr 96px 32px}.tc-line .tc-money{grid-column:1}.tc-line select[name=code]{grid-column:1/-1}.tc-line-head{display:none}.tl-grid{grid-template-columns:1fr}}
 
 /* Busy state while results are recalculated: T.A logo inside a spinning gradient ring (same look as the
    reconnect dialog of the T.A apps), then the fresh figures flash once. */
-.tc-output{position:relative}
 .tc-busy{position:absolute;inset:0;z-index:5;display:flex;justify-content:center;align-items:flex-start;padding-top:110px;border-radius:18px;background:rgba(9,47,82,.18);backdrop-filter:blur(2px);opacity:0;visibility:hidden;transition:opacity .45s ease,visibility 0s linear .45s;pointer-events:none}
 .tc-busy.is-on{opacity:1;visibility:visible;transition:opacity .3s ease}
-.tc-busy-card{position:sticky;top:110px;display:flex;flex-direction:column;align-items:center;width:min(100%,320px);padding:26px 22px 22px;border-radius:16px;background:#fff;box-shadow:0 16px 48px rgba(0,0,0,.18);text-align:center;transform:translateY(8px) scale(.97);transition:transform .45s ease}
+.tc-busy-card{position:sticky;top:90px;display:flex;flex-direction:column;align-items:center;width:min(100%,320px);padding:26px 22px 22px;border-radius:16px;background:#fff;box-shadow:0 16px 48px rgba(0,0,0,.18);text-align:center;transform:translateY(8px) scale(.97);transition:transform .45s ease}
 .tc-busy.is-on .tc-busy-card{transform:none;transition:transform .35s cubic-bezier(.2,.8,.3,1)}
 .tc-busy-card b{margin-top:14px;font-size:17px;font-weight:700;color:#0f172a}
 .tc-busy-card small{margin-top:4px;font-size:13.5px;color:#334155;line-height:1.5}
@@ -207,3 +204,68 @@
 .tc-guide-steps b{color:var(--navy);font-size:15px}
 .tc-guide-steps p{margin:6px 0 0;font-size:13.5px;line-height:1.55;color:var(--muted)}
 @media (max-width:900px){.tc-guide-steps{grid-template-columns:1fr}}
+
+/* Gọn giao diện (operator 2026-12-14): quick guide + form in one column; explanations behind "?" buttons; results open
+   on "Xem kết quả" - beside the form from 1100px (split view), as a full-screen sheet below that. */
+.tc-steps{list-style:none;counter-reset:s;margin:0 0 16px;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tc-steps li{counter-increment:s;display:flex;flex-direction:column;position:relative;padding:10px 12px 10px 50px;border-radius:14px;background:var(--bg);border:1px solid var(--line);line-height:1.35}
+.tc-steps li::before{content:counter(s);position:absolute;left:12px;top:50%;transform:translateY(-50%);width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--navy);color:#f9d34d;font-weight:800;font-size:14px}
+.tc-steps b{font-size:13.5px;color:var(--navy)}
+.tc-steps span{font-size:12px;color:var(--muted)}
+.tc-tip{flex:0 0 auto;width:22px;height:22px;padding:0;border-radius:50%;border:1.5px solid #b9d3e6;background:#fff;color:var(--blue);font:800 12px/1 'Be Vietnam Pro',sans-serif;cursor:pointer}
+.tc-tip[aria-expanded=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.tc-tip-text{display:block;margin:8px 0 0;padding:9px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--line);font-size:12.5px;font-weight:500;line-height:1.55;color:var(--muted)}
+.tc-label-row{display:flex;align-items:center;gap:8px}
+.tc-row-end{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.tc-field small{font-weight:500;color:var(--muted);font-size:12px}
+.tc-ai-head{align-items:center}
+.tc-ai-head h3{flex:1}
+.tc-ai-input{margin-top:10px}
+.tc-ai-input textarea{min-height:64px}
+.tc-more summary{display:flex;flex-direction:column;gap:2px}
+.tc-more summary small{font-size:12px;font-weight:600;color:var(--muted)}
+.tc-more[open] summary{margin-bottom:12px}
+.tc-sep{border:0;border-top:1px dashed var(--line);margin:16px 0 4px}
+.tc-cost-detail{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.tc-cost-detail .tc-field:last-child{grid-column:1/-1}
+.tc-gobar{position:sticky;bottom:0;z-index:4;margin:0 -4px;padding:12px 4px 14px;background:linear-gradient(180deg,#fff0,#fff 30%)}
+.tc-go{width:100%;font-size:15px;padding:15px 24px;box-shadow:0 10px 24px #d7a40740}
+.tc-go span{font-size:18px;line-height:1}
+.tc-out-bar{position:sticky;top:0;z-index:6;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;margin-bottom:4px;background:#fff;border-bottom:1px solid var(--line)}
+.tc-close{font:700 13.5px 'Be Vietnam Pro',sans-serif;color:var(--navy);background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:7px 14px;cursor:pointer}
+.tc-close:hover{border-color:#b9d3e6}
+.tc-close-split{display:none}
+.tc-out-bar .tc-stamp{margin:0}
+.tc-output .tc-cta{display:flex}
+.tc-out-title{font-size:clamp(21px,1.7vw,26px);margin:12px 0 12px;outline:none}
+.tc-bars-box h3 small{font-size:12px;font-weight:600;color:var(--muted)}
+.tc-summary .tc-best small{font-size:13px;color:var(--text)}
+.tc-facts{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--muted)}
+.tc-summary p.tc-facts{margin-top:6px}
+.tc-summary p.tc-hint{margin-top:6px;font-size:12.5px;color:var(--muted)}
+html.tc-lock,html.tc-lock body{overflow:hidden}
+@keyframes tc-sheet{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+@keyframes tc-side{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+@media (min-width:1100px){
+  .tc.is-open .tc-grid{max-width:none;grid-template-columns:minmax(420px,.9fr) minmax(0,1.1fr)}
+  .tc.is-open .tc-steps,.tc.is-open .tc-line-head{display:none}
+  .tc.is-open .tc-line{grid-template-columns:1fr 104px 32px}
+  .tc.is-open .tc-line select[name=code]{grid-column:1/-1}
+  .tc.is-open .tc-cost-detail{grid-template-columns:1fr}
+  .tc.is-open .tc-output{position:sticky;top:104px;max-height:calc(100vh - 120px);overflow:auto;overscroll-behavior:contain;padding:0 20px 20px;border:1px solid var(--line);border-radius:18px;background:#fff;box-shadow:0 18px 48px #052b501a;animation:tc-side .35s ease-out both}
+  .tc.is-open .tc-gobar{display:none}
+  .tc-close-split{display:inline}.tc-close-sheet{display:none}
+}
+@media (max-width:1099.98px){
+  .tc.is-open .tc-output{position:fixed;inset:0;z-index:200;overflow:auto;overscroll-behavior:contain;padding:0 clamp(16px,4vw,40px) 28px;background:#fff;animation:tc-sheet .3s ease-out both}
+  .tc.is-open .tc-output>*:not(.tc-out-bar):not(.tc-busy){max-width:860px;margin-left:auto;margin-right:auto}
+  .tc-out-bar{margin-inline:calc(-1 * clamp(16px,4vw,40px));padding-inline:clamp(16px,4vw,40px)}
+}
+@media (max-width:640px){
+  .tc-steps{grid-template-columns:1fr;gap:6px}
+  .tc-steps li{padding:8px 10px 8px 46px}
+  .tc-steps li::before{width:24px;height:24px;font-size:12.5px}
+  .tc-cost-detail{grid-template-columns:1fr}
+  .tc-box{padding:14px 14px}
+}
+@media (prefers-reduced-motion:reduce){.tc.is-open .tc-output{animation:none!important}}

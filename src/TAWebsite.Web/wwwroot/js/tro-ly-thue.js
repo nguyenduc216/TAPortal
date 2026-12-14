@@ -188,7 +188,7 @@
             if (!f.lines.length) { note.textContent = 'Bạn nhập doanh thu năm để công cụ tính nhé.'; return; }
             window.TATaxTool.fill(f);
             note.textContent = 'Đã cập nhật kết quả theo câu trả lời của bạn.';
-            if (window.matchMedia('(max-width: 900px)').matches) { var out = document.querySelector('.tc-output'); if (out) out.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+            window.TATaxTool.show();
         });
         answer.hidden = false;
         answer.appendChild(box);
@@ -249,7 +249,8 @@
                 window.TATaxTool.fill(r.form);
                 say('ok', r.reply, (r.assumptions || []).map(function (a) { return 'Giả định: ' + a; }).concat(['Bạn kiểm tra lại các ô bên dưới, sửa nếu chưa đúng: kết quả tự cập nhật.']));
                 ask(r.questions, true);
-                if (!(r.questions && r.questions.length) && window.matchMedia('(max-width: 900px)').matches) { var out = document.querySelector('.tc-output'); if (out) out.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+                // Follow-up questions stay in view: on phones the results open only after they are answered.
+                window.TATaxTool.show(!!(r.questions && r.questions.length));
             } else {
                 say(r.onTopic ? 'warn' : 'off', r.reply);
                 if (r.onTopic) ask(r.questions, false);

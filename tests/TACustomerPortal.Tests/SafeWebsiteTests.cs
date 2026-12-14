@@ -1265,7 +1265,10 @@ public sealed class SafeWebsiteTests
         var page = await client.GetStringAsync("/cong-cu/so-sanh-thue");
         Assert.Contains("id=\"tc-ai\"", page); // assistant box, hidden until the turns call says it is on
         Assert.Contains("/js/tro-ly-thue.js", page);
-        Assert.Contains("id=\"huong-dan\"", page); // usage guide above the tool
+        Assert.Contains("class=\"tc-steps\"", page); // 3-step quick guide at the top of the tool
+        Assert.DoesNotContain("id=\"huong-dan\"", page); // the long guide section is gone (operator 2026-12-14)
+        Assert.Contains("id=\"tc-go\"", page); // results open on "Xem kết quả"
+        Assert.Contains("id=\"tc-output\" aria-live=\"polite\" hidden", page);
         var response = await client.GetAsync("/cong-cu/so-sanh-thue");
         Assert.Contains("microphone=(self)", response.Headers.GetValues("Permissions-Policy").Single());
 

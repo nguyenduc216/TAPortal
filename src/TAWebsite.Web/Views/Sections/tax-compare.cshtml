@@ -7,6 +7,9 @@
     var dnCost = TaxCompare.Money(c["dnComplianceCost"], 0);
     string Money(decimal v) => v.ToString("#,0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"));
 }
+@* Layout (operator 2026-12-14: "quá nhiều chữ"): on arrival only the 3-step quick guide and the input form show, in one
+   centred column; explanations sit behind small "?" buttons. "Xem kết quả" opens the results: beside the form on wide
+   screens (split view, results keep updating while the figures change), as a full-screen sheet on phones and tablets. *@
 <section class="dv-section tc" id="@Model.Key"><div class="wrap">
 @if (rates.Industries.Count == 0)
 {
@@ -18,15 +21,21 @@ else
     @Html.AntiForgeryToken()
     <div class="tc-input">
         <div class="tc-head">@if (c.Has("eyebrow")) {<span class="eyebrow">@c["eyebrow"]</span>}<h2>@c["title"]</h2>@if (c.Has("intro")) {<p>@c["intro"]</p>}</div>
+        <ol class="tc-steps" aria-label="Hướng dẫn nhanh">
+            <li><b>Nhập ngành và doanh thu</b><span>hoặc nhờ trợ lý AI điền</span></li>
+            <li><b>Chọn mức lãi hoặc chi phí</b><span>ước tính nhanh là đủ</span></li>
+            <li><b>Bấm Xem kết quả</b><span>so sánh 4 phương án thuế</span></li>
+        </ol>
 
         <section class="tc-box tc-ai" id="tc-ai" data-endpoint="/cong-cu/so-sanh-thue/tro-ly" hidden aria-labelledby="tc-ai-title">
             <div class="tc-ai-head">
                 <span class="tc-ai-icon" aria-hidden="true">AI</span>
-                <div><h3 id="tc-ai-title">Không rành cách nhập? Nhờ trợ lý AI điền giúp</h3>
-                <p class="tc-help">Gõ hoặc bấm micro rồi nói về việc kinh doanh của bạn: bán gì, làm dịch vụ gì, doanh thu một năm (hoặc một tháng), chi phí hay lãi khoảng bao nhiêu. Trợ lý sẽ tự điền các ô bên dưới.</p></div>
+                <h3 id="tc-ai-title">Nhờ trợ lý AI điền giúp</h3>
+                <button type="button" class="tc-tip" aria-expanded="false" aria-label="Cách dùng trợ lý AI">?</button>
             </div>
+            <p class="tc-tip-text" hidden>Gõ hoặc bấm Nói, kể về việc kinh doanh: bán gì, doanh thu một năm (hoặc một tháng), lãi khoảng bao nhiêu. Trợ lý tự điền các ô, thiếu số nào quan trọng thì hỏi lại. Trợ lý chỉ giúp điền công cụ này; mỗi máy dùng giới hạn số lần mỗi ngày, tự nhập thì không giới hạn. Nội dung gửi trợ lý được T.A lưu lại để cải thiện dịch vụ, đừng ghi số điện thoại, mã số thuế hay thông tin cá nhân.</p>
             <div class="tc-ai-input">
-                <textarea id="tc-ai-text" rows="3" maxlength="1500" placeholder="Ví dụ: Tôi bán tạp hóa, mỗi tháng thu khoảng 200 triệu, lãi tầm 12%. Có thêm dịch vụ giao hàng khoảng 25 triệu một tháng." aria-label="Mô tả việc kinh doanh"></textarea>
+                <textarea id="tc-ai-text" rows="2" maxlength="1500" placeholder="Ví dụ: Tôi bán tạp hóa, mỗi tháng thu khoảng 200 triệu, lãi tầm 12%." aria-label="Mô tả việc kinh doanh"></textarea>
                 <button type="button" class="tc-ai-mic" id="tc-ai-mic" aria-pressed="false" title="Bấm để nói" hidden><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg><span>Nói</span></button>
             </div>
             <div class="tc-ai-actions">
@@ -34,13 +43,11 @@ else
                 <span class="tc-ai-turns" id="tc-ai-turns"></span>
             </div>
             <div class="tc-ai-answer" id="tc-ai-answer" hidden></div>
-            <p class="tc-ai-note">Trợ lý chỉ giúp điền công cụ so sánh thuế, không trả lời câu hỏi khác. Mỗi máy được dùng giới hạn số lần mỗi ngày; tự nhập thì không giới hạn. Nội dung bạn gửi trợ lý được T.A lưu lại để cải thiện dịch vụ, vì vậy đừng ghi số điện thoại, mã số thuế hay thông tin cá nhân.</p>
         </section>
 
         <fieldset class="tc-box">
-            <legend>Ngành nghề & doanh thu dự kiến trong năm</legend>
-            <p class="tc-help">Doanh thu là tổng tiền thu từ khách trong năm. Kinh doanh nhiều ngành thì thêm từng dòng.</p>
-            <div class="tc-line tc-line-head" aria-hidden="true"><span>Nhóm ngành</span><span>Doanh thu năm</span><span title="Thuế suất GTGT khi bán ra, dùng cho doanh nghiệp kê khai khấu trừ">GTGT bán ra</span><span></span></div>
+            <legend>Ngành nghề và doanh thu năm</legend>
+            <div class="tc-line tc-line-head" aria-hidden="true"><span>Nhóm ngành</span><span>Doanh thu năm</span><span>GTGT bán ra</span><span></span></div>
             <div id="tc-lines">
                 <div class="tc-line">
                     <select name="code" aria-label="Nhóm ngành">
@@ -51,7 +58,11 @@ else
                     <button type="button" class="tc-remove" aria-label="Xóa dòng" hidden>×</button>
                 </div>
             </div>
-            <button type="button" class="tc-add" id="tc-add">+ Thêm ngành</button>
+            <div class="tc-row-end">
+                <button type="button" class="tc-add" id="tc-add">+ Thêm ngành</button>
+                <button type="button" class="tc-tip" aria-expanded="false" aria-label="Giải thích doanh thu và GTGT bán ra">?</button>
+            </div>
+            <p class="tc-tip-text" hidden>Doanh thu là tổng tiền thu từ khách trong năm; kinh doanh nhiều ngành thì thêm từng dòng. "GTGT bán ra" là thuế suất GTGT khi bán, chỉ dùng cho doanh nghiệp kê khai khấu trừ.</p>
         </fieldset>
 
         <fieldset class="tc-box">
@@ -61,69 +72,73 @@ else
                 <label><input type="radio" name="costMode" value="detail" /><span>Nhập chi tiết</span></label>
             </div>
             <div class="tc-cost" data-mode="margin">
-                <label class="tc-field">Tỷ lệ lợi nhuận trên doanh thu
+                <label class="tc-field"><span>Lãi trên doanh thu <small>(bán 100 đồng lãi 10 đồng là 10%)</small></span>
                     <span class="tc-range"><input type="range" name="margin" min="0" max="60" step="1" value="10" /><output id="tc-margin-out">10%</output></span>
                 </label>
-                <p class="tc-help">Ví dụ bán 100 đồng lãi 10 đồng thì chọn 10%.</p>
             </div>
-            <div class="tc-cost" data-mode="detail" hidden>
-                @foreach (var (name, label) in new[] { ("costGoods", "Giá vốn hàng hóa, nguyên vật liệu"), ("costStaff", "Lương nhân viên, bảo hiểm"), ("costRent", "Thuê mặt bằng, điện nước"), ("costDep", "Khấu hao, sửa chữa tài sản"), ("costOther", "Chi phí khác") })
+            <div class="tc-cost tc-cost-detail" data-mode="detail" hidden>
+                @foreach (var (name, label) in new[] { ("costGoods", "Giá vốn, nguyên vật liệu"), ("costStaff", "Lương, bảo hiểm"), ("costRent", "Mặt bằng, điện nước"), ("costDep", "Khấu hao, sửa chữa"), ("costOther", "Chi phí khác") })
                 {
                     <label class="tc-field">@label<span class="tc-money"><input name="@name" inputmode="numeric" placeholder="0" /><span>đ</span></span></label>
                 }
             </div>
-            <label class="tc-field">Phần chi phí có hóa đơn, chứng từ hợp lệ
-                <span class="tc-range"><input type="range" name="invoiced" min="0" max="100" step="5" value="100" /><output id="tc-invoiced-out">100%</output></span>
-            </label>
-            <p class="tc-help">Chi phí không có hóa đơn (hoặc khoản từ 5 triệu trả bằng tiền mặt) không được trừ khi tính thuế theo lợi nhuận.</p>
-        </fieldset>
-
-        <fieldset class="tc-box tc-vatbox" id="tc-vatbox">
-            <legend>Thuế GTGT nếu là doanh nghiệp</legend>
-            <p class="tc-vat-status" id="tc-vat-status">Công cụ tự xác định cách tính thuế GTGT theo doanh thu: từ @TaxCompare.Short(rates.VatCreditRevenue)/năm trở lên doanh nghiệp bắt buộc kê khai khấu trừ.</p>
-            <label class="tc-check" id="tc-vat-voluntary" hidden><input type="checkbox" name="vatCredit" /> Đăng ký tự nguyện kê khai khấu trừ thuế GTGT</label>
-            <div id="tc-vat-credit">
-                <span class="tc-field">Số tiền thu từ khách ở ô doanh thu</span>
-                <div class="tc-seg small" role="radiogroup" aria-label="Doanh thu đã gồm thuế GTGT chưa">
-                    <label><input type="radio" name="vatPrice" value="incl" checked /><span>Đã gồm thuế GTGT</span></label>
-                    <label><input type="radio" name="vatPrice" value="excl" /><span>Chưa gồm, cộng thuế vào giá</span></label>
-                </div>
-                <p class="tc-help">Thuế suất bán ra chọn ở từng dòng ngành phía trên (10%, 8%, 5%, 0% hoặc không chịu thuế).</p>
-                <label class="tc-field">Phần chi phí mua vào có hóa đơn GTGT (được khấu trừ thuế đầu vào)
-                    <span class="tc-range"><input type="range" name="vatInvoiced" min="0" max="100" step="5" value="80" /><output id="tc-vatinv-out">80%</output></span>
-                </label>
-                <p class="tc-help">Hàng hóa, nguyên vật liệu, dịch vụ mua của doanh nghiệp thường có hóa đơn GTGT; lương, bảo hiểm, tiền trả cho cá nhân thì không. Không vượt quá phần chi phí có hóa đơn ở trên. Nhập chi phí chi tiết thì công cụ tự gợi ý tỷ lệ này.</p>
-                <label class="tc-field">Thuế suất GTGT phổ biến của hàng mua vào
-                    <select name="inputVat"><option value="10">10%</option><option value="8">8%</option><option value="5">5%</option></select>
-                </label>
+            <div class="tc-field">
+                <span class="tc-label-row"><label for="tc-invoiced">Chi phí có hóa đơn hợp lệ</label><button type="button" class="tc-tip" aria-expanded="false" aria-label="Giải thích chi phí có hóa đơn">?</button></span>
+                <span class="tc-tip-text" hidden>Chi phí không có hóa đơn (hoặc khoản từ 5 triệu trả bằng tiền mặt) không được trừ khi tính thuế theo lợi nhuận.</span>
+                <span class="tc-range"><input type="range" id="tc-invoiced" name="invoiced" min="0" max="100" step="5" value="100" /><output id="tc-invoiced-out">100%</output></span>
             </div>
         </fieldset>
 
         <details class="tc-box tc-more" id="tc-more">
-            <summary>Thông tin thêm (doanh nghiệp, chi phí kế toán)</summary>
-            <label class="tc-field">Doanh thu năm trước của doanh nghiệp (dùng để xác định cách tính thuế GTGT và miễn TNDN)<span class="tc-money"><input name="priorRevenue" inputmode="numeric" placeholder="Bằng năm nay" /><span>đ</span></span></label>
-            <label class="tc-check"><input type="checkbox" name="newSme" /> Doanh nghiệp nhỏ và vừa mới thành lập, đủ điều kiện miễn thuế TNDN 3 năm đầu</label>
-            <label class="tc-field">Phần lợi nhuận sau thuế doanh nghiệp chia cho chủ
+            <summary><span>Doanh nghiệp: thuế GTGT và thông tin thêm</span><small id="tc-more-sum">Tự xác định theo doanh thu</small></summary>
+            <p class="tc-vat-status" id="tc-vat-status">Công cụ tự xác định cách tính thuế GTGT theo doanh thu: từ @TaxCompare.Short(rates.VatCreditRevenue)/năm trở lên doanh nghiệp bắt buộc kê khai khấu trừ.</p>
+            <label class="tc-check" id="tc-vat-voluntary" hidden><input type="checkbox" name="vatCredit" /> Tự nguyện kê khai khấu trừ thuế GTGT</label>
+            <div id="tc-vat-credit">
+                <span class="tc-field">Tiền thu từ khách ở ô doanh thu</span>
+                <div class="tc-seg small" role="radiogroup" aria-label="Doanh thu đã gồm thuế GTGT chưa">
+                    <label><input type="radio" name="vatPrice" value="incl" checked /><span>Đã gồm thuế GTGT</span></label>
+                    <label><input type="radio" name="vatPrice" value="excl" /><span>Chưa gồm thuế GTGT</span></label>
+                </div>
+                <div class="tc-field">
+                    <span class="tc-label-row"><label for="tc-vatinv">Chi phí mua vào có hóa đơn GTGT</label><button type="button" class="tc-tip" aria-expanded="false" aria-label="Giải thích hóa đơn GTGT đầu vào">?</button></span>
+                    <span class="tc-tip-text" hidden>Hàng hóa, nguyên vật liệu, dịch vụ mua của doanh nghiệp thường có hóa đơn GTGT nên được khấu trừ thuế đầu vào; lương, bảo hiểm, tiền trả cho cá nhân thì không. Không vượt quá phần chi phí có hóa đơn. Nhập chi phí chi tiết thì công cụ tự gợi ý tỷ lệ này.</span>
+                    <span class="tc-range"><input type="range" id="tc-vatinv" name="vatInvoiced" min="0" max="100" step="5" value="80" /><output id="tc-vatinv-out">80%</output></span>
+                </div>
+                <label class="tc-field">Thuế suất GTGT hàng mua vào
+                    <select name="inputVat"><option value="10">10%</option><option value="8">8%</option><option value="5">5%</option></select>
+                </label>
+            </div>
+            <hr class="tc-sep" />
+            <label class="tc-field"><span>Doanh thu năm trước <small>(để trống nếu bằng năm nay)</small></span><span class="tc-money"><input name="priorRevenue" inputmode="numeric" placeholder="Bằng năm nay" /><span>đ</span></span></label>
+            <label class="tc-check"><input type="checkbox" name="newSme" /> Doanh nghiệp nhỏ và vừa mới thành lập, miễn thuế TNDN 3 năm đầu</label>
+            <label class="tc-field">Lợi nhuận sau thuế chia cho chủ
                 <span class="tc-range"><input type="range" name="withdraw" min="0" max="100" step="10" value="100" /><output id="tc-withdraw-out">100%</output></span>
             </label>
-            <label class="tc-field">Chi phí sổ sách, kế toán của hộ khi tính theo lợi nhuận (năm)<span class="tc-money"><input name="hkdBook" inputmode="numeric" value="@Money(hkdBook)" /><span>đ</span></span></label>
-            <label class="tc-field">Chi phí kế toán, hóa đơn, chữ ký số, báo cáo tài chính của doanh nghiệp (năm)<span class="tc-money"><input name="dnCost" inputmode="numeric" value="@Money(dnCost)" /><span>đ</span></span></label>
+            <label class="tc-field">Chi phí sổ sách của hộ khi tính theo lợi nhuận (năm)<span class="tc-money"><input name="hkdBook" inputmode="numeric" value="@Money(hkdBook)" /><span>đ</span></span></label>
+            <label class="tc-field">Chi phí kế toán, hóa đơn, chữ ký số của doanh nghiệp (năm)<span class="tc-money"><input name="dnCost" inputmode="numeric" value="@Money(dnCost)" /><span>đ</span></span></label>
         </details>
+
+        <div class="tc-gobar">
+            <button type="submit" class="btn btn-gold tc-go" id="tc-go">Xem kết quả so sánh <span aria-hidden="true">→</span></button>
+        </div>
     </div>
 
-    <div class="tc-output" aria-live="polite">
-        <div class="tc-busy" id="tc-busy" aria-hidden="true"><div class="tc-busy-card"><span class="tc-busy-logo"><i></i><img alt="" height="43" src="/site-assets/ta-logo.png" width="52" /></span><b>Đang cập nhật kết quả</b><small>Hệ thống đang tính lại theo số liệu mới...</small></div></div>
-        <div class="tc-head"><span class="eyebrow">BƯỚC 2 · KẾT QUẢ ƯỚC TÍNH</span><h2>So sánh 4 phương án</h2><span class="tc-stamp" id="tc-stamp" hidden></span></div>
-        <div class="tc-summary" id="tc-summary"><p class="tc-help">Nhập doanh thu để xem kết quả.</p></div>
+    <div class="tc-output" id="tc-output" aria-live="polite" hidden>
+        <div class="tc-out-bar">
+            <button type="button" class="tc-close" id="tc-close"><span class="tc-close-sheet"><span aria-hidden="true">←</span> Sửa số liệu</span><span class="tc-close-split"><span aria-hidden="true">×</span> Đóng kết quả</span></button>
+            <span class="tc-stamp" id="tc-stamp" hidden></span>
+        </div>
+        <div class="tc-busy" id="tc-busy" aria-hidden="true"><div class="tc-busy-card"><span class="tc-busy-logo"><i></i><img alt="" height="43" src="/site-assets/ta-logo.png" width="52" /></span><b>Đang tính kết quả</b><small>Hệ thống đang tính theo số liệu của bạn...</small></div></div>
+        <h2 class="tc-out-title" id="tc-out-title" tabindex="-1">Kết quả so sánh 4 phương án</h2>
+        <div class="tc-summary" id="tc-summary"></div>
         <div class="tc-bars-box" id="tc-bars-box" hidden>
-            <h3>Tổng thuế phải nộp trong năm</h3>
-            <p class="tc-help">Cột ngắn hơn là nộp ít thuế hơn. Màu xanh: phương án có lợi nhất.</p>
+            <h3>Tổng thuế phải nộp trong năm <small>· cột xanh là có lợi nhất</small></h3>
             <div id="tc-bars"></div>
         </div>
         <div class="tc-cards" id="tc-cards"></div>
         <details class="tc-chart-box" id="tc-chart-box" hidden>
-            <summary>Nếu lợi nhuận thay đổi thì sao? Xem biểu đồ theo tỷ lệ lợi nhuận</summary>
-            <p class="tc-help">Cùng doanh thu, chi phí có hóa đơn đầy đủ. Đường thấp hơn là phương án nộp ít thuế hơn; đường chấm là tỷ lệ lợi nhuận bạn đang chọn.</p>
+            <summary>Nếu lợi nhuận thay đổi thì sao?</summary>
+            <p class="tc-help">Cùng doanh thu, chi phí có hóa đơn đầy đủ. Đường thấp hơn là nộp ít thuế hơn; đường chấm là mức lãi bạn đang chọn.</p>
             <div id="tc-chart"></div>
         </details>
         <p class="tc-error" id="tc-error" role="alert" hidden></p>

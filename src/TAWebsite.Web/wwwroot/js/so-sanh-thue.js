@@ -90,7 +90,7 @@
         if (s.key.indexOf('dn') === 0) h += '<li><span>Thuế khi rút lợi nhuận</span><b>' + money(s.dividendTax) + '</b></li>';
         if (s.compliance > 0) h += '<li><span>Chi phí kế toán, sổ sách</span><b>' + money(s.compliance) + '</b></li>';
         h += '<li class="net"><span>Chủ thực nhận</span><b>' + money(s.ownerNet) + '</b></li></ul>';
-        if (s.notes && s.notes.length) h += '<ul class="tc-notes">' + s.notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>';
+        if (s.notes && s.notes.length) h += '<details class="tc-notes"><summary>Ghi chú (' + s.notes.length + ')</summary><ul>' + s.notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul></details>';
         return h + '</article>';
     }
 
@@ -104,14 +104,14 @@
             var others = r.scenarios.filter(function (s) { return s.available && s.key !== best.key && s.key !== 'dn-revenue'; })
                 .map(function (s) { return s.ownerNet; });
             var gap = others.length ? Math.min.apply(null, others.map(function (n) { return best.ownerNet - n; })) : 0;
-            h += '<p class="tc-best">Có lợi nhất: <b>' + esc(best.name) + '</b>' + (gap > 0 ? ', chủ nhận nhiều hơn phương án kế tiếp <b>' + money(gap) + '</b>/năm.' : '.') + '</p>';
+            h += '<p class="tc-best">Có lợi nhất: <b>' + esc(best.name) + '</b>' + (gap > 0 ? '<br><small>Chủ nhận nhiều hơn phương án kế tiếp <b>' + money(gap) + '</b>/năm</small>' : '') + '</p>';
         }
-        h += '<p>Doanh thu <b>' + money(r.revenue) + '</b> · chi phí <b>' + money(r.cost) + '</b> · lợi nhuận trước thuế <b>' + money(r.profit) + '</b>';
-        if (r.deductibleCost < r.cost) h += ' · chi phí được trừ khi tính thuế <b>' + money(r.deductibleCost) + '</b>';
-        h += '.</p>';
+        h += '<p class="tc-facts"><span>Doanh thu <b>' + short(r.revenue) + '</b></span><span>Chi phí <b>' + short(r.cost) + '</b></span><span>Lãi trước thuế <b>' + short(r.profit) + '</b></span>';
+        if (r.deductibleCost < r.cost) h += '<span>Chi phí được trừ <b>' + short(r.deductibleCost) + '</b></span>';
+        h += '</p>';
         if (r.breakEven) {
-            h += '<p>Với hộ kinh doanh: nếu lợi nhuận dưới <b>' + money(r.breakEven.profit) + '</b> (khoảng ' + r.breakEven.marginPercent.toLocaleString('vi-VN') +
-                '% doanh thu) thì tính theo lợi nhuận có lợi hơn; trên mức đó thì tính theo doanh thu có lợi hơn.</p>';
+            h += '<p class="tc-hint">Hộ kinh doanh: lãi dưới <b>' + short(r.breakEven.profit) + '</b> (khoảng ' + r.breakEven.marginPercent.toLocaleString('vi-VN') +
+                '% doanh thu) thì tính theo lợi nhuận có lợi hơn.</p>';
         }
         return h;
     }
@@ -134,10 +134,11 @@
     }
 
     // "Thuế GTGT nếu là doanh nghiệp": the method the revenue requires, decided on the server (credit from 1 tỷ a year).
-    var vatStatusBox = document.getElementById('tc-vat-status');
+    var vatStatusBox = document.getElementById('tc-vat-status'), moreSum = document.getElementById('tc-more-sum');
     function vatStatus(v) {
         if (!v) return;
         vatStatusBox.textContent = v.text;
+        moreSum.textContent = v.method === 'credit' ? 'GTGT khấu trừ · ' + val('vatInvoiced') + '% chi phí có hóa đơn GTGT' : 'GTGT trực tiếp trên doanh thu';
         vatStatusBox.classList.toggle('is-credit', v.method === 'credit');
         document.getElementById('tc-vat-voluntary').hidden = v.mandatory;
         document.getElementById('tc-vat-credit').hidden = v.method !== 'credit';
@@ -177,13 +178,13 @@
     }
 
     var timer = 0, seq = 0;
-    function schedule() { clearTimeout(timer); timer = setTimeout(run, 450); }
+    function schedule() { clearTimeout(timer); timer = setTimeout(function () { timer = 0; run(); }, 450); }
 
     // Busy state: the same box as the systems' "Đang kết nối lại" notice (T.A logo in a ring, turning slowly: once per 2 s) fades
     // in over the results while they are recalculated, stays at least 1 s so it reads calmly, fades out, then the new
     // figures fade up and the "updated at" stamp refreshes.
     var busyBox = document.getElementById('tc-busy'), stamp = document.getElementById('tc-stamp'), busySince = 0, busyTimer = 0;
-    var outBox = root.querySelector('.tc-output');
+    var outBox = document.getElementById('tc-output');
     function busy(on) {
         clearTimeout(busyTimer);
         if (on) { busySince = Date.now(); root.classList.add('is-loading'); busyBox.classList.add('is-on'); return Promise.resolve(); }
@@ -333,6 +334,7 @@
         if (f.newSme || f.priorRevenue || f.withdraw < 100) document.getElementById('tc-more').open = true;
         sync();
         clearTimeout(timer);
+        timer = 0;
         run();
     }
     // The figures now in the form, in the same shape as fill() takes (used by the assistant's follow-up questions).
@@ -348,7 +350,50 @@
             withdraw: body.withdrawPercent, newSme: body.newSmeExemption, priorRevenue: body.priorYearRevenue || 0
         };
     }
-    window.TATaxTool = { fill: fill, current: current, industries: function () {
+    // Results: hidden until "Xem kết quả". Wide screens: split view beside the form, kept up to date while the figures
+    // change. Narrower screens: a full-screen sheet; "Sửa số liệu" closes it.
+    var wide = window.matchMedia('(min-width: 1100px)');
+    var goBtn = document.getElementById('tc-go');
+    function lock() { document.documentElement.classList.toggle('tc-lock', root.classList.contains('is-open') && !wide.matches); }
+    function open() {
+        if (timer) { clearTimeout(timer); timer = 0; run(); }
+        var was = root.classList.contains('is-open');
+        outBox.hidden = false;
+        root.classList.add('is-open');
+        lock();
+        if (!was) {
+            outBox.scrollTop = 0;
+            var title = document.getElementById('tc-out-title');
+            if (title) title.focus({ preventScroll: true });
+            if (wide.matches) {
+                var top = root.getBoundingClientRect().top;
+                if (top > window.innerHeight * .5 || top < -form.offsetHeight + 200) root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }
+    }
+    function close() {
+        if (!root.classList.contains('is-open')) return;
+        root.classList.remove('is-open');
+        outBox.hidden = true;
+        lock();
+        goBtn.focus({ preventScroll: true });
+    }
+    document.getElementById('tc-close').addEventListener('click', close);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && root.classList.contains('is-open') && !wide.matches) close(); });
+    if (wide.addEventListener) wide.addEventListener('change', lock);
+
+    // "?" buttons show the explanation right after their row.
+    form.addEventListener('click', function (e) {
+        var tip = e.target.closest && e.target.closest('.tc-tip');
+        if (!tip) return;
+        e.preventDefault();
+        var text = tip.parentElement.nextElementSibling;
+        if (!text || !text.classList.contains('tc-tip-text')) return;
+        text.hidden = !text.hidden;
+        tip.setAttribute('aria-expanded', String(!text.hidden));
+    });
+
+    window.TATaxTool = { show: function (onlyWide) { if (!onlyWide || wide.matches) open(); }, fill: fill, current: current, industries: function () {
         return Array.prototype.map.call(linesBox.querySelector('select[name="code"]').options, function (o) { return { code: o.value, label: o.textContent }; });
     }, token: function () { return token ? token.value : ''; } };
 
@@ -378,9 +423,9 @@
         };
         if (!clean.lines.length) return;
         fill(clean);
-        form.scrollIntoView({ block: 'start' });
+        open();
     })();
-    form.addEventListener('submit', function (e) { e.preventDefault(); run(); });
+    form.addEventListener('submit', function (e) { e.preventDefault(); open(); });
 
     refreshRemove();
     sync();

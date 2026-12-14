@@ -92,5 +92,15 @@
     "migration_status": "NOT_EXECUTED",
     "publish_status": "NOT_PUBLISHED",
     "merge_status": "PENDING_APPROVAL"
+  },
+  {
+    "change_id": "WEBSITE-TA-CHG-20261214T034044Z-2CAFCD",
+    "created_at": "2026-12-14T03:40:44.815132+00:00",
+    "title": "Giao dien gon cong cu so sanh thue va ket qua popup",
+    "status": "PLANNED",
+    "commit_sha": null,
+    "migration_status": "NOT_EXECUTED",
+    "publish_status": "NOT_PUBLISHED",
+    "merge_status": "PENDING_APPROVAL"
   }
 ]

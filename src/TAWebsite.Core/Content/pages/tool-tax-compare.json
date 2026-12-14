@@ -16,18 +16,10 @@
    "content": {
     "eyebrow": "CÔNG CỤ · CẬP NHẬT QUY ĐỊNH 2026",
     "title": "So sánh cách tính thuế cho hộ kinh doanh và doanh nghiệp",
-    "intro": "Theo doanh thu hay theo lợi nhuận? Giữ hộ kinh doanh hay lên doanh nghiệp? Nhập doanh thu, chi phí dự kiến trong năm, hoặc nhờ trợ lý AI điền giúp, để xem số thuế ước tính của cả 4 phương án.",
+    "intro": "Theo doanh thu hay theo lợi nhuận? Hộ kinh doanh hay doanh nghiệp? Nhập vài con số, công cụ so sánh 4 phương án thuế giúp bạn.",
         "video": "media:56ebd609-b588-40ef-8256-24365ce46f47",
         "poster": "media:8f248680-f25b-4aaa-b239-0f1b81bf6b91",
         "imageAlt": "Video hướng dẫn dùng công cụ so sánh cách tính thuế và trợ lý AI"
-   }
-  },
-  {
-   "key": "guide",
-   "type": "rich-html",
-   "name": "Hướng dẫn sử dụng",
-   "content": {
-    "html": "<section class=\"dv-section tc-guide\" id=\"huong-dan\"><div class=\"wrap\">\n<div class=\"tc-guide-head\"><span class=\"eyebrow\">HƯỚNG DẪN SỬ DỤNG</span><h2>Dùng công cụ trong 3 bước</h2></div>\n<ol class=\"tc-guide-steps\">\n<li><b>Nhập việc kinh doanh</b><p>Chọn nhóm ngành và doanh thu cả năm; kinh doanh nhiều ngành thì bấm <i>+ Thêm ngành</i>. Không rành cách nhập? Gõ hoặc bấm <i>Nói</i> để mô tả cho <b>trợ lý AI</b>, trợ lý tự điền các ô giúp bạn.</p></li>\n<li><b>Nhập chi phí</b><p><i>Ước tính nhanh</i>: kéo thanh tỷ lệ lãi trên doanh thu. <i>Nhập chi tiết</i>: điền từng khoản giá vốn, lương, mặt bằng, khấu hao, chi phí khác. Kéo thanh <i>phần chi phí có hóa đơn</i> cho đúng thực tế. Ở khung <i>Thuế GTGT nếu là doanh nghiệp</i>, công cụ tự xác định doanh nghiệp nộp thuế GTGT khấu trừ hay trực tiếp theo doanh thu; bạn chọn thuế suất bán ra ở từng dòng ngành và phần chi phí lấy được hóa đơn GTGT đầu vào. Doanh nghiệp mới thành lập hay không rút hết lợi nhuận thì mở <i>Thông tin thêm</i>.</p></li>\n<li><b>Đọc kết quả</b><p>Công cụ luôn so sánh đủ 4 phương án: hộ kinh doanh theo doanh thu, theo lợi nhuận; doanh nghiệp nộp thuế TNDN theo lợi nhuận, theo % doanh thu. Cột xanh là phương án có lợi nhất, kèm số tiền chủ thực nhận. Đổi số nào, kết quả tự cập nhật.</p></li>\n</ol></div></section>"
    }
   },
   {
@@ -35,9 +27,8 @@
    "type": "tax-compare",
    "name": "Công cụ tính",
    "content": {
-    "eyebrow": "BƯỚC 1 · NHẬP THÔNG TIN",
     "title": "Thông tin kinh doanh của bạn",
-    "intro": "Số liệu của cả năm. Bạn không cần đăng nhập. Số liệu tự nhập vào các ô không được lưu lại.",
+    "intro": "Số liệu cả năm. Không cần đăng nhập, số liệu tự nhập không được lưu lại.",
     "industries": [
      { "code": "hang-hoa", "label": "Phân phối, cung cấp hàng hóa (bán buôn, bán lẻ)", "vat": "1", "pit": "0,5", "cit": "0,3" },
      { "code": "san-xuat", "label": "Sản xuất, vận tải, dịch vụ gắn với hàng hóa, xây dựng có bao thầu vật liệu", "vat": "3", "pit": "1,5", "cit": "1,2" },
