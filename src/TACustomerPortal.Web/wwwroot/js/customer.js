@@ -1707,3 +1707,12 @@ document.addEventListener("click", event => {
         if (tip && !tip.contains(e.relatedTarget) && !tip.dataset.pinned) { tip.classList.remove("is-open"); tip.querySelector("button")?.setAttribute("aria-expanded", "false"); }
     });
 })();
+
+// Xác nhận pháp lý (operator 2026-12-14): the document tabs show one panel at a time; ticked boxes in hidden panels are still sent.
+document.addEventListener('click', function (e) {
+    var tab = e.target.closest && e.target.closest('[data-cp-consent-tab]');
+    if (!tab) return;
+    var kind = tab.getAttribute('data-cp-consent-tab');
+    document.querySelectorAll('[data-cp-consent-tab]').forEach(function (t) { t.setAttribute('aria-selected', t === tab ? 'true' : 'false'); });
+    document.querySelectorAll('[data-cp-consent]').forEach(function (p) { p.hidden = p.getAttribute('data-cp-consent') !== kind; });
+});

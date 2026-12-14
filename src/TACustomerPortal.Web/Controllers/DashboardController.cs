@@ -65,7 +65,15 @@ public sealed class DashboardController(ICurrentCustomerContext customer, IPayme
             if (page.OaId is not null) zalo = page.Linked;
             ViewData["ZaloOa"] = page;   // the step-1 popup (QR, link, the account's phone)
         }
+        // Step 1 (operator 2026-12-14): the three legal confirmations, one check each.
+        IReadOnlyList<SetupCheck>? legal = null;
+        if (services.GetService<SellerConsents>() is { } consents)
+        {
+            var confirmed = await Try(async () => (await consents.CurrentAsync(m.CustomerId, HttpContext.RequestAborted)).Select(c => c.Kind).ToHashSet(),
+                new HashSet<string>());
+            legal = SellerConsentDocs.All.Select(d => new SetupCheck(d.Title, confirmed.Contains(d.Kind))).ToList();
+        }
         return SetupProgress.Build(!string.IsNullOrWhiteSpace(m.Name), !string.IsNullOrWhiteSpace(m.TaxCode), hasLogo, ownPassword, hasBank,
-            invoice?.IsConnected == true, invoice?.HasTemplate == true, hasOrder, zalo);
+            invoice?.IsConnected == true, invoice?.HasTemplate == true, hasOrder, zalo, legal);
     }
 }

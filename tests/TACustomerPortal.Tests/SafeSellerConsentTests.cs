@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Net;
 using Microsoft.Extensions.Logging.Abstractions;
 using TACustomerPortal.Web.Services;
@@ -150,6 +151,14 @@ public sealed class SafeSellerConsentTests
         Assert.Contains("value=\"EINVOICE_AUTH\" />", consentsPage);
         Assert.Contains("Gửi mã xác nhận qua Zalo", consentsPage);
         Assert.Contains("thay mặt Công ty A", consentsPage);
+        // Operator 2026-12-14: one tab per document, red until confirmed; the bank tab is the one opened.
+        Assert.Equal(3, Regex.Matches(consentsPage, "data-cp-consent-state=\"missing\"").Count);
+        Assert.Matches("aria-selected=\"true\"\\s+class=\"cp-consent-tab is-missing\" data-cp-consent-tab=\"BANK_LINK\"", consentsPage);
+        Assert.Contains("data-cp-consent-count=\"0\"", consentsPage);
+        // The overview lists the confirmations as the first setup step.
+        var overview = WebUtility.HtmlDecode(await c.GetStringAsync("/"));
+        Assert.Contains("data-cp-setup-step=\"legal\" data-cp-setup-state=\"next\"", overview);
+        Assert.True(overview.IndexOf("data-cp-setup-step=\"legal\"") < overview.IndexOf("data-cp-setup-step=\"company\""));
 
         // Once confirmed, the same save goes through.
         foreach (var doc in SellerConsentDocs.All)
@@ -161,6 +170,9 @@ public sealed class SafeSellerConsentTests
         Assert.Contains("data-cp-consent-done", done);
         Assert.DoesNotContain("data-cp-consent-missing", done);
         Assert.Contains("bởi <strong>Thành viên</strong>, mã OTP Zalo gửi tới số …678", done);
+        Assert.Equal(3, Regex.Matches(done, "data-cp-consent-state=\"done\"").Count);
+        Assert.Contains("Đã hoàn thành cả 3 xác nhận.", done);
+        Assert.DoesNotContain("data-cp-setup-step=\"legal\" data-cp-setup-state=\"next\"", WebUtility.HtmlDecode(await c.GetStringAsync("/")));
     }
 
     [Fact]

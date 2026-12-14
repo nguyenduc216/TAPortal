@@ -28,8 +28,13 @@ public sealed record SetupProgress(IReadOnlyList<SetupStep> Steps)
     /// the signed-in user's phone follows it and was shared from Zalo (operator 2026-12-01: step 1).
     /// </summary>
     public static SetupProgress Build(bool hasName, bool hasTaxCode, bool hasLogo, bool ownPassword, bool hasBank,
-        bool invoiceConnected, bool invoiceTemplate, bool hasOrder, bool? zaloFollowed = null) => new(
+        bool invoiceConnected, bool invoiceTemplate, bool hasOrder, bool? zaloFollowed = null, IReadOnlyList<SetupCheck>? legal = null) => new(
     [
+        // Operator 2026-12-14: the legal confirmations (Zalo OTP) come first, before anything is connected; left out while
+        // the confirmations are not set up.
+        .. legal is { Count: > 0 }
+            ? new[] { new SetupStep("legal", "shield-check", "Xác nhận pháp lý", "Đọc và xác nhận ủy quyền, thỏa thuận bằng mã OTP gửi qua Zalo", "Consents", "Index", legal) }
+            : [],
         .. zaloFollowed is bool followed
             ? new[] { new SetupStep("zalo", "qrcode", "Quan tâm Zalo OA", "Quan tâm Zalo OA của T.A và xác minh số điện thoại để nhận thông tin từ Hóa đơn tự động", "Notifications", "Index",
                 [new("Quan tâm Zalo OA và xác minh số điện thoại", followed)]) }

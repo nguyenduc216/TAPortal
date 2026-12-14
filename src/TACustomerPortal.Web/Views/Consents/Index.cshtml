@@ -4,6 +4,10 @@
     ViewData["Eyebrow"] = "Doanh nghiệp";
     ViewData["Subtitle"] = "Các ủy quyền và thỏa thuận quan trọng được xác nhận bằng mã OTP gửi qua Zalo tới số điện thoại của người xác nhận.";
     var codeOpen = Model.CanManage && Model.ChallengeId is not null && Model.Pending.Count > 0;
+    // Operator 2026-12-14: one tab per document, green when confirmed, red when not; the first one still to do opens.
+    var doneCount = SellerConsentDocs.All.Count(d => Model.Of(d.Kind) is not null);
+    var active = Model.Pending.FirstOrDefault(k => SellerConsentDocs.Get(k) is not null && Model.Of(k) is null)
+        ?? (SellerConsentDocs.All.FirstOrDefault(d => Model.Of(d.Kind) is null) ?? SellerConsentDocs.All[0]).Kind;
 }
 <div class="cp-consents" data-cp-consents>
     @if (!Model.CanManage)
@@ -27,12 +31,30 @@
             </div>
         </section>
     }
-    <form method="post" asp-action="Send" data-cp-consent-send>
-        <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+    <p class="cp-consents__summary @(doneCount == SellerConsentDocs.All.Count ? "is-done" : "")" data-cp-consent-count="@doneCount">
+        @UiIcon.Render(doneCount == SellerConsentDocs.All.Count ? "circle-check" : "alert-circle")
+        @(doneCount == SellerConsentDocs.All.Count ? $"Đã hoàn thành cả {doneCount} xác nhận." : $"Đã hoàn thành {doneCount}/{SellerConsentDocs.All.Count} xác nhận. Đánh dấu đồng ý ở các tab màu đỏ rồi bấm gửi mã một lần.")
+    </p>
+    <div class="cp-consent-tabs" role="tablist" data-cp-consent-tabs>
+        @{ var i = 0; }
         @foreach (var doc in SellerConsentDocs.All)
         {
+            i++;
+            var ok = Model.Of(doc.Kind) is not null;
+            <button type="button" role="tab" id="consentTab@(i)" aria-controls="consentPanel@(i)" aria-selected="@(doc.Kind == active ? "true" : "false")"
+                    class="cp-consent-tab @(ok ? "is-done" : "is-missing")" data-cp-consent-tab="@doc.Kind" data-cp-consent-state="@(ok ? "done" : "missing")">
+                @UiIcon.Render(ok ? "circle-check" : "alert-circle")<span>@doc.Title</span>
+            </button>
+        }
+    </div>
+    <form method="post" asp-action="Send" data-cp-consent-send>
+        <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+        @{ var j = 0; }
+        @foreach (var doc in SellerConsentDocs.All)
+        {
+            j++;
             var done = Model.Of(doc.Kind);
-            <section class="cp-card" data-cp-consent="@doc.Kind">
+            <section class="cp-card cp-consent-panel" role="tabpanel" id="consentPanel@(j)" aria-labelledby="consentTab@(j)" data-cp-consent="@doc.Kind" hidden="@(doc.Kind != active)">
                 <div class="cp-card__head"><span class="cp-blob cp-blob--gold">@UiIcon.Render("file-text")</span><h2>@doc.Title</h2>
                     @if (done is not null) {<span class="cp-badge cp-badge--green" style="margin-left:auto" data-cp-consent-done>Đã xác nhận</span>}
                     else {<span class="cp-badge cp-badge--gold" style="margin-left:auto" data-cp-consent-missing>Chưa xác nhận</span>}
