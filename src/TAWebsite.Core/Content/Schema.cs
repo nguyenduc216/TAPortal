@@ -140,6 +140,7 @@ public static class SectionTypes
             FieldDef.Text("citMidCap", "Doanh thu tối đa áp dụng TNDN trung bình (đồng)"),
             FieldDef.Text("citLow", "TNDN thấp (%)"), FieldDef.Text("citMid", "TNDN trung bình (%)"), FieldDef.Text("citStandard", "TNDN phổ thông (%)"),
             FieldDef.Text("dividendRate", "TNCN khi rút lợi nhuận về chủ (%)"),
+            FieldDef.Text("vatCreditRevenue", "Doanh thu năm doanh nghiệp bắt buộc kê khai GTGT khấu trừ (đồng)"),
             FieldDef.Text("hkdBookkeepingCost", "Gợi ý chi phí sổ sách của hộ tính theo lợi nhuận (đồng/năm)"),
             FieldDef.Text("dnComplianceCost", "Gợi ý chi phí kế toán, hóa đơn, chữ ký số của doanh nghiệp (đồng/năm)"),
             FieldDef.Lines("basis", "Căn cứ pháp lý (hiện dưới kết quả). Mỗi dòng: Tên văn bản | https://link tới văn bản"),

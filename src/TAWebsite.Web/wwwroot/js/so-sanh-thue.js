@@ -53,7 +53,7 @@
     function input() {
         var lines = [];
         linesBox.querySelectorAll('.tc-line').forEach(function (row) {
-            lines.push({ code: row.querySelector('select').value, revenue: num(row.querySelector('input')) });
+            lines.push({ code: row.querySelector('select[name="code"]').value, revenue: num(row.querySelector('input')), vat: Number(row.querySelector('select[name="vat"]').value) });
         });
         var prior = digits(val('priorRevenue'));
         return {
@@ -64,8 +64,10 @@
             dnComplianceCost: num(form.elements.dnCost),
             priorYearRevenue: prior ? Number(prior) : null,
             newSmeExemption: form.elements.newSme.checked,
-            vatCredit: val('vatMethod') === 'credit',
-            outputVatPercent: Number(val('outputVat')),
+            vatCredit: form.elements.vatCredit.checked,
+            priceIncludesVat: radio('vatPrice') !== 'excl',
+            vatInvoicedCostPercent: Number(val('vatInvoiced')),
+            inputVatPercent: Number(val('inputVat')),
             withdrawPercent: Number(val('withdraw'))
         };
     }
@@ -76,7 +78,14 @@
         if (!s.available) return h + '<p class="tc-off">' + esc(s.reason) + '</p></article>';
         h += '<div class="tc-total">' + money(s.totalTax + s.compliance) + '<small>' + (s.compliance > 0 ? 'thuế + chi phí kế toán' : 'tổng thuế phải nộp') + ' · thuế bằng ' + s.effectiveRate.toLocaleString('vi-VN') + '% doanh thu</small></div>';
         h += '<ul class="tc-rows">';
-        h += '<li><span>Thuế GTGT</span><b>' + money(s.vat) + '</b></li>';
+        var dn = s.key.indexOf('dn') === 0;
+        if (dn && s.vatMethod === 'credit') {
+            h += '<li class="sub"><span>GTGT đầu ra</span><b>' + money(s.vatOutput) + '</b></li>';
+            h += '<li class="sub"><span>Trừ GTGT đầu vào được khấu trừ</span><b>−' + money(s.vatInput) + '</b></li>';
+            h += '<li><span>Thuế GTGT phải nộp (khấu trừ)</span><b>' + money(s.vat) + '</b></li>';
+        } else {
+            h += '<li><span>' + (dn ? 'Thuế GTGT (trực tiếp)' : 'Thuế GTGT') + '</span><b>' + money(s.vat) + '</b></li>';
+        }
         h += '<li><span>' + (s.key.indexOf('hkd') === 0 ? 'Thuế TNCN' : 'Thuế TNDN') + '</span><b>' + money(s.incomeTax) + '</b></li>';
         if (s.key.indexOf('dn') === 0) h += '<li><span>Thuế khi rút lợi nhuận</span><b>' + money(s.dividendTax) + '</b></li>';
         if (s.compliance > 0) h += '<li><span>Chi phí kế toán, sổ sách</span><b>' + money(s.compliance) + '</b></li>';
@@ -122,6 +131,16 @@
             return '<div class="' + cls + '"><div class="tc-bar-label"><span>' + esc(SHORT[s.key] + (s.key === 'dn-revenue' && s.available ? ' (tham khảo)' : '')) + '</span><b>' + esc(value) + '</b></div>' +
                 '<div class="tc-bar-track"><i style="width:' + width + '%"></i></div></div>';
         }).join('');
+    }
+
+    // "Thuế GTGT nếu là doanh nghiệp": the method the revenue requires, decided on the server (credit from 1 tỷ a year).
+    var vatStatusBox = document.getElementById('tc-vat-status');
+    function vatStatus(v) {
+        if (!v) return;
+        vatStatusBox.textContent = v.text;
+        vatStatusBox.classList.toggle('is-credit', v.method === 'credit');
+        document.getElementById('tc-vat-voluntary').hidden = v.mandatory;
+        document.getElementById('tc-vat-credit').hidden = v.method !== 'credit';
     }
 
     function chart(points) {
@@ -211,6 +230,7 @@
             summaryBox.innerHTML = summary(r);
             cardsBox.innerHTML = r.scenarios.map(function (s) { return card(s, r.best); }).join('');
             bars(r);
+            vatStatus(r.dnVat);
             document.getElementById('tc-bars-box').hidden = false;
             chart(r.chart);
             flash();
@@ -232,7 +252,8 @@
         var first = linesBox.querySelector('.tc-line');
         var row = first.cloneNode(true);
         row.querySelector('input').value = '';
-        var sel = row.querySelector('select');
+        row.querySelector('select[name="vat"]').value = '10';
+        var sel = row.querySelector('select[name="code"]');
         sel.selectedIndex = Math.min(linesBox.children.length, sel.options.length - 1);
         linesBox.appendChild(row);
         refreshRemove();
@@ -250,11 +271,25 @@
     function sync() {
         var mode = radio('costMode');
         form.querySelectorAll('.tc-cost').forEach(function (b) { b.hidden = b.dataset.mode !== mode; });
-        form.querySelector('[data-vat-credit]').hidden = val('vatMethod') !== 'credit';
+        suggestVatInvoiced();
+        document.getElementById('tc-vatinv-out').textContent = val('vatInvoiced') + '%';
         document.getElementById('tc-margin-out').textContent = val('margin') + '%';
         document.getElementById('tc-invoiced-out').textContent = val('invoiced') + '%';
         document.getElementById('tc-withdraw-out').textContent = val('withdraw') + '%';
     }
+    // With detailed costs the share bought with VAT invoices is suggested from them (goods, rent, depreciation, other: yes; wages: no),
+    // never above the share with valid invoices, until the visitor moves that slider.
+    var vatTouched = false;
+    function suggestVatInvoiced() {
+        if (vatTouched || radio('costMode') !== 'detail') return;
+        var total = costTotal();
+        if (total <= 0) return;
+        var withVat = total - num(form.elements.costStaff);
+        var share = Math.min(Number(val('invoiced')), Math.round(withVat / total * 100 / 5) * 5);
+        form.elements.vatInvoiced.value = share;
+    }
+    form.elements.vatInvoiced.addEventListener('input', function () { vatTouched = true; });
+
     // Typing in the AI assistant box is not a change of the figures.
     function inAssistant(e) { return e.target.closest && e.target.closest('.tc-ai'); }
     form.addEventListener('input', function (e) { if (inAssistant(e)) return; sync(); schedule(); });
@@ -272,7 +307,8 @@
         var first = linesBox.querySelector('.tc-line');
         (f.lines || []).slice(0, 6).forEach(function (l, i) {
             var row = i === 0 ? first : first.cloneNode(true);
-            row.querySelector('select').value = l.code;
+            row.querySelector('select[name="code"]').value = l.code;
+            row.querySelector('select[name="vat"]').value = String([10, 8, 5, 0, -1].indexOf(Number(l.vat)) >= 0 ? Number(l.vat) : (f.outputVat || 10));
             setMoney(row.querySelector('input'), l.revenue);
             if (i > 0) linesBox.appendChild(row);
         });
@@ -286,17 +322,35 @@
         setMoney(form.elements.costDep, f.costDep);
         setMoney(form.elements.costOther, f.costOther);
         form.elements.invoiced.value = f.invoiced;
-        form.elements.vatMethod.value = f.vatMethod === 'credit' ? 'credit' : 'direct';
-        form.elements.outputVat.value = String(f.outputVat || 10);
+        form.elements.vatCredit.checked = f.vatMethod === 'credit';
+        var price = form.querySelector('input[name="vatPrice"][value="' + (f.priceIncludesVat === false ? 'excl' : 'incl') + '"]');
+        if (price) price.checked = true;
+        if (f.vatInvoiced != null) { form.elements.vatInvoiced.value = f.vatInvoiced; vatTouched = true; }
+        form.elements.inputVat.value = String([10, 8, 5].indexOf(Number(f.inputVat)) >= 0 ? Number(f.inputVat) : 10);
         form.elements.withdraw.value = f.withdraw;
         form.elements.newSme.checked = !!f.newSme;
         setMoney(form.elements.priorRevenue, f.priorRevenue || 0);
-        if (f.vatMethod === 'credit' || f.newSme || f.priorRevenue || f.withdraw < 100) document.getElementById('tc-more').open = true;
+        if (f.newSme || f.priorRevenue || f.withdraw < 100) document.getElementById('tc-more').open = true;
         sync();
         clearTimeout(timer);
         run();
     }
-    window.TATaxTool = { fill: fill, token: function () { return token ? token.value : ''; } };
+    // The figures now in the form, in the same shape as fill() takes (used by the assistant's follow-up questions).
+    function current() {
+        var body = input();
+        return {
+            lines: body.lines.filter(function (l) { return l.revenue > 0; }),
+            costMode: radio('costMode'), margin: Number(val('margin')),
+            costGoods: num(form.elements.costGoods), costStaff: num(form.elements.costStaff), costRent: num(form.elements.costRent),
+            costDep: num(form.elements.costDep), costOther: num(form.elements.costOther),
+            invoiced: body.invoicedCostPercent, vatMethod: body.vatCredit ? 'credit' : 'auto', outputVat: 10,
+            priceIncludesVat: body.priceIncludesVat, vatInvoiced: body.vatInvoicedCostPercent, inputVat: body.inputVatPercent,
+            withdraw: body.withdrawPercent, newSme: body.newSmeExemption, priorRevenue: body.priorYearRevenue || 0
+        };
+    }
+    window.TATaxTool = { fill: fill, current: current, industries: function () {
+        return Array.prototype.map.call(linesBox.querySelector('select[name="code"]').options, function (o) { return { code: o.value, label: o.textContent }; });
+    }, token: function () { return token ? token.value : ''; } };
 
     // ?f=<base64url JSON>: link from TA Portal (Trợ lý AI thuế → history) that reopens the figures the assistant filled.
     (function fromLink() {
@@ -311,14 +365,16 @@
         } catch (e) { return; }
         function num(v, lo, hi) { v = Number(v); return isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : lo; }
         if (!f || !Array.isArray(f.lines) || !f.lines.length) return;
-        var codes = Array.prototype.map.call(linesBox.querySelector('select').options, function (o) { return o.value; });
+        var codes = Array.prototype.map.call(linesBox.querySelector('select[name="code"]').options, function (o) { return o.value; });
         var big = 1e13;
         var clean = {
-            lines: f.lines.filter(function (l) { return l && codes.indexOf(l.code) >= 0; }).slice(0, 6).map(function (l) { return { code: l.code, revenue: num(l.revenue, 0, big) }; }),
+            lines: f.lines.filter(function (l) { return l && codes.indexOf(l.code) >= 0; }).slice(0, 6).map(function (l) { return { code: l.code, revenue: num(l.revenue, 0, big), vat: l.vat }; }),
             costMode: f.costMode === 'detail' ? 'detail' : 'margin', margin: num(f.margin, 0, 60),
             costGoods: num(f.costGoods, 0, big), costStaff: num(f.costStaff, 0, big), costRent: num(f.costRent, 0, big), costDep: num(f.costDep, 0, big), costOther: num(f.costOther, 0, big),
             invoiced: num(f.invoiced, 0, 100), vatMethod: f.vatMethod === 'credit' ? 'credit' : 'direct', outputVat: [10, 8, 5].indexOf(Number(f.outputVat)) >= 0 ? Number(f.outputVat) : 10,
-            withdraw: num(f.withdraw, 0, 100), newSme: f.newSme === true, priorRevenue: f.priorRevenue ? num(f.priorRevenue, 0, big) : 0
+            withdraw: num(f.withdraw, 0, 100), newSme: f.newSme === true, priorRevenue: f.priorRevenue ? num(f.priorRevenue, 0, big) : 0,
+            priceIncludesVat: f.priceIncludesVat !== false, vatInvoiced: f.vatInvoiced != null ? num(f.vatInvoiced, 0, 100) : null,
+            inputVat: [10, 8, 5].indexOf(Number(f.inputVat)) >= 0 ? Number(f.inputVat) : 10
         };
         if (!clean.lines.length) return;
         fill(clean);

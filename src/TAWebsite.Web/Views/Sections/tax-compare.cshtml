@@ -40,12 +40,14 @@ else
         <fieldset class="tc-box">
             <legend>Ngành nghề & doanh thu dự kiến trong năm</legend>
             <p class="tc-help">Doanh thu là tổng tiền thu từ khách trong năm. Kinh doanh nhiều ngành thì thêm từng dòng.</p>
+            <div class="tc-line tc-line-head" aria-hidden="true"><span>Nhóm ngành</span><span>Doanh thu năm</span><span title="Thuế suất GTGT khi bán ra, dùng cho doanh nghiệp kê khai khấu trừ">GTGT bán ra</span><span></span></div>
             <div id="tc-lines">
                 <div class="tc-line">
                     <select name="code" aria-label="Nhóm ngành">
                         @foreach (var i in rates.Industries) {<option value="@i.Code">@i.Label</option>}
                     </select>
                     <div class="tc-money"><input name="revenue" inputmode="numeric" aria-label="Doanh thu năm" placeholder="0" value="2.000.000.000" /><span>đ</span></div>
+                    <select name="vat" class="tc-vat" aria-label="Thuế suất GTGT bán ra (doanh nghiệp khấu trừ)"><option value="10">10%</option><option value="8">8%</option><option value="5">5%</option><option value="0">0%</option><option value="-1">Không chịu thuế</option></select>
                     <button type="button" class="tc-remove" aria-label="Xóa dòng" hidden>×</button>
                 </div>
             </div>
@@ -76,16 +78,31 @@ else
             <p class="tc-help">Chi phí không có hóa đơn (hoặc khoản từ 5 triệu trả bằng tiền mặt) không được trừ khi tính thuế theo lợi nhuận.</p>
         </fieldset>
 
+        <fieldset class="tc-box tc-vatbox" id="tc-vatbox">
+            <legend>Thuế GTGT nếu là doanh nghiệp</legend>
+            <p class="tc-vat-status" id="tc-vat-status">Công cụ tự xác định cách tính thuế GTGT theo doanh thu: từ @TaxCompare.Short(rates.VatCreditRevenue)/năm trở lên doanh nghiệp bắt buộc kê khai khấu trừ.</p>
+            <label class="tc-check" id="tc-vat-voluntary" hidden><input type="checkbox" name="vatCredit" /> Đăng ký tự nguyện kê khai khấu trừ thuế GTGT</label>
+            <div id="tc-vat-credit">
+                <span class="tc-field">Số tiền thu từ khách ở ô doanh thu</span>
+                <div class="tc-seg small" role="radiogroup" aria-label="Doanh thu đã gồm thuế GTGT chưa">
+                    <label><input type="radio" name="vatPrice" value="incl" checked /><span>Đã gồm thuế GTGT</span></label>
+                    <label><input type="radio" name="vatPrice" value="excl" /><span>Chưa gồm, cộng thuế vào giá</span></label>
+                </div>
+                <p class="tc-help">Thuế suất bán ra chọn ở từng dòng ngành phía trên (10%, 8%, 5%, 0% hoặc không chịu thuế).</p>
+                <label class="tc-field">Phần chi phí mua vào có hóa đơn GTGT (được khấu trừ thuế đầu vào)
+                    <span class="tc-range"><input type="range" name="vatInvoiced" min="0" max="100" step="5" value="80" /><output id="tc-vatinv-out">80%</output></span>
+                </label>
+                <p class="tc-help">Hàng hóa, nguyên vật liệu, dịch vụ mua của doanh nghiệp thường có hóa đơn GTGT; lương, bảo hiểm, tiền trả cho cá nhân thì không. Không vượt quá phần chi phí có hóa đơn ở trên. Nhập chi phí chi tiết thì công cụ tự gợi ý tỷ lệ này.</p>
+                <label class="tc-field">Thuế suất GTGT phổ biến của hàng mua vào
+                    <select name="inputVat"><option value="10">10%</option><option value="8">8%</option><option value="5">5%</option></select>
+                </label>
+            </div>
+        </fieldset>
+
         <details class="tc-box tc-more" id="tc-more">
             <summary>Thông tin thêm (doanh nghiệp, chi phí kế toán)</summary>
-            <label class="tc-field">Doanh thu năm trước của doanh nghiệp<span class="tc-money"><input name="priorRevenue" inputmode="numeric" placeholder="Bằng năm nay" /><span>đ</span></span></label>
+            <label class="tc-field">Doanh thu năm trước của doanh nghiệp (dùng để xác định cách tính thuế GTGT và miễn TNDN)<span class="tc-money"><input name="priorRevenue" inputmode="numeric" placeholder="Bằng năm nay" /><span>đ</span></span></label>
             <label class="tc-check"><input type="checkbox" name="newSme" /> Doanh nghiệp nhỏ và vừa mới thành lập, đủ điều kiện miễn thuế TNDN 3 năm đầu</label>
-            <label class="tc-field">Cách kê khai thuế GTGT của doanh nghiệp
-                <select name="vatMethod"><option value="direct">Trực tiếp (theo tỷ lệ trên doanh thu)</option><option value="credit">Khấu trừ</option></select>
-            </label>
-            <label class="tc-field" data-vat-credit hidden>Thuế suất GTGT đầu ra
-                <select name="outputVat"><option value="10">10%</option><option value="8">8%</option><option value="5">5%</option></select>
-            </label>
             <label class="tc-field">Phần lợi nhuận sau thuế doanh nghiệp chia cho chủ
                 <span class="tc-range"><input type="range" name="withdraw" min="0" max="100" step="10" value="100" /><output id="tc-withdraw-out">100%</output></span>
             </label>

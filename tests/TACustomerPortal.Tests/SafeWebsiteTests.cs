@@ -1043,21 +1043,27 @@ public sealed class SafeWebsiteTests
         Assert.Equal(0.005m, rates.Industries.Single(i => i.Code == "hang-hoa").Pit);
 
         // Bán hàng 2 tỷ, lãi 5% (100 triệu): theo doanh thu (2 tỷ − 1 tỷ) × 0,5% = 5 triệu; theo lợi nhuận 100 triệu × 15% = 15 triệu.
-        var r = TAWebsite.Core.Tools.TaxCompare.Compute(TaxIn(1_900_000_000m, ("hang-hoa", 2_000_000_000m)), rates);
+        // Doanh nghiệp có doanh thu năm trước dưới 1 tỷ: GTGT trực tiếp 1% và miễn TNDN.
+        var r = TAWebsite.Core.Tools.TaxCompare.Compute(TaxIn(1_900_000_000m, ("hang-hoa", 2_000_000_000m)) with { PriorYearRevenue = 900_000_000m }, rates);
         var s = r.Scenarios.ToDictionary(x => x.Key);
         Assert.Equal(20_000_000m, s["hkd-revenue"].Vat);
         Assert.Equal(5_000_000m, s["hkd-revenue"].IncomeTax);
         Assert.Equal(15_000_000m, s["hkd-income"].IncomeTax);
-        Assert.Equal(15_000_000m, s["dn-profit"].IncomeTax);          // 15% (doanh thu ≤ 3 tỷ)
-        Assert.Equal(3_250_000m, s["dn-profit"].DividendTax);         // (100 − 20 − 15) triệu × 5%
-        Assert.Equal(6_000_000m, s["dn-revenue"].IncomeTax);          // 2 tỷ × 0,3%
+        Assert.Equal("direct", r.DnVat!.Method);                      // năm trước dưới 1 tỷ: trực tiếp
+        Assert.Equal(20_000_000m, s["dn-profit"].Vat);
+        Assert.Equal(0m, s["dn-profit"].IncomeTax);                   // năm trước dưới 1 tỷ: miễn TNDN
+        Assert.Equal(4_000_000m, s["dn-profit"].DividendTax);         // (100 − 20 GTGT) triệu × 5%
         Assert.Equal(75_000_000m, s["hkd-revenue"].OwnerNet);
+        r = TAWebsite.Core.Tools.TaxCompare.Compute(TaxIn(1_900_000_000m, ("hang-hoa", 2_000_000_000m)), rates);
         Assert.Equal("hkd-revenue", r.Best);
         Assert.Equal(33_333_333m, r.BreakEven!.Profit);
 
         // Dịch vụ 2 tỷ, lãi 5%: theo doanh thu 20 triệu > theo lợi nhuận 15 triệu; hòa vốn ở lợi nhuận 133 triệu.
+        // Doanh nghiệp khấu trừ: 80% chi phí có hóa đơn GTGT nên GTGT phải nộp thấp hơn 5% doanh thu của hộ, nên doanh nghiệp có lợi nhất.
         r = TAWebsite.Core.Tools.TaxCompare.Compute(TaxIn(1_900_000_000m, ("dich-vu", 2_000_000_000m)), rates);
-        Assert.Equal("hkd-income", r.Best);
+        s = r.Scenarios.ToDictionary(x => x.Key);
+        Assert.True(s["hkd-income"].OwnerNet > s["hkd-revenue"].OwnerNet);
+        Assert.Equal("dn-profit", r.Best);
         Assert.Equal(133_333_333m, r.BreakEven!.Profit);
         Assert.Equal(6.7m, r.BreakEven.MarginPercent);
 
@@ -1070,6 +1076,8 @@ public sealed class SafeWebsiteTests
         Assert.All(r.Scenarios.Where(x => x.Key.StartsWith("hkd")), x => Assert.Equal(0m, x.TotalTax));
         Assert.All(r.Scenarios.Where(x => x.Key.StartsWith("dn")), x => Assert.Equal(0m, x.IncomeTax));
         Assert.True(r.Scenarios.Single(x => x.Key == "dn-profit").Vat > 0); // doanh nghiệp vẫn nộp GTGT
+        Assert.Equal("direct", r.DnVat!.Method);                           // dưới 1 tỷ: trực tiếp
+        Assert.Equal(45_000_000m, r.Scenarios.Single(x => x.Key == "dn-profit").Vat); // 900 triệu × 5%
 
         // Trên 3 tỷ: hộ bắt buộc theo lợi nhuận 17%, doanh nghiệp 17% và không được theo % doanh thu.
         r = TAWebsite.Core.Tools.TaxCompare.Compute(TaxIn(4_500_000_000m, ("san-xuat", 5_000_000_000m)), rates);
@@ -1077,7 +1085,7 @@ public sealed class SafeWebsiteTests
         Assert.False(s["hkd-revenue"].Available);
         Assert.False(s["dn-revenue"].Available);
         Assert.Equal(85_000_000m, s["hkd-income"].IncomeTax);
-        Assert.Equal(85_000_000m, s["dn-profit"].IncomeTax);
+        Assert.Equal("credit", s["dn-profit"].VatMethod);
         Assert.Null(r.BreakEven);
 
         // Chi phí không có hóa đơn không được trừ; miễn thuế doanh nghiệp mới thành lập.
@@ -1086,6 +1094,40 @@ public sealed class SafeWebsiteTests
         Assert.Equal(157_500_000m, r.Scenarios.Single(x => x.Key == "hkd-income").IncomeTax); // (2 tỷ − 950 triệu) × 15%
         Assert.Equal(0m, r.Scenarios.Single(x => x.Key == "dn-profit").IncomeTax);
         Assert.Equal(21, r.Chart.Count);
+
+        // Ví dụ của chủ dự án: hàng hóa 2 tỷ + dịch vụ 100 triệu, lãi 10%, chi phí có hóa đơn 85%, 80% chi phí có hóa đơn GTGT 10%.
+        // Doanh nghiệp từ 1 tỷ bắt buộc khấu trừ: đầu ra 2,1 tỷ × 10/110 = 190.909.091; đầu vào 1,89 tỷ × 80% × 10/110 = 137.454.545.
+        r = TAWebsite.Core.Tools.TaxCompare.Compute(TaxIn(1_890_000_000m, ("hang-hoa", 2_000_000_000m), ("dich-vu", 100_000_000m)) with { InvoicedCostPercent = 85 }, rates);
+        s = r.Scenarios.ToDictionary(x => x.Key);
+        Assert.Equal(25_000_000m, s["hkd-revenue"].Vat);              // hộ: 2 tỷ × 1% + 100 triệu × 5%
+        Assert.Equal(6_285_714m, s["hkd-revenue"].IncomeTax);
+        Assert.Equal(74_025_000m, s["hkd-income"].IncomeTax);         // (2,1 tỷ − 1,6065 tỷ) × 15%
+        Assert.Equal("credit", r.DnVat!.Method);
+        Assert.True(r.DnVat.Mandatory);
+        Assert.Equal(190_909_091m, s["dn-profit"].VatOutput);
+        Assert.Equal(137_454_545m, s["dn-profit"].VatInput);
+        Assert.Equal(53_454_546m, s["dn-profit"].Vat);
+        Assert.Equal(66_006_818m, s["dn-profit"].IncomeTax);          // (1.909.090.909 − 1.469.045.455) × 15%
+        Assert.Equal(4_526_932m, s["dn-profit"].DividendTax);
+        Assert.Equal(86_011_704m, s["dn-profit"].OwnerNet);
+        Assert.Contains("bắt buộc", r.DnVat.Text);
+        // Không lấy được hóa đơn GTGT đầu vào thì nộp GTGT trên toàn bộ đầu ra.
+        var none = TAWebsite.Core.Tools.TaxCompare.Compute(TaxIn(1_890_000_000m, ("hang-hoa", 2_000_000_000m), ("dich-vu", 100_000_000m)) with { InvoicedCostPercent = 85, VatInvoicedCostPercent = 0 }, rates);
+        Assert.Equal(190_909_091m, none.Scenarios.Single(x => x.Key == "dn-profit").Vat);
+        // Hóa đơn GTGT không vượt phần chi phí có hóa đơn; giá cộng thêm thuế thì khách trả thêm phần đầu ra.
+        var capped = TAWebsite.Core.Tools.TaxCompare.Compute(TaxIn(1_890_000_000m, ("hang-hoa", 2_100_000_000m)) with { InvoicedCostPercent = 50, VatInvoicedCostPercent = 100, PriceIncludesVat = false }, rates);
+        var c = capped.Scenarios.Single(x => x.Key == "dn-profit");
+        Assert.Equal(210_000_000m, c.VatOutput);                      // 2,1 tỷ × 10%
+        Assert.Equal(85_909_091m, c.VatInput);                        // 1,89 tỷ × 50% × 10/110
+        Assert.Equal(2_100_000_000m + 210_000_000m - 1_890_000_000m - c.TotalTax, c.OwnerNet);
+        // Hàng không chịu thuế GTGT: không có đầu ra, đầu vào không được khấu trừ.
+        var exempt = TAWebsite.Core.Tools.TaxCompare.Compute(new TAWebsite.Core.Tools.TaxInput { Lines = [new("hang-hoa", 2_000_000_000m) { Vat = -1 }], Cost = 1_800_000_000m }, rates);
+        Assert.Equal(0m, exempt.Scenarios.Single(x => x.Key == "dn-profit").Vat);
+        Assert.Equal(0m, exempt.Scenarios.Single(x => x.Key == "dn-profit").VatInput);
+        // Dưới 1 tỷ có thể tự nguyện khấu trừ.
+        var voluntary = TAWebsite.Core.Tools.TaxCompare.Compute(TaxIn(700_000_000m, ("hang-hoa", 880_000_000m)) with { VatCredit = true }, rates);
+        Assert.Equal("credit", voluntary.DnVat!.Method);
+        Assert.False(voluntary.DnVat.Mandatory);
 
         // Dữ liệu lạ không làm hỏng phép tính.
         r = TAWebsite.Core.Tools.TaxCompare.Compute(TaxIn(-5, ("khong-co", 1_000_000m), (null!, 5m), ("hang-hoa", -1m)), rates);
@@ -1159,6 +1201,7 @@ public sealed class SafeWebsiteTests
              "costDep":0,"costOther":0,"invoicedPercent":83,"vatMethod":"credit","outputVat":7,"withdrawPercent":44,"newSme":false,"priorRevenue":null}
             """;
         var a = TAWebsite.Core.Tools.TaxAssistantPrompt.Parse(json, industries)!;
+        Assert.Empty(a.Questions);
         Assert.True(a.OnTopic);
         var form = a.Form!;
         Assert.Equal(new TAWebsite.Core.Tools.TaxLine("hang-hoa", 2_500_000_000m), Assert.Single(form.Lines)); // same industry merged, unknown and negative dropped
@@ -1168,6 +1211,30 @@ public sealed class SafeWebsiteTests
         Assert.Equal(40, form.Withdraw);
         Assert.Equal(10, form.OutputVat);
         Assert.Equal("credit", form.VatMethod);
+        Assert.True(form.PriceIncludesVat);
+        Assert.Equal(80, form.VatInvoiced);
+
+        // Missing figures come back as questions (known fields only, each once, at most 5); VAT-invoice share never above the invoiced share.
+        var asked = TAWebsite.Core.Tools.TaxAssistantPrompt.Parse("""
+            {"onTopic":true,"reply":"Đã điền","assumptions":[],"questions":[{"field":"vatInvoiced","question":"Bao nhiêu phần chi phí có hóa đơn GTGT?"},
+             {"field":"vatInvoiced","question":"lặp"},{"field":"hack","question":"x"},{"field":"outputVat","question":"Hàng bán ra chịu thuế suất bao nhiêu?"},
+             {"field":"cost","question":"Lãi bao nhiêu?"},{"field":"invoiced","question":"a"},{"field":"priorRevenue","question":"b"},{"field":"withdraw","question":"c"}],
+             "lines":[{"code":"dich-vu","revenue":1500000000,"vat":8}],"costMode":"margin","marginPercent":20,"invoicedPercent":60,"vatMethod":"auto",
+             "priceIncludesVat":false,"vatInvoicedPercent":90,"inputVat":5,"withdrawPercent":100,"newSme":false,"priorRevenue":null}
+            """, industries)!;
+        Assert.Equal(["vatInvoiced", "outputVat", "cost", "invoiced", "priorRevenue"], asked.Questions.Select(q => q.Field));
+        Assert.Equal(8m, asked.Form!.Lines[0].Vat);
+        Assert.False(asked.Form.PriceIncludesVat);
+        Assert.Equal(60, asked.Form.VatInvoiced);
+        Assert.Equal(5, asked.Form.InputVat);
+        Assert.Equal("auto", asked.Form.VatMethod);
+        Assert.True(asked.Form.ToInput(0, 0).PriceIncludesVat is false);
+        var noRevenue = TAWebsite.Core.Tools.TaxAssistantPrompt.Parse("""{"onTopic":true,"reply":"Bạn bán gì?","assumptions":[],"questions":[],"lines":[]}""", industries)!;
+        Assert.Null(noRevenue.Form);
+        Assert.Equal("revenue", Assert.Single(noRevenue.Questions).Field);
+        var schema = System.Text.Json.JsonSerializer.Serialize(TAWebsite.Core.Tools.TaxAssistantPrompt.Schema(industries));
+        Assert.Contains("\"questions\"", schema);
+        Assert.Contains("\"vatInvoicedPercent\"", schema);
 
         var off = TAWebsite.Core.Tools.TaxAssistantPrompt.Parse("""{"onTopic":false,"reply":"Trợ lý chỉ giúp điền công cụ thuế.","assumptions":[],"lines":[]}""", industries)!;
         Assert.False(off.OnTopic);
@@ -1184,7 +1251,8 @@ public sealed class SafeWebsiteTests
         var model = new FakeTaxAssistantModel("""
             {"onTopic":true,"reply":"Tôi đã điền: tạp hóa 2,4 tỷ/năm, lãi 12%.","assumptions":["Doanh thu 200 triệu/tháng × 12"],"lines":[{"code":"hang-hoa","revenue":2400000000}],
              "costMode":"margin","marginPercent":12,"costGoods":null,"costStaff":null,"costRent":null,"costDep":null,"costOther":null,"invoicedPercent":100,
-             "vatMethod":"direct","outputVat":10,"withdrawPercent":100,"newSme":false,"priorRevenue":null}
+             "vatMethod":"direct","outputVat":10,"withdrawPercent":100,"newSme":false,"priorRevenue":null,
+             "questions":[{"field":"vatInvoiced","question":"Hàng nhập về có lấy được hóa đơn GTGT không, khoảng bao nhiêu phần trăm?"}]}
             """);
         await using var f = SiteFactory(new MemoryReader(), s =>
         {
@@ -1221,6 +1289,7 @@ public sealed class SafeWebsiteTests
         Assert.Equal(HttpStatusCode.OK, ask.Status);
         Assert.Equal("hang-hoa", ask.Json["form"]!["lines"]![0]!["code"]!.GetValue<string>());
         Assert.Equal(12, ask.Json["form"]!["margin"]!.GetValue<int>());
+        Assert.Equal("vatInvoiced", ask.Json["questions"]![0]!["field"]!.GetValue<string>());
         Assert.Equal(0, ask.Json["remaining"]!.GetValue<int>());
         Assert.Equal("test-key", model.LastKey);
         Assert.Contains("<mo_ta>", model.LastUser);
@@ -1232,6 +1301,7 @@ public sealed class SafeWebsiteTests
         Assert.Equal(2_400_000_000m, used.Revenue);
         Assert.Contains("\"code\":\"hang-hoa\"", used.FormJson); // kept for "Mở trong công cụ" in TA Portal
         Assert.Contains("Giả định: Doanh thu 200 triệu/tháng", used.Reply);
+        Assert.Contains("Hỏi thêm: Hàng nhập về", used.Reply);
         var link = TAWebsite.Core.Tools.TaxAssistantLink.Query(used.FormJson!);
         Assert.StartsWith("/cong-cu/so-sanh-thue?f=", link);
         var b64 = link[(link.IndexOf("f=") + 2)..link.IndexOf('#')].Replace('-', '+').Replace('_', '/');

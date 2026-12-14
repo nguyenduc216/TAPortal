@@ -7,7 +7,9 @@ namespace TAWebsite.Core.Tools;
 // business (hộ kinh doanh) or an enterprise with revenue up to about 10 tỷ, so the visitor can compare them.
 // Legal basis (12/2026): Luật Thuế TNCN 109/2025/QH15 + NĐ 68/2026/NĐ-CP as amended by NĐ 141/2026/NĐ-CP (threshold 1 tỷ),
 // Luật Thuế TNDN 67/2025/QH15 + NĐ 320/2025/NĐ-CP (15% / 17% / 20%, % of revenue when costs cannot be determined,
-// exemption up to 1 tỷ added by NĐ 141/2026), Luật Thuế GTGT 48/2024/QH15 (direct-method rates).
+// exemption up to 1 tỷ added by NĐ 141/2026), Luật Thuế GTGT 48/2024/QH15: a household always pays VAT by the direct method on
+// revenue; an enterprise with yearly revenue from 1 tỷ must use the credit method (Điều 12.2a: output VAT − input VAT on VAT
+// invoices), below it the direct method unless it registers for the credit method voluntarily (Điều 12.2b, 13.2a1).
 // Every rate and threshold comes from the section content (editable in TA Portal), so a change of law needs no deploy.
 public static class TaxCompare
 {
@@ -37,7 +39,8 @@ public static class TaxCompare
             CitLow = Pct(c["citLow"], 0.15m),
             CitMid = Pct(c["citMid"], 0.17m),
             CitStandard = Pct(c["citStandard"], 0.20m),
-            DividendRate = Pct(c["dividendRate"], 0.05m)
+            DividendRate = Pct(c["dividendRate"], 0.05m),
+            VatCreditRevenue = Money(c["vatCreditRevenue"], 1_000_000_000m)
         };
     }
 
@@ -50,7 +53,9 @@ public static class TaxCompare
         var scenarios = Scenarios(input, rates, lines, revenue, cost, deductible);
         // CIT as % of revenue applies only when costs cannot be determined: shown for reference, never recommended.
         var best = scenarios.Where(s => s.Available && s.Key != DnRevenue).OrderByDescending(s => s.OwnerNet).ThenBy(s => s.TotalTax).FirstOrDefault();
-        return new TaxResult(revenue, cost, deductible, revenue - cost, scenarios, best?.Key, BreakEven(rates, lines, revenue), Chart(input, rates, lines, revenue));
+        var vat = DnVat(input, rates, lines, cost, deductible);
+        return new TaxResult(revenue, cost, deductible, revenue - cost, scenarios, best?.Key, BreakEven(rates, lines, revenue), Chart(input, rates, lines, revenue),
+            new DnVatMethod(vat.Credit ? "credit" : "direct", vat.Mandatory, vat.BaseRevenue, rates.VatCreditRevenue, vat.Output, vat.Input, vat.Payable, vat.Carry, vat.Status));
     }
 
     private static List<Scenario> Scenarios(TaxInput input, TaxRates rates, IReadOnlyList<RevenueLine> lines, decimal revenue, decimal cost, decimal deductible)
@@ -88,62 +93,107 @@ public static class TaxCompare
             list.Add(Make(HkdIncome, "Hộ kinh doanh – thuế theo lợi nhuận", null, revenue, cost, hkdVat, pit, 0, Clamp(input.HkdBookkeepingCost, 0, MaxRevenue), notes));
         }
 
-        // Enterprise: VAT by the chosen method (no 1 tỷ threshold for VAT), CIT exemption, dividend tax when profit is withdrawn.
+        // Enterprise: VAT by the method its revenue requires (credit from 1 tỷ, see DnVat), CIT exemption, dividend tax when profit is withdrawn.
         var dnCompliance = Clamp(input.DnComplianceCost, 0, MaxRevenue);
-        decimal dnVat;
-        var vatNote = "";
-        if (input.VatCredit)
-        {
-            var r = Clamp(input.OutputVatPercent, 0, 20) / 100m;
-            dnVat = Round(Math.Max(0, revenue - deductible) * r / (1 + r));
-            vatNote = $"Thuế GTGT khấu trừ {Pct(r)}, ước tính trên phần giá trị tăng thêm (doanh thu − chi phí có hóa đơn).";
-        }
-        else
-        {
-            dnVat = Round(lines.Sum(l => l.Revenue * l.Rate.Vat));
-            vatNote = "Thuế GTGT trực tiếp theo tỷ lệ ngành trên toàn bộ doanh thu.";
-        }
-        var priorRevenue = input.PriorYearRevenue is decimal p && p >= 0 ? p : revenue;
+        var v = DnVat(input, rates, lines, cost, deductible);
+        var priorRevenue = input.PriorYearRevenue is decimal p && p >= 0 ? p : v.RevenueEx;
         string? exemption = priorRevenue <= rates.CitExemptRevenue
             ? $"Doanh thu năm trước từ {Ty(rates.CitExemptRevenue)} trở xuống: miễn thuế TNDN."
             : input.NewSmeExemption ? "Doanh nghiệp nhỏ và vừa mới thành lập đủ điều kiện: miễn thuế TNDN 3 năm đầu." : null;
         var withdraw = Clamp(input.WithdrawPercent, 0, 100) / 100m;
 
-        // 3. Doanh nghiệp – TNDN theo lợi nhuận.
+        // 3. Doanh nghiệp – TNDN theo lợi nhuận: (revenue − deductible costs − compliance), both without the VAT that is credited.
         {
-            var notes = new List<string> { vatNote };
-            var rate = revenue <= rates.CitLowCap ? rates.CitLow : revenue <= rates.CitMidCap ? rates.CitMid : rates.CitStandard;
-            var profit = Math.Max(0, revenue - deductible - dnCompliance);
+            var notes = new List<string>(v.Notes);
+            var rate = v.RevenueEx <= rates.CitLowCap ? rates.CitLow : v.RevenueEx <= rates.CitMidCap ? rates.CitMid : rates.CitStandard;
+            var profit = Math.Max(0, v.RevenueEx - v.DeductibleEx - dnCompliance);
             var cit = exemption is null ? Round(profit * rate) : 0;
             notes.Add(exemption ?? $"Thuế suất TNDN {Pct(rate)} trên lợi nhuận.");
-            var dividend = Round(Math.Max(0, revenue - cost - dnCompliance - dnVat - cit) * withdraw * rates.DividendRate);
+            var dividend = Round(Math.Max(0, v.Profit - dnCompliance - cit) * withdraw * rates.DividendRate);
             if (dividend > 0) notes.Add($"Thuế TNCN {Pct(rates.DividendRate)} khi rút lợi nhuận về chủ sở hữu.");
             notes.Add("Phải lập báo cáo tài chính năm.");
-            list.Add(Make(DnProfit, "Doanh nghiệp – thuế TNDN theo lợi nhuận", null, revenue, cost, dnVat, cit, dividend, dnCompliance, notes));
+            list.Add(Make(DnProfit, "Doanh nghiệp – thuế TNDN theo lợi nhuận", null, revenue, cost, v.Payable, cit, dividend, dnCompliance, notes, v));
         }
 
         // 4. Doanh nghiệp – TNDN theo % doanh thu (revenue ≤ 3 tỷ, only when costs cannot be determined).
         {
-            var notes = new List<string> { vatNote };
-            string? reason = revenue > rates.CitLowCap ? $"Chỉ áp dụng cho doanh nghiệp có doanh thu năm từ {Ty(rates.CitLowCap)} trở xuống." : null;
-            var cit = reason is null && exemption is null ? Round(lines.Sum(l => l.Revenue * l.Rate.Cit)) : 0;
+            var notes = new List<string>(v.Notes);
+            string? reason = v.RevenueEx > rates.CitLowCap ? $"Chỉ áp dụng cho doanh nghiệp có doanh thu năm từ {Ty(rates.CitLowCap)} trở xuống." : null;
+            var cit = reason is null && exemption is null ? Round(v.LineRevenue.Sum(l => l.Revenue * l.Line.Rate.Cit)) : 0;
             if (exemption is not null) notes.Add(exemption);
             notes.Add("Chỉ áp dụng khi không xác định được chi phí; không được tự chọn vì thấy số thuế thấp hơn.");
             notes.Add("Không bắt buộc lập báo cáo tài chính (Thông tư 58/2026/TT-BTC).");
-            var dividend = reason is null ? Round(Math.Max(0, revenue - cost - dnCompliance - dnVat - cit) * withdraw * rates.DividendRate) : 0;
-            list.Add(Make(DnRevenue, "Doanh nghiệp – thuế TNDN theo % doanh thu", reason, revenue, cost, dnVat, cit, dividend, dnCompliance, notes));
+            var dividend = reason is null ? Round(Math.Max(0, v.Profit - dnCompliance - cit) * withdraw * rates.DividendRate) : 0;
+            list.Add(Make(DnRevenue, "Doanh nghiệp – thuế TNDN theo % doanh thu", reason, revenue, cost, v.Payable, cit, dividend, dnCompliance, notes, v));
         }
         return list;
     }
 
     private static Scenario Make(string key, string name, string? reason, decimal revenue, decimal cost, decimal vat, decimal incomeTax, decimal dividendTax,
-        decimal compliance, List<string> notes)
+        decimal compliance, List<string> notes, DnVatCalc? dn = null)
     {
         var total = vat + incomeTax + dividendTax;
-        var net = revenue - cost - total - compliance;
+        // Money the owner keeps: what customers paid (plus the VAT added on top of the price, if so) − costs − taxes − compliance.
+        var net = (dn?.CashIn ?? revenue) - cost - total - compliance;
         return new Scenario(key, name, reason is null, reason, vat, incomeTax, dividendTax, compliance, total,
-            revenue > 0 ? Math.Round(total / revenue * 100, 2) : 0, net, notes);
+            revenue > 0 ? Math.Round(total / revenue * 100, 2) : 0, net, notes,
+            dn is null ? "direct" : dn.Credit ? "credit" : "direct", dn?.Output ?? 0, dn?.Input ?? 0, dn?.Carry ?? 0);
     }
+
+    // VAT of the enterprise options. Method: credit when the yearly revenue (last year's when given, else this year's without VAT)
+    // reaches VatCreditRevenue, or when the visitor registers for it voluntarily; direct otherwise.
+    // Credit: output VAT of each line at its rate (rate −1 = not subject to VAT) − input VAT on the share of costs bought with VAT
+    // invoices (never more than the share with valid invoices), the input VAT shared out to taxable revenue only. The recovered input
+    // VAT is not a cost and the output VAT is not revenue for CIT. Direct: industry rate × revenue, and the VAT is a cost for CIT.
+    private static DnVatCalc DnVat(TaxInput input, TaxRates rates, IReadOnlyList<RevenueLine> lines, decimal cost, decimal deductible)
+    {
+        var revenue = lines.Sum(l => l.Revenue);
+        var included = input.PriceIncludesVat;
+        decimal Ex(RevenueLine l) => included && l.OutVat > 0 ? Round(l.Revenue / (1 + l.OutVat)) : l.Revenue;
+        var exLines = lines.Select(l => (Line: l, Revenue: Ex(l))).ToList();
+        var revenueEx = exLines.Sum(l => l.Revenue);
+        var hasPrior = input.PriorYearRevenue is decimal p && p >= 0;
+        var baseRevenue = hasPrior ? input.PriorYearRevenue!.Value : revenueEx;
+        var mandatory = baseRevenue >= rates.VatCreditRevenue;
+        var which = hasPrior ? "Doanh thu năm trước" : "Doanh thu năm";
+        var notes = new List<string>();
+
+        if (!mandatory && !input.VatCredit)
+        {
+            var direct = Round(lines.Sum(l => l.Revenue * l.Rate.Vat));
+            notes.Add($"Doanh thu dưới {Ty(rates.VatCreditRevenue)}: thuế GTGT trực tiếp theo tỷ lệ ngành trên doanh thu.");
+            var status = $"{which} khoảng {Ty(baseRevenue)}, dưới {Ty(rates.VatCreditRevenue)}: doanh nghiệp tính thuế GTGT trực tiếp theo tỷ lệ trên doanh thu. " +
+                "Nếu mua vào nhiều hàng hóa, dịch vụ có hóa đơn GTGT, bạn có thể đăng ký tự nguyện khấu trừ để so sánh.";
+            return new(false, false, baseRevenue, direct, 0, 0, 0, revenue, revenue - cost - direct, deductible + direct, revenue,
+                exLines.Select(l => (l.Line, l.Line.Revenue)).ToList(), notes, status);
+        }
+
+        var output = included
+            ? exLines.Sum(l => l.Line.Revenue - l.Revenue)
+            : Round(lines.Sum(l => l.Revenue * Math.Max(0, l.OutVat)));
+        var share = Math.Min(Clamp(input.VatInvoicedCostPercent, 0, 100), Clamp(input.InvoicedCostPercent, 0, 100)) / 100m;
+        var rin = Clamp(input.InputVatPercent, 0, 20) / 100m;
+        var inputVat = Round(cost * share * rin / (1 + rin));
+        var taxable = exLines.Where(l => l.Line.OutVat >= 0).Sum(l => l.Revenue);
+        var credited = revenueEx > 0 ? Round(inputVat * taxable / revenueEx) : 0;
+        var payable = Math.Max(0, output - credited);
+        var carry = Math.Max(0, credited - output);
+
+        notes.Add(mandatory
+            ? $"Doanh thu năm từ {Ty(rates.VatCreditRevenue)}: bắt buộc kê khai thuế GTGT khấu trừ (đầu ra − đầu vào)."
+            : "Tự nguyện kê khai thuế GTGT khấu trừ (đầu ra − đầu vào).");
+        if (credited < inputVat) notes.Add("Thuế đầu vào của phần doanh thu không chịu thuế GTGT không được khấu trừ.");
+        if (carry > 0) notes.Add($"Thuế đầu vào lớn hơn đầu ra {Vnd(carry)}: được chuyển sang kỳ sau (chưa tính vào số chủ nhận).");
+        if (!included && output > 0) notes.Add($"Giá bán cộng thêm thuế GTGT: khách trả thêm {Vnd(output)}, doanh nghiệp nộp lại phần chênh lệch.");
+        notes.Add("Hóa đơn mua vào từ 5 triệu phải thanh toán không dùng tiền mặt mới được khấu trừ.");
+        var text = mandatory
+            ? $"{which} khoảng {Ty(baseRevenue)}, từ {Ty(rates.VatCreditRevenue)} trở lên: doanh nghiệp bắt buộc kê khai thuế GTGT theo phương pháp khấu trừ (thuế đầu ra trừ thuế đầu vào trên hóa đơn GTGT mua vào)."
+            : $"{which} khoảng {Ty(baseRevenue)}, dưới {Ty(rates.VatCreditRevenue)}: bạn đã chọn tự nguyện kê khai khấu trừ.";
+        return new(true, mandatory, baseRevenue, payable, output, credited, carry, revenueEx, revenueEx - (cost - credited), Math.Max(0, deductible - credited),
+            included ? revenue : revenue + output, exLines, notes, text);
+    }
+
+    private static string Vnd(decimal v) => v.ToString("#,0", CultureInfo.GetCultureInfo("vi-VN")) + " đ";
 
     // Profit at which the two household methods cost the same PIT (only between the threshold and the revenue-method cap).
     private static BreakEven? BreakEven(TaxRates rates, IReadOnlyList<RevenueLine> lines, decimal revenue)
@@ -171,10 +221,12 @@ public static class TaxCompare
     private static List<RevenueLine> Normalize(TaxInput input, TaxRates rates)
     {
         var byCode = rates.Industries.ToDictionary(i => i.Code, StringComparer.OrdinalIgnoreCase);
+        // Output VAT of the line for the credit method: 10, 8, 5 or 0 (%), or −1 when the goods or services are not subject to VAT.
+        decimal OutVat(TaxLine l) => (l.Vat ?? input.OutputVatPercent) switch { 10 => 0.10m, 8 => 0.08m, 5 => 0.05m, 0 => 0m, -1 => -1m, _ => 0.10m };
         return (input.Lines ?? [])
             .Where(l => l.Code is not null && byCode.ContainsKey(l.Code) && l.Revenue > 0)
-            .GroupBy(l => byCode[l.Code!].Code)
-            .Select(g => new RevenueLine(byCode[g.Key], Clamp(g.Sum(x => x.Revenue), 0, MaxRevenue)))
+            .GroupBy(l => (byCode[l.Code!].Code, OutVat(l)))
+            .Select(g => new RevenueLine(byCode[g.Key.Code], Clamp(g.Sum(x => x.Revenue), 0, MaxRevenue), g.Key.Item2))
             .Take(12)
             .ToList();
     }
@@ -199,6 +251,8 @@ public static class TaxCompare
 
     private static string Pct(decimal rate) => (rate * 100).ToString("0.##", CultureInfo.GetCultureInfo("vi-VN")) + "%";
 
+    public static string Short(decimal amount) => Ty(amount);
+
     private static string Ty(decimal amount) => amount >= 1_000_000_000m
         ? (amount / 1_000_000_000m).ToString("0.##", CultureInfo.GetCultureInfo("vi-VN")) + " tỷ"
         : (amount / 1_000_000m).ToString("0.##", CultureInfo.GetCultureInfo("vi-VN")) + " triệu";
@@ -219,9 +273,13 @@ public sealed record TaxRates(IReadOnlyList<IndustryRate> Industries)
     public decimal CitMid { get; init; } = 0.17m;
     public decimal CitStandard { get; init; } = 0.20m;
     public decimal DividendRate { get; init; } = 0.05m;
+    public decimal VatCreditRevenue { get; init; } = 1_000_000_000m; // enterprise: credit method mandatory from this yearly revenue
 }
 
-public sealed record TaxLine(string? Code, decimal Revenue);
+public sealed record TaxLine(string? Code, decimal Revenue)
+{
+    public decimal? Vat { get; init; } // output VAT % for the credit method: 10, 8, 5, 0, or −1 = not subject to VAT; null = TaxInput.OutputVatPercent
+}
 
 public sealed record TaxInput
 {
@@ -232,19 +290,32 @@ public sealed record TaxInput
     public decimal DnComplianceCost { get; init; }         // accounting, digital signature, e-invoice, financial statements
     public decimal? PriorYearRevenue { get; init; }        // enterprise: revenue of the previous year (null: same as this year)
     public bool NewSmeExemption { get; init; }
-    public bool VatCredit { get; init; }
-    public decimal OutputVatPercent { get; init; } = 10;
+    public bool VatCredit { get; init; }                   // enterprise below the threshold registers for the credit method voluntarily
+    public decimal OutputVatPercent { get; init; } = 10;   // output VAT of lines that do not set their own
+    public bool PriceIncludesVat { get; init; } = true;    // the revenue entered is what customers pay, VAT included
+    public decimal VatInvoicedCostPercent { get; init; } = 80; // share of the costs bought with VAT invoices (input VAT credited)
+    public decimal InputVatPercent { get; init; } = 10;    // usual VAT rate on those purchases
     public decimal WithdrawPercent { get; init; } = 100;   // share of the after-tax profit paid to the owner
 }
 
-public sealed record RevenueLine(IndustryRate Rate, decimal Revenue);
+public sealed record RevenueLine(IndustryRate Rate, decimal Revenue, decimal OutVat = 0.10m);
+
+/// <summary>Enterprise VAT: Payable = Output − Input (credit) or the direct amount; RevenueEx/DeductibleEx are the CIT base, Profit the
+/// accounting profit before CIT and compliance, CashIn what customers pay.</summary>
+public sealed record DnVatCalc(bool Credit, bool Mandatory, decimal BaseRevenue, decimal Payable, decimal Output, decimal Input, decimal Carry,
+    decimal RevenueEx, decimal Profit, decimal DeductibleEx, decimal CashIn, IReadOnlyList<(RevenueLine Line, decimal Revenue)> LineRevenue,
+    IReadOnlyList<string> Notes, string Status);
+
+public sealed record DnVatMethod(string Method, bool Mandatory, decimal BaseRevenue, decimal Threshold, decimal Output, decimal Input, decimal Payable,
+    decimal Carry, string Text);
 
 public sealed record Scenario(string Key, string Name, bool Available, string? Reason, decimal Vat, decimal IncomeTax, decimal DividendTax,
-    decimal Compliance, decimal TotalTax, decimal EffectiveRate, decimal OwnerNet, IReadOnlyList<string> Notes);
+    decimal Compliance, decimal TotalTax, decimal EffectiveRate, decimal OwnerNet, IReadOnlyList<string> Notes,
+    string VatMethod = "direct", decimal VatOutput = 0, decimal VatInput = 0, decimal VatCarry = 0);
 
 public sealed record BreakEven(decimal Profit, decimal MarginPercent);
 
 public sealed record ChartPoint(int Margin, IReadOnlyDictionary<string, decimal?> Totals);
 
 public sealed record TaxResult(decimal Revenue, decimal Cost, decimal DeductibleCost, decimal Profit, IReadOnlyList<Scenario> Scenarios, string? Best,
-    BreakEven? BreakEven, IReadOnlyList<ChartPoint> Chart);
+    BreakEven? BreakEven, IReadOnlyList<ChartPoint> Chart, DnVatMethod? DnVat = null);

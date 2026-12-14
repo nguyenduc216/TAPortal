@@ -96,9 +96,9 @@ public sealed partial class TaxAssistantController(IWebsiteReader reader, ITaxAs
             await Log(new(visitor, channel, text, answer.OnTopic ? TaxAssistantOutcome.Filled : TaxAssistantOutcome.OffTopic, summary, revenue, best,
                 settings.Model, reply.InputTokens, reply.OutputTokens, cost, reply.DurationMs, null,
                 answer.Form is null ? null : TaxAssistantLink.FormJson(answer.Form),
-                string.Join("\n", new[] { answer.Reply }.Concat(answer.Assumptions.Select(a => "Giả định: " + a)))));
+                string.Join("\n", new[] { answer.Reply }.Concat(answer.Assumptions.Select(a => "Giả định: " + a)).Concat(answer.Questions.Select(q => "Hỏi thêm: " + q.Question)))));
             var left = Remaining(settings, counts with { Device = counts.Device + 1, Ip = counts.Ip + 1, Total = counts.Total + 1 });
-            return Json(new { ok = true, onTopic = answer.OnTopic, reply = answer.Reply, assumptions = answer.Assumptions, form = answer.Form, remaining = left });
+            return Json(new { ok = true, onTopic = answer.OnTopic, reply = answer.Reply, assumptions = answer.Assumptions, form = answer.Form, questions = answer.Questions, remaining = left });
         }
         finally { Running.TryRemove(visitor.DeviceId, out _); }
     }

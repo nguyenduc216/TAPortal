@@ -82,5 +82,15 @@
     "migration_status": "NOT_EXECUTED",
     "publish_status": "NOT_PUBLISHED",
     "merge_status": "PENDING_APPROVAL"
+  },
+  {
+    "change_id": "WEBSITE-TA-CHG-20261214T013658Z-569033",
+    "created_at": "2026-12-14T01:36:58.855631+00:00",
+    "title": "Thue GTGT doanh nghiep khau tru va tro ly AI hoi bo sung",
+    "status": "PLANNED",
+    "commit_sha": null,
+    "migration_status": "NOT_EXECUTED",
+    "publish_status": "NOT_PUBLISHED",
+    "merge_status": "PENDING_APPROVAL"
   }
 ]
