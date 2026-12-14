@@ -58,3 +58,4 @@ Operator 2026-12-14: bổ sung giấy tờ và quy trình pháp lý cho Hóa đ�
 - Cài đặt ban đầu trên Tổng quan: bước 1 mới "Xác nhận pháp lý" (mở /consents), mỗi văn bản là một mục kiểm; ẩn khi dịch vụ xác nhận chưa đăng ký (MODIFY Models/SetupProgress.cs, Controllers/DashboardController.cs).
 - Trang Xác nhận pháp lý: dòng tổng "Đã hoàn thành x/3", 3 tab (xanh lá = đã xác nhận, đỏ = chưa), mở tab đầu tiên còn thiếu hoặc tab của bước đang cần; ô đồng ý ở tab ẩn vẫn được gửi (MODIFY Views/Consents/Index.cshtml, wwwroot/css/customer.css, wwwroot/js/customer.js).
 - Test: SafeSellerConsentTests kiểm tab đỏ/xanh, dòng tổng và bước legal đứng trước company; Safe tests 1191/1191 PASS. Không có migration. Chỉ deploy invoice.
+- DEPLOYED invoice 3842f3d8 lúc 2026-12-14 16:26Z, artifact 94a727687e344bb345fd213244a68182086a242d8b4bef6157ced83ca50f12f8, health 200; customer.css có cp-consent-tab, customer.js có data-cp-consent-tab.
