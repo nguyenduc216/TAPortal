@@ -4,7 +4,7 @@
 - Change ID: `SELLER-CONSENT-OTP-CHG-20261214T154532Z-4E7B41`
 - Created UTC: 2026-12-14T15:45:32.806285+00:00
 - Tiêu đề: Nguoi ban xac nhan uy quyen va xu ly du lieu bang ma OTP Zalo
-- Trạng thái: IMPLEMENTED (chưa chạy migration, chưa deploy)
+- Trạng thái: MIGRATED (chờ deploy)
 
 ## Yêu cầu và phạm vi
 Operator 2026-12-14: bổ sung giấy tờ và quy trình pháp lý cho Hóa đơn tự động; "các thông tin quan trọng cần sự xác nhận của người bán bổ sung chức năng gửi OTP tới Zalo khách để xác nhận, thay vì tick, và lưu lại thời gian xác nhận khi thành công".
@@ -27,7 +27,7 @@ Operator 2026-12-14: bổ sung giấy tờ và quy trình pháp lý cho Hóa đ�
 - Script / absolute path: database/migrations/112-seller-consent-otp.sql (mở rộng CK_POC_Purpose thêm SELLER_CONSENT; bảng mới dbo.CustomerConsents)
 - Thứ tự chạy: sau 111
 - Preflight / Verify / Rollback: database/scripts/209-verify-seller-consent-otp.sql / database/scripts/210-rollback-seller-consent-otp.sql
-- Execution: NOT_EXECUTED
+- Execution: EXECUTED 2026-12-14T16:09:35Z qua Invoke-TAMigrations.ps1 (precheck NOT_APPLIED; dry-run PASS, rollback NOT_APPLIED, trancount 0; gates 1191 PASS; VERIFY_STATUS=PASS)
 
 ## Test và kết quả
 - dotnet build TAPortal.sln -c Release: 0 lỗi.

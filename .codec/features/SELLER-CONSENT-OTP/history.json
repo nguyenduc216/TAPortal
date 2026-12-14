@@ -5,7 +5,7 @@
     "title": "Nguoi ban xac nhan uy quyen va xu ly du lieu bang ma OTP Zalo",
     "status": "IMPLEMENTED",
     "commit_sha": null,
-    "migration_status": "NOT_EXECUTED (112)",
+    "migration_status": "EXECUTED (112, 2026-12-14T16:09:35Z)",
     "publish_status": "NOT_PUBLISHED",
     "merge_status": "PENDING_APPROVAL"
   }
