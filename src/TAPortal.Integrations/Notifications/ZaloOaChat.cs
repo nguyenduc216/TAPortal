@@ -1457,10 +1457,9 @@ public sealed class ZaloOaChat(INotificationStore store, ISecretProtector protec
     private async Task<TransferPlan> TransferPlanAsync(Guid customerId, Guid orderId, CancellationToken ct)
     {
         if (await SettingsAsync(ct) is not { } settings) return new(null, null, null, null, "Chưa bật Zalo OA.");
-        // Operator 2026-12-15: once the template with the "Nội dung" row is approved and filled in, it replaces the first one.
-        var withContent = settings.Channel.Settings.GetValueOrDefault("transferContentTemplateId")?.Trim();
-        var content = !string.IsNullOrEmpty(withContent) && NotificationCatalog.TemplateId(withContent);
-        var template = content ? withContent : settings.Channel.Settings.GetValueOrDefault("transferTemplateId")?.Trim();
+        // Operator 2026-12-15: only template 683523 (with the "Nội dung" row); the first one (676990) is no longer used.
+        var template = settings.Channel.Settings.GetValueOrDefault("transferContentTemplateId")?.Trim();
+        const bool content = true;
         var account = settings.Channel.Settings.GetValueOrDefault("transferAccount")?.Trim();
         if (string.IsNullOrEmpty(template) || !NotificationCatalog.TemplateId(template))
             return new(settings, null, null, null, "Chưa cấu hình mẫu ZNS yêu cầu chuyển khoản.");

@@ -216,5 +216,15 @@
     "migration_status": "NOT_EXECUTED",
     "publish_status": "NOT_PUBLISHED",
     "merge_status": "PENDING_APPROVAL"
+  },
+  {
+    "change_id": "ZALO-MINI-APP-CHG-20261215T092026Z-7C540F",
+    "created_at": "2026-12-15T09:20:26.503340+00:00",
+    "title": "Bo mau ZNS yeu cau chuyen khoan cu 676990",
+    "status": "PLANNED",
+    "commit_sha": null,
+    "migration_status": "NOT_EXECUTED",
+    "publish_status": "NOT_PUBLISHED",
+    "merge_status": "PENDING_APPROVAL"
   }
 ]

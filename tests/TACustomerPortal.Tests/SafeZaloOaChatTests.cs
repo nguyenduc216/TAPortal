@@ -759,7 +759,7 @@ public sealed class SafeZaloOaChatTests
         var fields = new Dictionary<string, string?>
         {
             ["appId"] = AppId, ["appSecret"] = "s", ["refreshToken"] = "r", ["otpTemplateId"] = "674675", ["oaSecretKey"] = OaKey,
-            ["sharedTaxCodes"] = "4202032682", ["transferTemplateId"] = "676990"
+            ["sharedTaxCodes"] = "4202032682", ["transferContentTemplateId"] = "683523"
         };
         // Admin: the account may be left empty: then the OA owner's (first shared tax code) default receive account is the template's.
         Assert.Empty(await settings.SaveAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, true, [], fields, [], Actor));
@@ -776,7 +776,7 @@ public sealed class SafeZaloOaChatTests
         Assert.Null(await chat.SendOrderQrAsync(order.CustomerId, order.OrderId, ["0912345678"], "v1"));   // not linked: the ZNS goes
         Assert.Empty(transport.Chats);
         var (phone, template, data) = Assert.Single(transport.Zns);
-        Assert.Equal(("84912345678", "676990"), (phone, template));
+        Assert.Equal(("84912345678", "683523"), (phone, template));
         Assert.True(data!["customer_name"].Length <= 30);                                              // ZBS limit
         Assert.StartsWith("Nguyễn Văn An", data["customer_name"]);
         Assert.Equal(("2500000", "2000000", "DH2612050001", "0912345678", "DH261205-0001", "12:00:00 08/12/2026"),
@@ -808,12 +808,11 @@ public sealed class SafeZaloOaChatTests
         // Admin "Gửi thử yêu cầu chuyển khoản": the sample order TEST of 2.000 đ.
         Assert.StartsWith("Gửi thử yêu cầu chuyển khoản thành công", await settings.TestTransferAsync("0911222333"));
         Assert.Equal(("84911222333", "2000", "TEST"), (transport.Zns[^1].Phone, transport.Zns[^1].Data!["transfer_amount"], transport.Zns[^1].Data!["bank_transfer_note"]));
-        Assert.False(transport.Zns[^1].Data!.ContainsKey("payment_content"));
+        Assert.Equal("Đơn thử gửi mẫu yêu cầu chuyển khoản", transport.Zns[^1].Data!["payment_content"]);
 
-        // Operator 2026-12-15: once template 683523 (with the "Nội dung" row) is filled in, it replaces 676990 and carries what the
-        // order is for; an order without a description says "Thanh toán đơn hàng DH…".
-        fields["transferContentTemplateId"] = "683523";
-        Assert.Empty(await settings.SaveAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, true, [], fields, [], Actor));
+        // Operator 2026-12-15: template 683523 (the "Nội dung" row) carries what the order is for; an order without a description
+        // says "Thanh toán đơn hàng DH…". The first template 676990 is gone: an old setting is ignored and dropped on the next save.
+        Assert.DoesNotContain(NotificationCatalog.Fields(NotificationChannelKind.ZaloOa, NotificationScope.System, false), f => f.Key == "transferTemplateId");
         chats.TransferOrders[0] = transfer with { Description = "  Nghiệm thu hợp đồng   gia công phần mềm số 012025/TA-GCPM " };
         Assert.Null(await chat.SendOrderTransferZnsAsync(order.CustomerId, order.OrderId));
         Assert.Equal(("683523", "Nghiệm thu hợp đồng gia công phần mềm số 012025/TA-GCPM", "DH2612050001"),
@@ -845,7 +844,7 @@ public sealed class SafeZaloOaChatTests
         Assert.Empty(await settings.SaveAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, true, [], new Dictionary<string, string?>
         {
             ["appId"] = AppId, ["appSecret"] = "s", ["refreshToken"] = "r", ["otpTemplateId"] = "674675", ["oaSecretKey"] = OaKey,
-            ["sharedTaxCodes"] = "4202032682", ["transferTemplateId"] = "676990", ["transferAccount"] = "VQRQANIFW1102", ["invoiceTemplateId"] = "678643"
+            ["sharedTaxCodes"] = "4202032682", ["transferContentTemplateId"] = "683523", ["transferAccount"] = "VQRQANIFW1102", ["invoiceTemplateId"] = "678643"
         }, [], Actor));
         var company = Guid.NewGuid();
         await chat.SetZnsOnlyAsync(company, true);
@@ -858,7 +857,7 @@ public sealed class SafeZaloOaChatTests
 
         // Payment request: the ZNS, no chat.
         Assert.Null(await chat.SendOrderQrAsync(company, order.OrderId, ["0912345678"], "v1"));
-        Assert.Equal(("84912345678", "676990"), (Assert.Single(transport.Zns).Phone, transport.Zns[0].Template));
+        Assert.Equal(("84912345678", "683523"), (Assert.Single(transport.Zns).Phone, transport.Zns[0].Template));
         Assert.Empty(transport.Chats);
 
         // The ZNS fails: the chat picture goes instead.
@@ -921,7 +920,7 @@ public sealed class SafeZaloOaChatTests
         Assert.Empty(await settings.SaveAsync(NotificationScope.System, null, NotificationChannelKind.ZaloOa, true, [], new Dictionary<string, string?>
         {
             ["appId"] = AppId, ["appSecret"] = "s", ["refreshToken"] = "r", ["otpTemplateId"] = "674675", ["oaSecretKey"] = OaKey,
-            ["sharedTaxCodes"] = "4202032682", ["transferTemplateId"] = "676990", ["transferAccount"] = "VQRQANIFW1102", ["invoiceTemplateId"] = "678643"
+            ["sharedTaxCodes"] = "4202032682", ["transferContentTemplateId"] = "683523", ["transferAccount"] = "VQRQANIFW1102", ["invoiceTemplateId"] = "678643"
         }, [], Actor));
         var order = new ZaloOaOrder(Guid.NewGuid(), Guid.NewGuid(), "DH261209-0003", "Tư vấn giải pháp T.A", 1_000_000m, 0m, "tok_m", "0912345678");
         chats.Orders.Add(order);
@@ -931,7 +930,7 @@ public sealed class SafeZaloOaChatTests
         // Payment link: the buyer's number and each more number (the buyer's own number listed again is sent once).
         Assert.Null(await chat.SendOrderQrAsync(order.CustomerId, order.OrderId, ["0912345678"], "v1"));
         Assert.Equal(["84912345678", "84987654321", "84933444555"], transport.Zns.Select(z => z.Phone));
-        Assert.All(transport.Zns, z => Assert.Equal("676990", z.Template));
+        Assert.All(transport.Zns, z => Assert.Equal("683523", z.Template));
 
         // A buyer in the OA chat gets the free chat picture; the more numbers still get the ZNS.
         transport.Zns.Clear();
