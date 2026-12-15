@@ -382,7 +382,7 @@ public static class NotificationPlanner
         ["status"] = OrderStatusLabel(t.OrderStatus), ["company"] = t.CompanyName ?? "", ["buyer"] = t.BuyerName ?? "", ["time"] = Time(t.AtUtc),
         // Standard template values (operator 2026-12-01, ZnsStandardTemplates): numbers without "₫" for ZBS "Số lượng / Số tiền"
         // parameters, "HH:mm:ss dd/MM/yyyy" for "Thời gian", names cut to the ZBS parameter lengths.
-        ["customer_name"] = Cut(string.IsNullOrWhiteSpace(t.BuyerName) ? "Quý khách" : t.BuyerName.Trim(), 30),
+        ["customer_name"] = ZnsName.Short(t.BuyerName),
         ["shop_name"] = Cut((t.CompanyName ?? "").Trim(), 200),
         ["amount_number"] = ZnsNumber(t.Amount), ["paid_number"] = ZnsNumber(t.PaidAfter), ["total_number"] = ZnsNumber(t.OrderAmount),
         ["paid_time"] = t.AtUtc.AddHours(7).ToString("HH:mm:ss dd/MM/yyyy", CultureInfo.InvariantCulture),

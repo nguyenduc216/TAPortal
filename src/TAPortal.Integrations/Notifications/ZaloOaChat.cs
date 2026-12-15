@@ -335,8 +335,7 @@ public static class TransferRequestZns
     /// <param name="content">The template has the "Nội dung" row (payment_content), operator 2026-12-15.</param>
     public static Dictionary<string, string> Data(ZaloOaTransferOrder o, string phone, DateTime nowUtc, bool content = false)
     {
-        var who = string.IsNullOrWhiteSpace(o.BuyerName) ? "Quý khách" : o.BuyerName.Trim();
-        if (who.Length > 30) who = who[..30].TrimEnd();
+        var who = ZnsName.Short(o.BuyerName);   // operator 2026-12-15: a long name is abbreviated, not cut
         var due = o.ExpiresAtUtc is DateTime e && e > nowUtc ? e : nowUtc + DefaultDue;
         var data = new Dictionary<string, string>
         {
@@ -429,7 +428,7 @@ public static class ConsentDoneZns
 
     public static Dictionary<string, string> Data(string? personName, string? companyName, string? taxCode, DateTime confirmedAtUtc) => new()
     {
-        ["customer_name"] = Cut(personName, 30, "Quý khách"),
+        ["customer_name"] = ZnsName.Short(personName),
         ["shop_name"] = Cut(companyName, 200, "Doanh nghiệp"),
         ["tax_code"] = Cut(taxCode, 30, "-"),
         ["status"] = Status,
@@ -447,7 +446,7 @@ public static class InvoiceIssuedZns
 
     public static Dictionary<string, string> Data(ZaloOaInvoice i) => new()
     {
-        ["customer_name"] = Cut(i.BuyerName, 30, "Quý khách"),
+        ["customer_name"] = ZnsName.Short(i.BuyerName),
         ["shop_name"] = Cut(i.CompanyName, 100, "Người bán"),
         ["order_code"] = Cut(i.OrderNo, 30, "-"),
         ["amount"] = NotificationPlanner.ZnsNumber(i.Amount),

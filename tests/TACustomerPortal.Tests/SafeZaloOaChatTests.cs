@@ -11,6 +11,30 @@ public sealed class SafeZaloOaChatTests
     private static readonly Guid Actor = Guid.Parse("c0000000-0000-0000-0000-00000000000e");
     private const string AppId = "2950270753869364218", OaKey = "oa-secret-key";
 
+    // Operator 2026-12-15: a buyer name over 30 characters (Zalo's limit for customer_name) has its common words abbreviated
+    // instead of losing its end; a name that fits is sent as it is.
+    [Theory]
+    [InlineData("CONG TY TNHH CONG NGHỆ APPTECH", "CONG TY TNHH CONG NGHỆ APPTECH")]   // 30: fits
+    [InlineData("CONG TY TNHH CONG NGHỆ APPTECH VN", "CTY TNHH CONG NGHỆ APPTECH VN")]
+    [InlineData("CÔNG TY TRÁCH NHIỆM HỮU HẠN APPTECH", "CÔNG TY TNHH APPTECH")]
+    [InlineData("Công ty Cổ phần Thương mại Dịch vụ Minh Anh", "CTY CP TM Dịch vụ Minh Anh")]
+    [InlineData("Công ty TNHH An Phú", "Công ty TNHH An Phú")]
+    [InlineData("  ", "Quý khách")]
+    [InlineData("CONG TY TNHH MOT THANH VIEN DAU TU XAY DUNG PHAT TRIEN NHA HOANG GIA", "CTY TNHH MTV ĐT XD PT NHA")]
+    public void LongBuyerNamesAreAbbreviatedForZns(string name, string expected)
+    {
+        var got = ZnsName.Short(name);
+        Assert.Equal(expected, got);
+        Assert.True(got.Length <= ZnsName.Max);
+    }
+
+    [Fact]
+    public void TheTransferRequestSendsTheAbbreviatedName()
+    {
+        var o = new ZaloOaTransferOrder(Guid.NewGuid(), Guid.NewGuid(), "DH261210-0001", "0", 21_200_000, 0, "CONG TY TNHH CONG NGHỆ APPTECH VN", "0911222333", null, null, null, null, null);
+        Assert.Equal("CTY TNHH CONG NGHỆ APPTECH VN", TransferRequestZns.Data(o, "0911222333", DateTime.UtcNow, content: true)["customer_name"]);
+    }
+
     [Theory]
     [InlineData("DH261201-0002", "DH261201-0002")]
     [InlineData("mã đơn dh2612010002 nhé", "DH261201-0002")]
@@ -753,7 +777,7 @@ public sealed class SafeZaloOaChatTests
         Assert.Empty(transport.Chats);
         var (phone, template, data) = Assert.Single(transport.Zns);
         Assert.Equal(("84912345678", "676990"), (phone, template));
-        Assert.Equal(30, data!["customer_name"].Length);                                               // ZBS limit
+        Assert.True(data!["customer_name"].Length <= 30);                                              // ZBS limit
         Assert.StartsWith("Nguyễn Văn An", data["customer_name"]);
         Assert.Equal(("2500000", "2000000", "DH2612050001", "0912345678", "DH261205-0001", "12:00:00 08/12/2026"),
             (data["price"], data["transfer_amount"], data["bank_transfer_note"], data["phone_number"], data["order_code"], data["due_date"]));

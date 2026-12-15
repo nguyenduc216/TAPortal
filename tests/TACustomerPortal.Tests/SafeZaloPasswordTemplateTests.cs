@@ -38,7 +38,7 @@ public sealed class SafeZaloPasswordTemplateTests
         var data = TemporaryPasswordZns.Data("  Công ty TNHH Thương mại Dịch vụ Minh Phát  ", "84912345678", "Ta@58291", new DateTime(2026, 11, 29, 2, 30, 0, DateTimeKind.Utc));
         Assert.Equal(["customer_name", "phone", "password", "issued_time"], data.Keys);
         Assert.Equal("0912345678", data["phone"]);                          // Zalo [CT_13]: name and phone identify the customer
-        Assert.Equal(30, data["customer_name"].Length);
+        Assert.Equal("CTY TNHH TM Dịch vụ Minh Phát", data["customer_name"]);   // operator 2026-12-15: abbreviated to fit 30
         Assert.Equal("Ta@58291", data["password"]);
         Assert.Equal("09:30:00 29/11/2026", data["issued_time"]);
         Assert.Equal("Quý khách", TemporaryPasswordZns.Data(" ", "84912345678", "x", DateTime.UtcNow)["customer_name"]);

@@ -453,8 +453,7 @@ public static class TemporaryPasswordZns
 {
     public static Dictionary<string, string> Data(string? name, string phone, string password, DateTime nowUtc)
     {
-        var who = string.IsNullOrWhiteSpace(name) ? "Quý khách" : name.Trim();
-        if (who.Length > 30) who = who[..30].TrimEnd();
+        var who = ZnsName.Short(name);
         return new()
         {
             ["customer_name"] = who,
