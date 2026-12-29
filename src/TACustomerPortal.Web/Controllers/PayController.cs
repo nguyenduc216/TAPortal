@@ -166,7 +166,7 @@ public sealed class PayController(IOrderPageStore pages, ILogoStore logos, IPaym
     }
 
     [HttpPost("invoice"), EnableRateLimiting("lookup")]
-    public async Task<IActionResult> Invoice(string token, PayInvoiceInput input, [FromServices] ITaxCodeLookup lookup)
+    public async Task<IActionResult> Invoice(string token, PayInvoiceInput input, [FromServices] ITaxCodeLookup lookup, [FromServices] OrderInvoicer invoicer)
     {
         if (await Find(token) is not { } page) return NotFound();
         var order = await store.OrderAsync(page.CustomerId, page.OrderId);
@@ -195,6 +195,8 @@ public sealed class PayController(IOrderPageStore pages, ILogoStore logos, IPaym
             return View("Index", await Vm(token, page, order, input));
         }
         var saved = await pages.SaveInvoiceBuyerAsync(token, input.TaxCode, input.Name);
+        // The draft the buyer is looking at follows the new details; when it cannot be updated now the real invoice still uses them.
+        if (saved && PayInvoiceView.IsPreview(order)) await invoicer.PreviewDraftAsync(page.CustomerId, page.OrderId, HttpContext.RequestAborted);
         TempData[saved ? "Success" : "Error"] = saved ? "Đã lưu thông tin xuất hóa đơn." : "Hóa đơn của đơn hàng này đã được xuất hoặc đơn đã hủy: không thể thay đổi thông tin.";
         return Redirect(Url.Action(nameof(Index), new { token })! + "#invoice");
     }
@@ -255,7 +257,7 @@ public sealed class PayController(IOrderPageStore pages, ILogoStore logos, IPaym
         return new PayPageVm(token, page.SellerName, page.SellerTaxCode, sellerLogo is { } s ? LogoImage.Version(s) : null, contact?.Name,
             buyerLogo is { } bl ? LogoImage.Version(bl) : null, order, status, open && order.QrPayload is not null ? QrImage.Svg(order.QrPayload) : null,
             bank?.BankName, qrOnly ? bank!.AccountNumber : qrKey, now,
-            order.InvoiceStatus is OrderInvoiceStatus.None or OrderInvoiceStatus.Failed && status is not (OrderStatus.Cancelled or OrderStatus.CancelledPaid)
+            (order.InvoiceStatus is OrderInvoiceStatus.None or OrderInvoiceStatus.Failed || PayInvoiceView.IsPreview(order)) && status is not (OrderStatus.Cancelled or OrderStatus.CancelledPaid)
                 && contact?.TaxCode is null,
             page.InvoiceBuyerUpdatedAt, defaults, posted ?? defaults, open ? BankAppLinks.Read(order.QrPayload) : null, bank?.AccountName, qrOnly);
     }

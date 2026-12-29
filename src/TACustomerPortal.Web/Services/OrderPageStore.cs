@@ -130,7 +130,7 @@ WHERE o.PublicToken=@t AND c.IsDeleted=0 AND c.IsActive=1
         await using var cn = await Open();
         await using var cmd = new SqlCommand("""
 UPDATE dbo.CustomerOrders SET InvoiceBuyerTaxCode=@tax,InvoiceBuyerName=@name,InvoiceBuyerUpdatedAt=SYSUTCDATETIME(),UpdatedAt=SYSUTCDATETIME()
-WHERE PublicToken=@t AND InvoiceStatus IN ('NONE','FAILED') AND Status NOT IN ('CANCELLED','CANCELLED_PAID')
+WHERE PublicToken=@t AND (InvoiceStatus IN ('NONE','FAILED') OR InvoiceStatus='DRAFT' AND InvoiceBuyerCheck='PREVIEW') AND Status NOT IN ('CANCELLED','CANCELLED_PAID')
 """, cn);
         cmd.Parameters.Add("@t", SqlDbType.VarChar, 40).Value = token;
         cmd.Parameters.Add("@tax", SqlDbType.VarChar, 20).Value = (object?)taxCode ?? DBNull.Value;

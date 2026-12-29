@@ -808,7 +808,7 @@ public sealed class SafeCustomerEInvoiceTests
 
         public Task<IReadOnlyList<(Guid CustomerId, Guid OrderId)>> DueAsync(int max, DateTime utcNow, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<(Guid, Guid)>>(Payments.Orders.Where(x => Settings.TryGetValue(x.Customer, out var s) && s.IsReady
-                    && x.Order.Status == OrderStatus.Paid && x.Order.AutoIssueInvoice && x.Order.InvoiceStatus is OrderInvoiceStatus.None or OrderInvoiceStatus.Pending
+                    && x.Order.Status == OrderStatus.Paid && x.Order.AutoIssueInvoice && (x.Order.InvoiceStatus is OrderInvoiceStatus.None or OrderInvoiceStatus.Pending || PayInvoiceView.IsPreview(x.Order))
                     && (x.Order.InvoiceIssueMode is not null || s.AutoIssueEnabled && s.AutoIssueFrom is { } from && PaidAt.GetValueOrDefault(x.Order.Id, utcNow) >= from)
                     && (!NextAttempt.TryGetValue(x.Order.Id, out var next) || next <= utcNow))
                 .Take(max).Select(x => (x.Customer, x.Order.Id)).ToList());
@@ -817,16 +817,36 @@ public sealed class SafeCustomerEInvoiceTests
         {
             var row = Payments.Orders.FirstOrDefault(x => x.Customer == customerId && x.Order.Id == orderId);
             var o = row.Order;
-            if (o is null || o.Status != OrderStatus.Paid || !(o.InvoiceStatus is OrderInvoiceStatus.None or OrderInvoiceStatus.Pending || manual && o.InvoiceStatus is OrderInvoiceStatus.Failed or OrderInvoiceStatus.Draft))
+            if (o is null || o.Status != OrderStatus.Paid || !(o.InvoiceStatus is OrderInvoiceStatus.None or OrderInvoiceStatus.Pending || manual && o.InvoiceStatus is OrderInvoiceStatus.Failed or OrderInvoiceStatus.Draft || PayInvoiceView.IsPreview(o)))
                 return Task.FromResult<OrderInvoiceJob?>(null);
             attempts[orderId] = manual ? 1 : attempts.GetValueOrDefault(orderId) + 1;
             var code = o.InvoiceCode ?? OrderInvoiceRules.InvoiceCode(o.OrderNo, orderId);
-            Update(orderId, x => x with { InvoiceStatus = OrderInvoiceStatus.Pending, InvoiceCode = code });
+            Update(orderId, x => x with { InvoiceStatus = OrderInvoiceStatus.Pending, InvoiceCode = code, InvoiceBuyerCheck = PayInvoiceView.IsPreview(o) ? null : x.InvoiceBuyerCheck });
+            return Task.FromResult<OrderInvoiceJob?>(Job(customerId, o, code));
+        }
+
+        public Task<OrderInvoiceJob?> PreviewClaimAsync(Guid customerId, Guid orderId, DateTime utcNow, DateTime leaseUntil, CancellationToken ct = default)
+        {
+            var o = Payments.Orders.FirstOrDefault(x => x.Customer == customerId && x.Order.Id == orderId).Order;
+            if (o is null || !PayInvoiceView.CanPreview(o)) return Task.FromResult<OrderInvoiceJob?>(null);
+            var code = o.InvoiceCode ?? OrderInvoiceRules.InvoiceCode(o.OrderNo, orderId);
+            Update(orderId, x => x with { InvoiceCode = code });
+            return Task.FromResult<OrderInvoiceJob?>(Job(customerId, o, code));
+        }
+        public Task PreviewSavedAsync(Guid customerId, Guid orderId, string invoiceCode, CancellationToken ct = default)
+        {
+            Update(orderId, o => o with { InvoiceStatus = OrderInvoiceStatus.Draft, InvoiceBuyerCheck = InvoiceBuyerChecks.Preview, InvoiceBuyerCheckAt = DateTime.UtcNow, InvoiceError = null });
+            return Task.CompletedTask;
+        }
+
+        private OrderInvoiceJob Job(Guid customerId, Order o, string code)
+        {
+            var orderId = o.Id;
             var b = o.ContactId is Guid c ? Payments.Contacts.First(x => x.Contact.Id == c).Contact : null;
-            return Task.FromResult<OrderInvoiceJob?>(new(customerId, orderId, o.OrderNo, o.Description, code, attempts[orderId],
+            return new(customerId, orderId, o.OrderNo, o.Description, code, attempts.GetValueOrDefault(orderId),
                 Payments.Merchants.TryGetValue(customerId, out var m) ? m : null, b?.Type, b?.Name, b?.LegalName, b?.TaxCode, b?.Address, b?.Phone, b?.Email,
                 o.Lines.Select(l => new OrderInvoiceLine(l.LineNumber, l.ItemName, l.UnitName, l.Quantity, l.UnitPrice, l.TaxRateCode, l.AmountBeforeTax, l.TaxAmount)).ToList(),
-                o.InvoiceStatus == OrderInvoiceStatus.Draft, o.InvoiceIssueMode));
+                o.InvoiceStatus == OrderInvoiceStatus.Draft, o.InvoiceIssueMode, PayInvoiceView.IsPreview(o));
         }
 
         public Task CompleteAsync(Guid customerId, Guid orderId, OrderInvoiceIssued issued, string? note, CancellationToken ct = default)
@@ -838,7 +858,7 @@ public sealed class SafeCustomerEInvoiceTests
         public Task<bool> DraftRemovedAsync(Guid customerId, Guid orderId, string newInvoiceCode, CancellationToken ct = default)
         {
             if (Payments.Orders.FirstOrDefault(x => x.Customer == customerId && x.Order.Id == orderId).Order is not { InvoiceStatus: OrderInvoiceStatus.Draft }) return Task.FromResult(false);
-            Update(orderId, o => o with { InvoiceStatus = OrderInvoiceStatus.None, InvoiceCode = newInvoiceCode, AutoIssueInvoice = false, InvoiceIssueMode = null, InvoiceError = null, InvoiceBuyerCheck = null, InvoiceBuyerCheckAt = null });
+            Update(orderId, o => o with { InvoiceStatus = OrderInvoiceStatus.None, InvoiceCode = newInvoiceCode, AutoIssueInvoice = PayInvoiceView.IsPreview(o) && o.AutoIssueInvoice, InvoiceIssueMode = PayInvoiceView.IsPreview(o) ? o.InvoiceIssueMode : null, InvoiceError = null, InvoiceBuyerCheck = null, InvoiceBuyerCheckAt = null });
             NextAttempt.Remove(orderId);
             return Task.FromResult(true);
         }

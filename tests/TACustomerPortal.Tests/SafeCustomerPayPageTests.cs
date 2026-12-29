@@ -376,7 +376,7 @@ public sealed class MemoryOrderPageStore(SafeCustomerPaymentsTests.MemoryPayment
     {
         var hit = Tokens.FirstOrDefault(t => t.Value.Token == token);
         var order = orders.Orders.FirstOrDefault(o => o.Order.Id == hit.Key).Order;
-        if (order is null || order.InvoiceStatus is not (OrderInvoiceStatus.None or OrderInvoiceStatus.Failed) || order.Status is OrderStatus.Cancelled or OrderStatus.CancelledPaid)
+        if (order is null || !(order.InvoiceStatus is OrderInvoiceStatus.None or OrderInvoiceStatus.Failed || PayInvoiceView.IsPreview(order)) || order.Status is OrderStatus.Cancelled or OrderStatus.CancelledPaid)
             return Task.FromResult(false);
         Buyers[hit.Key] = new(taxCode, name, DateTime.UtcNow);
         return Task.FromResult(true);

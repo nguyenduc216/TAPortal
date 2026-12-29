@@ -16,6 +16,11 @@
     var draft = o.InvoiceStatus == OrderInvoiceStatus.Draft;
     var canInvoice = Model.CanManage && Model.InvoiceReady && o.Status == OrderStatus.Paid && !issued;
     // Operator 2026-12-01: the draft is looked at here and signed with one click (SoftDreams signs it on its server).
+    // Operator 2026-12-29: "Xuất hóa đơn nháp" before the invoice is issued, and the link the buyer opens to see the draft (no login).
+    var preview = PayInvoiceView.IsPreview(o);
+    var canPreview = Model.CanManage && PayInvoiceView.CanPreview(o);
+    var previewBlocked = !Model.InvoiceReady ? "Kết nối phần mềm hóa đơn và chọn mẫu hóa đơn trước." : !Model.InvoiceSignsDrafts ? $"Chưa hỗ trợ xuất hóa đơn nháp trước cho {Model.InvoiceProvider}." : null;
+    var draftLink = PayInvoiceView.ShowsDraft(o) && Model.PayUrl is string payBase ? payBase.Split('?')[0] + "/invoice" : null;
     var signDraft = canInvoice && draft && Model.InvoiceSignsDrafts;
     // Operator 2026-11-30: the first QR is created after a confirmation (the order can no longer be edited, only cancelled);
     // the payment link is shown only once a QR exists.
@@ -123,6 +128,7 @@
                 {
                     <div class="@(buyerCheck == InvoiceBuyerChecks.Disputed ? "cp-error" : "cp-muted")" style="margin-top:6px" data-cp-invoice-buyer-check="@buyerCheck">@(buyerCheck switch
                     {
+                        InvoiceBuyerChecks.Preview => "Bản nháp cho khách xem trước, tạo lúc " + PaymentText.VietnamTime(o.InvoiceBuyerCheckAt) + (o.AutoIssueInvoice ? ". Khi đơn thanh toán đủ, hóa đơn được xuất theo cài đặt của đơn." : ". Đơn không tự động xuất hóa đơn."),
                         InvoiceBuyerChecks.Confirmed => "Người mua đã xác nhận hóa đơn nháp" + (o.InvoiceBuyerCheckAt is DateTime okAt ? " lúc " + PaymentText.VietnamTime(okAt) : "") + ": ký và phát hành hóa đơn.",
                         InvoiceBuyerChecks.Expired => "Người mua chưa xác nhận trong thời hạn" + (o.InvoiceBuyerCheckAt is DateTime lateAt ? " (" + PaymentText.VietnamTime(lateAt) + ")" : "") + ": hệ thống tự ký phát hành; nếu chưa ký được, ký và phát hành hóa đơn.",
                         InvoiceBuyerChecks.Disputed => "Người mua báo hóa đơn nháp chưa đúng" + (o.InvoiceBuyerNote is { Length: > 0 } wrong ? ": “" + wrong + "”" : "") + ". Hủy bản nháp, sửa đơn rồi xuất lại hóa đơn nháp.",
@@ -144,6 +150,8 @@
                 <a class="cp-btn cp-btn--ghost" asp-controller="PaymentRequests" asp-action="Order" asp-route-id="@o.Id" target="_blank" rel="noopener" data-ta-hard data-prq-order>@UiIcon.Render("file-text")<span>Phiếu đề nghị thanh toán</span></a>
                 @if (issued) {<a class="cp-btn cp-btn--ghost" asp-action="InvoicePdf" asp-route-id="@o.Id" target="_blank" rel="noopener">@UiIcon.Render("file-text")<span>Xem hóa đơn PDF</span></a>}
                 @if (draft) {<button type="button" class="cp-btn cp-btn--ghost" data-cp-show-dialog="draftDialog">@UiIcon.Render("file-text")<span>Xem bản nháp PDF</span></button>}
+                @if (canPreview) {<form method="post" asp-action="PreviewInvoiceDraft" asp-route-id="@o.Id" data-cp-preview-draft-form><button class="cp-btn cp-btn--ghost" type="submit" disabled="@(previewBlocked is not null)" title="@(previewBlocked ?? "Tạo bản nháp chưa ký để khách xem, không gửi cơ quan thuế")" data-cp-preview-draft>@UiIcon.Render(preview ? "refresh" : "receipt-tax")<span>@(preview ? "Cập nhật hóa đơn nháp" : "Xuất hóa đơn nháp")</span></button></form>}
+                @if (draftLink is not null) {<button type="button" class="cp-btn cp-btn--ghost" data-cp-copy-value="@draftLink" title="Khách mở link là xem được, không cần đăng nhập" data-cp-draft-link>@UiIcon.Render("link")<span>Sao chép link hóa đơn nháp</span></button>}
                 @if (signDraft) {<button type="button" class="cp-btn cp-btn--primary" data-cp-show-dialog="draftDialog" data-cp-sign-draft-open>@UiIcon.Render("send")<span>Phát hành hóa đơn</span></button>}
                 else if (canInvoice) {<form method="post" asp-action="IssueInvoice" asp-route-id="@o.Id" onsubmit="return confirm('Xuất hóa đơn điện tử cho đơn @o.OrderNo? Hóa đơn được ký và gửi cơ quan thuế.')"><button class="cp-btn cp-btn--primary" type="submit">@UiIcon.Render("send")<span>@(o.InvoiceStatus is OrderInvoiceStatus.Failed or OrderInvoiceStatus.Draft ? "Xuất lại hóa đơn" : "Xuất hóa đơn")</span></button></form>}
                 @if (canComplete) {<button class="cp-btn cp-btn--primary" type="button" data-cp-show-dialog="completeDialog" data-cp-complete-open>@UiIcon.Render("circle-check")<span>Hoàn thành đơn</span></button>}
@@ -398,6 +406,10 @@
         {
             <div class="cp-alert cp-alert--warn" role="note" style="margin-top:12px">@UiIcon.Render("alert-triangle")<span>Kiểm tra bản nháp. Bấm <strong>Ký số và phát hành</strong>: @draftProvider ký bằng chữ ký số trên máy chủ, cấp số hóa đơn và gửi cơ quan thuế. Hóa đơn đã phát hành không sửa được, chỉ điều chỉnh hoặc thay thế.</span></div>
         }
+        else if (preview)
+        {
+            <p class="cp-muted" style="margin:12px 0 0">Bản nháp để khách xem trước: chưa ký, chưa có số, chưa gửi cơ quan thuế.</p>
+        }
         else
         {
             <p class="cp-muted" style="margin:12px 0 0">Bản nháp chưa có số, chưa gửi cơ quan thuế. Duyệt, ký và phát hành hoặc hủy trên @draftProvider.</p>
@@ -405,11 +417,21 @@
         <div class="cp-dialog__foot">
             <a class="cp-btn cp-btn--ghost" asp-action="InvoicePdf" asp-route-id="@o.Id" target="_blank" rel="noopener">@UiIcon.Render("external-link")<span>Mở tab mới</span></a>
             <button type="button" class="cp-btn cp-btn--ghost" data-cp-dialog-close>Đóng</button>
-            @if (signDraft)
+            @if (draftLink is not null) {<button type="button" class="cp-btn cp-btn--ghost" data-cp-copy-value="@draftLink">@UiIcon.Render("link")<span>Sao chép link cho khách</span></button>}
+            @if (preview && Model.CanManage)
+            {
+                <form method="post" asp-action="RemoveInvoiceDraft" asp-route-id="@o.Id" style="margin-right:auto" data-cp-remove-draft-form onsubmit="return confirm('Hủy hóa đơn nháp của đơn @o.OrderNo trên @draftProvider? Khách mở link sẽ không còn thấy bản nháp.')">
+                    <button class="cp-btn cp-btn--danger" type="submit" data-cp-remove-draft>@UiIcon.Render("trash")<span>Hủy bản nháp</span></button>
+                </form>
+            }
+            @if (signDraft && !preview)
             {
                 <form method="post" asp-action="RemoveInvoiceDraft" asp-route-id="@o.Id" style="margin-right:auto" data-cp-remove-draft-form onsubmit="return confirm('Hủy hóa đơn nháp của đơn @o.OrderNo trên @draftProvider? Bản nháp bị xóa, đơn chuyển sang không xuất hóa đơn.')">
                     <button class="cp-btn cp-btn--danger" type="submit" data-cp-remove-draft>@UiIcon.Render("trash")<span>Hủy bản nháp</span></button>
                 </form>
+            }
+            @if (signDraft)
+            {
                 <form method="post" asp-action="IssueInvoice" asp-route-id="@o.Id" data-cp-sign-draft-form onsubmit="return confirm('Ký số và phát hành hóa đơn cho đơn @o.OrderNo? Hóa đơn được cấp số và gửi cơ quan thuế.')">
                     <button class="cp-btn cp-btn--primary" type="submit" data-cp-sign-draft>@UiIcon.Render("send")<span>Ký số và phát hành</span></button>
                 </form>

@@ -192,6 +192,116 @@ public sealed class SafeInvoiceDraftConfirmTests
         Assert.Null(payments.Orders.Single(o => o.Order.Id == order.Id).Order.InvoiceBuyerCheck);
     }
 
+    // Operator 2026-12-29: "Xuất hóa đơn nháp" on an order not paid yet, and its link for the buyer.
+    private static TACustomerPortal.Web.Services.Order Unpaid() => OrderAt(OrderInvoiceStatus.None, null) with
+        { Status = OrderStatus.Awaiting, PaidAmount = 0, InvoiceCode = null, InvoiceIssueMode = InvoiceIssueModes.Signed };
+
+    [Fact]
+    public async Task APreviewDraftOfAnUnpaidOrderIsNeverSignedUntilThePaymentThenTheOrderIssuesAsUsual()
+    {
+        var (store, api, invoicer, customer, order) = Setup();
+        store.Update(order, _ => Unpaid() with { Id = order });
+        Assert.Equal(OrderInvoiceStatus.Draft, (await invoicer.PreviewDraftAsync(customer, order)).Status);
+        Assert.Equal((OrderInvoiceStatus.Draft, InvoiceBuyerChecks.Preview), (store.Order(order).InvoiceStatus, store.Order(order).InvoiceBuyerCheck));
+        store.Update(order, o => o with { InvoiceBuyerCheckAt = Now.UtcDateTime.AddDays(-30) });
+        Assert.Equal(0, await invoicer.RunOnceAsync());                      // no deadline runs on a preview
+        Assert.Null(await invoicer.BuyerConfirmAsync(customer, order));
+        Assert.Equal(OrderInvoiceStatus.Draft, (await invoicer.PreviewDraftAsync(customer, order)).Status);   // again: the same draft
+        Assert.Single(api.Drafts.Select(d => d.Ikey).Distinct());
+        Assert.Empty(api.Issued);
+
+        store.Update(order, o => o with { Status = OrderStatus.Paid, PaidAmount = o.Amount });
+        Assert.Equal(OrderInvoiceStatus.None, (await invoicer.PreviewDraftAsync(customer, order)).Status);    // now the worker's
+        Assert.Equal(1, await invoicer.RunOnceAsync());
+        Assert.Equal((OrderInvoiceStatus.Issued, null), (store.Order(order).InvoiceStatus, store.Order(order).InvoiceBuyerCheck));
+        Assert.Equal([api.Drafts[0].Ikey], api.Issued.Select(i => i.Ikey));   // the draft became the invoice, not a second one
+    }
+
+    [Fact]
+    public async Task APaidPreviewFollowsTheOrdersOwnChoice()
+    {
+        // Draft choice: the paid order's draft waits for the buyer as before.
+        var (store, api, invoicer, customer, order) = Setup();
+        store.Update(order, _ => Unpaid() with { Id = order, InvoiceIssueMode = InvoiceIssueModes.Draft });
+        await invoicer.PreviewDraftAsync(customer, order);
+        store.Update(order, o => o with { Status = OrderStatus.Paid, PaidAmount = o.Amount });
+        await invoicer.RunOnceAsync();
+        Assert.Equal((OrderInvoiceStatus.Draft, InvoiceBuyerChecks.Waiting), (store.Order(order).InvoiceStatus, store.Order(order).InvoiceBuyerCheck));
+        Assert.Empty(api.Issued);
+
+        // No automatic invoice: the preview stays a preview.
+        var (store2, api2, invoicer2, customer2, order2) = Setup();
+        store2.Update(order2, _ => Unpaid() with { Id = order2, AutoIssueInvoice = false, InvoiceIssueMode = null });
+        await invoicer2.PreviewDraftAsync(customer2, order2);
+        store2.Update(order2, o => o with { Status = OrderStatus.Paid, PaidAmount = o.Amount });
+        Assert.Equal(0, await invoicer2.RunOnceAsync());
+        Assert.Equal(InvoiceBuyerChecks.Preview, store2.Order(order2).InvoiceBuyerCheck);
+        Assert.Empty(api2.Issued);
+
+        // A failed automatic signing is retried like any order's, not left as a draft.
+        var (store3, api3, invoicer3, customer3, order3) = Setup();
+        store3.Update(order3, _ => Unpaid() with { Id = order3 });
+        await invoicer3.PreviewDraftAsync(customer3, order3);
+        store3.Update(order3, o => o with { Status = OrderStatus.Paid, PaidAmount = o.Amount });
+        api3.IssueErrors.Enqueue(new HttpRequestException("down"));
+        await invoicer3.RunOnceAsync();
+        Assert.Equal(OrderInvoiceStatus.Pending, store3.Order(order3).InvoiceStatus);
+        Assert.True(store3.NextAttempt.ContainsKey(order3));
+    }
+
+    [Fact]
+    public async Task RemovingAPreviewKeepsHowTheOrderIsInvoicedAndACancelledOrderHidesIt()
+    {
+        var (store, _, invoicer, customer, order) = Setup();
+        store.Update(order, _ => Unpaid() with { Id = order });
+        await invoicer.PreviewDraftAsync(customer, order);
+        var o = store.Order(order);
+        Assert.False(PayInvoiceView.ShowsDraft(o with { Status = OrderStatus.Cancelled }));
+        await invoicer.RemoveDraftAsync(customer, order, o.OrderNo, o.InvoiceCode!, preview: true);
+        o = store.Order(order);
+        Assert.Equal((OrderInvoiceStatus.None, true, InvoiceIssueModes.Signed, null), (o.InvoiceStatus, o.AutoIssueInvoice, o.InvoiceIssueMode, o.InvoiceBuyerCheck));
+    }
+
+    [Fact]
+    public async Task TheSellerMakesTheDraftCopiesItsLinkAndTheBuyerOpensItWithoutLoggingIn()
+    {
+        var invoices = new MemoryInvoiceStore();
+        var easy = new FakeEasyInvoice();
+        using var f = Factory("OWNER", out var payments, out _, invoiceStore: invoices, easyInvoice: easy);
+        invoices.Payments = payments;
+        payments.Merchants[A] = 9001;
+        invoices.Settings[A] = Connected(A);
+        var order = Unpaid();
+        payments.Orders.Add((A, order));
+        var c = Client(f);
+        var url = $"/orders/details/{order.Id}";
+        var before = WebUtility.HtmlDecode(await c.GetStringAsync(url));
+        Assert.Contains("<span>Xuất hóa đơn nháp</span>", before);
+        Assert.DoesNotContain("data-cp-draft-link", before);
+
+        var r = await Post(c, $"/orders/previewinvoicedraft/{order.Id}", await Token(c, url), new());
+        Assert.Equal(HttpStatusCode.Redirect, r.StatusCode);
+        Assert.Single(easy.Drafts);
+        Assert.Empty(easy.Issued);
+        var after = WebUtility.HtmlDecode(await c.GetStringAsync(url));
+        var token = await f.Services.GetRequiredService<MemoryOrderPageStore>().TokenAsync(A, order.Id);
+        Assert.Contains($"/pay/{token}/invoice\"", after);
+        Assert.Contains("Sao chép link hóa đơn nháp", after);
+        Assert.Contains("Cập nhật hóa đơn nháp", after);
+        Assert.DoesNotContain("Ký số và phát hành", after);                 // not paid: nothing to sign here
+
+        using var anonymous = f.CreateClient(new() { AllowAutoRedirect = false });
+        var link = await anonymous.GetAsync($"/pay/{token}/invoice");
+        Assert.EndsWith($"/pay/{token}#invoice", link.Headers.Location!.ToString());
+        var page = WebUtility.HtmlDecode(await anonymous.GetStringAsync($"/pay/{token}"));
+        Assert.Contains("HÓA ĐƠN NHÁP", page);
+        Assert.Contains("để quý khách xem trước", page);
+        Assert.DoesNotContain("Xác nhận hóa đơn chính xác", page);
+        Assert.DoesNotContain("Tải hóa đơn PDF", page);
+        Assert.Contains("data-cp-tax-input", page);                         // the buyer may still give the tax code
+        Assert.Equal("application/pdf", (await anonymous.GetAsync($"/pay/{token}/invoice.pdf")).Content.Headers.ContentType!.MediaType);
+    }
+
     // ---- helpers ---------------------------------------------------------------------------------------
     private static TACustomerPortal.Web.Services.Order OrderAt(string invoiceStatus, string? check) =>
         new(Guid.NewGuid(), "DH261209-0001", null, null, null, "Dịch vụ kế toán", 1_080_000, 1_080_000, OrderStatus.Paid, null, null, null, null, 1440, null, true,

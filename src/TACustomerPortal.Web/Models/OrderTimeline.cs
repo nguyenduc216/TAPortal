@@ -95,6 +95,8 @@ public static class OrderTimeline
         {
             OrderInvoiceStatus.Issued => new("invoice", "circle-check", "Xuất hóa đơn điện tử", TimelineState.Done,
                 o.InvoiceNumber is string n ? $"Hóa đơn số {n}" : "Đã xuất hóa đơn", [$"{PaymentText.VietnamTime(o.InvoiceIssuedAt)} · {provider}"]),
+            OrderInvoiceStatus.Draft when o.InvoiceBuyerCheck == InvoiceBuyerChecks.Preview => new("invoice", "file-text", "Xuất hóa đơn điện tử", cancelled ? TimelineState.Skipped : TimelineState.Todo,
+                "Đã có bản nháp cho khách xem", [o.AutoIssueInvoice ? "Tự động xuất khi thanh toán đủ." : "Không tự động xuất."]),
             OrderInvoiceStatus.Draft => new("invoice", "alert-triangle", "Xuất hóa đơn điện tử", TimelineState.Todo, "Đã tạo bản nháp, chờ ký số", [$"Ký và phát hành trên {provider}."]),
             OrderInvoiceStatus.Failed => new("invoice", "alert-triangle", "Xuất hóa đơn điện tử", TimelineState.Stopped, "Chưa xuất được", o.InvoiceError is string e ? [PartnerText.Scrub(e)] : []),
             _ when paidFull => new("invoice", "clock", "Xuất hóa đơn điện tử", TimelineState.Todo, "Đang xuất tự động", []),

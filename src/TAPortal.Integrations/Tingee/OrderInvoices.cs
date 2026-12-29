@@ -159,6 +159,12 @@ public static class InvoiceBuyerChecks
     /// </summary>
     public const string Expired = "AUTO";
     public static readonly TimeSpan Deadline = TimeSpan.FromDays(2);
+    /// <summary>
+    /// Operator 2026-12-29: a draft made from the order page before the order is issued ("Xuất hóa đơn nháp"), for the buyer to look
+    /// at through the payment page link. Nothing waits for an answer, no message is sent and nothing is signed because of it: once
+    /// the order is paid the invoice follows the order's own choice, as if the draft had not been made.
+    /// </summary>
+    public const string Preview = "PREVIEW";
     /// <summary>Longest note the buyer can leave when the draft is wrong.</summary>
     public const int NoteMax = 500;
 }
@@ -171,7 +177,7 @@ public sealed record OrderInvoiceLine(int LineNumber, string ItemName, string? U
 public sealed record OrderInvoiceJob(
     Guid CustomerId, Guid OrderId, string OrderNo, string? Description, string InvoiceCode, int Attempts, long? MerchantId,
     string? BuyerType, string? BuyerName, string? BuyerLegalName, string? BuyerTaxCode, string? BuyerAddress, string? BuyerPhone, string? BuyerEmail,
-    IReadOnlyList<OrderInvoiceLine> Lines, bool FromDraft = false, string? IssueMode = null);
+    IReadOnlyList<OrderInvoiceLine> Lines, bool FromDraft = false, string? IssueMode = null, bool FromPreview = false);
 
 public sealed record OrderInvoiceIssued(string? InvoiceNumber, string? LookupCode, string? TrackingCode, bool AlreadyIssued);
 
@@ -195,6 +201,15 @@ public interface IOrderInvoiceStore
     /// new invoice code so a later invoice never reuses the deleted draft's key. False when the order is no longer a draft.
     /// </summary>
     Task<bool> DraftRemovedAsync(Guid customerId, Guid orderId, string newInvoiceCode, CancellationToken ct = default);
+    /// <summary>
+    /// Takes an order for a preview draft (<see cref="InvoiceBuyerChecks.Preview"/>): not issued, not cancelled, and not about to be
+    /// invoiced by the worker. Only the lease and the invoice code are set. Null when the order cannot have one now.
+    /// </summary>
+    Task<OrderInvoiceJob?> PreviewClaimAsync(Guid customerId, Guid orderId, DateTime utcNow, DateTime leaseUntil, CancellationToken ct = default) => Task.FromResult<OrderInvoiceJob?>(null);
+    /// <summary>The preview draft is at the provider: status DRAFT, check PREVIEW, lease released.</summary>
+    Task PreviewSavedAsync(Guid customerId, Guid orderId, string invoiceCode, CancellationToken ct = default) => Task.CompletedTask;
+    /// <summary>The preview draft was not made: only the lease is released, the order stays as it was.</summary>
+    Task PreviewReleaseAsync(Guid customerId, Guid orderId, CancellationToken ct = default) => Task.CompletedTask;
     /// <summary>
     /// INVOICE-DRAFT-CONFIRM: a draft made on purpose now waits for the buyer's check (<see cref="InvoiceBuyerChecks.Waiting"/>);
     /// an earlier announcement of a deleted draft is forgotten so this draft is announced too.
@@ -506,7 +521,7 @@ public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi in
                 result = new(issued.No, issued.LookupCode, null, false);
             }
         }
-        catch (Exception ex) when (ex is EasyInvoiceApiException or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested && job.FromDraft)
+        catch (Exception ex) when (ex is EasyInvoiceApiException or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested && job.FromDraft && (manual || !job.FromPreview))
         {
             // Signing the draft failed (operator 2026-12-01): the draft is still on EasyInvoice, so the order stays a draft.
             logger.LogWarning(ex, "ORDER_INVOICE_DRAFT_NOT_SIGNED order={OrderNo} code={Code}", job.OrderNo, job.InvoiceCode);
@@ -527,10 +542,51 @@ public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi in
     }
 
     /// <summary>
+    /// "Xuất hóa đơn nháp" on the order page (operator 2026-12-29): an unsigned draft of an order not invoiced yet, paid or not, for
+    /// the buyer to look at. Pressed again it updates the same draft from the order's current data. Never signs, never emails, and a
+    /// failure leaves the order as it was. SoftDreams EasyInvoice only: there the later invoice replaces the draft with the same key;
+    /// a provider through the payment partner cannot sign over an existing draft, so a draft would block the automatic invoice.
+    /// </summary>
+    public async Task<OrderInvoiceOutcome> PreviewDraftAsync(Guid customerId, Guid orderId, CancellationToken ct = default)
+    {
+        var settings = await store.SettingsAsync(customerId, ct);
+        var p = settings.Info;
+        if (!settings.IsReady) return new(OrderInvoiceStatus.None, $"Chưa cài đặt hóa đơn điện tử: kết nối tài khoản {p.Name} và chọn mẫu hóa đơn trước.");
+        if (p.ViaPartner) return new(OrderInvoiceStatus.None, $"Chưa hỗ trợ xuất hóa đơn nháp trước cho {p.Name}.");
+        var now = clock.GetUtcNow();
+        var job = await store.PreviewClaimAsync(customerId, orderId, now.UtcDateTime, now.UtcDateTime + Lease, ct);
+        if (job is null) return new(OrderInvoiceStatus.None, "Đơn đã hủy, đã có hóa đơn hoặc đang được xuất hóa đơn.");
+        try
+        {
+            if (job.Lines.Count == 0) return await NotMade("Đơn hàng không có dòng hàng hóa/dịch vụ.");
+            if (easyInvoice is null || EasyInvoiceLogin(settings, secrets) is not { } login) throw new EasyInvoiceNotConnectedException();
+            var pattern = EasyInvoiceXml.Pattern(settings);
+            var existing = (await easyInvoice.GetByIkeysAsync(login, [job.InvoiceCode], pattern, ct)).FirstOrDefault(i => i.Ikey == job.InvoiceCode);
+            if (existing is { IsIssued: true } or { IsCancelled: true }) return await NotMade($"Hóa đơn của đơn này đã được ký hoặc đã hủy trên {p.Name}. Kiểm tra trên {p.Short}.");
+            var xml = EasyInvoiceXml.Build(job, DateOnly.FromDateTime(now.ToOffset(TingeeSignature.VietnamOffset).DateTime), sendEmail: false);
+            await easyInvoice.ImportDraftAsync(login, pattern, xml, job.InvoiceCode, ct);
+        }
+        catch (Exception ex) when (ex is EasyInvoiceApiException or EasyInvoiceNotConnectedException or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "ORDER_INVOICE_PREVIEW_NOT_MADE order={OrderNo} code={Code}", job.OrderNo, job.InvoiceCode);
+            return await NotMade(ex is HttpRequestException or TaskCanceledException ? "Không kết nối được dịch vụ hóa đơn, vui lòng thử lại." : Reason(ex, p));
+        }
+        await store.PreviewSavedAsync(customerId, orderId, job.InvoiceCode, ct);
+        logger.LogInformation("ORDER_INVOICE_PREVIEW order={OrderNo} code={Code}", job.OrderNo, job.InvoiceCode);
+        return new(OrderInvoiceStatus.Draft, $"Đã {(job.FromPreview ? "cập nhật" : "tạo")} hóa đơn nháp trên {p.Name} (chưa ký, chưa gửi cơ quan thuế). Sao chép link để gửi khách xem.");
+
+        async Task<OrderInvoiceOutcome> NotMade(string reason)
+        {
+            await store.PreviewReleaseAsync(customerId, orderId, ct);
+            return new(OrderInvoiceStatus.Failed, "Chưa tạo được hóa đơn nháp. " + reason);
+        }
+    }
+
+    /// <summary>
     /// Deletes the order's unsigned draft on SoftDreams EasyInvoice (operator 2026-12-01). A draft already signed on EasyInvoice
     /// is not deleted: the order takes the issued invoice instead. A draft already gone there is treated as deleted.
     /// </summary>
-    public async Task<OrderInvoiceOutcome> RemoveDraftAsync(Guid customerId, Guid orderId, string orderNo, string invoiceCode, CancellationToken ct = default)
+    public async Task<OrderInvoiceOutcome> RemoveDraftAsync(Guid customerId, Guid orderId, string orderNo, string invoiceCode, CancellationToken ct = default, bool preview = false)
     {
         var settings = await store.SettingsAsync(customerId, ct);
         var p = settings.Info;
@@ -559,7 +615,8 @@ public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi in
         if (!await store.DraftRemovedAsync(customerId, orderId, OrderInvoiceRules.InvoiceCode(orderNo, Guid.NewGuid()), ct))
             return new(OrderInvoiceStatus.None, "Đơn không còn ở trạng thái hóa đơn nháp.");
         logger.LogInformation("ORDER_INVOICE_DRAFT_REMOVED order={OrderNo} code={Code}", orderNo, invoiceCode);
-        return new(OrderInvoiceStatus.None, $"Đã hủy hóa đơn nháp trên {p.Name}. Đơn chuyển sang không xuất hóa đơn; bấm Xuất hóa đơn nếu cần xuất lại.");
+        return new(OrderInvoiceStatus.None, preview ? $"Đã hủy hóa đơn nháp trên {p.Name}. Cách xuất hóa đơn của đơn giữ nguyên."
+            : $"Đã hủy hóa đơn nháp trên {p.Name}. Đơn chuyển sang không xuất hóa đơn; bấm Xuất hóa đơn nếu cần xuất lại.");
     }
 
     /// <summary>
@@ -584,7 +641,7 @@ public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi in
     private async Task<OrderInvoiceOutcome> ManualDraft(Guid customerId, Guid orderId, OrderInvoiceJob job, bool manual, CancellationToken ct, CustomerInvoiceProvider p)
     {
         var outcome = await Draft(customerId, orderId, job, manual, ct, OrderInvoiceRules.ManualDraftNote(p), $"Đã tạo hóa đơn nháp trên {p.Name}, chờ người mua xác nhận rồi ký số.");
-        if (!job.FromDraft) await store.AwaitBuyerCheckAsync(customerId, orderId, ct);
+        if (!job.FromDraft || job.FromPreview) await store.AwaitBuyerCheckAsync(customerId, orderId, ct);
         return outcome;
     }
 

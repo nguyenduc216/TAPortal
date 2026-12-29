@@ -577,7 +577,9 @@ document.addEventListener("click", event => {
     const button = event.target.closest("[data-cp-copy-value]");
     if (!button) return;
     const value = button.getAttribute("data-cp-copy-value") ?? "";
-    const done = () => { const text = button.querySelector("span"); if (text) { text.textContent = "Đã sao chép"; setTimeout(() => { text.textContent = "Sao chép"; }, 2000); } };
+    const text = button.querySelector("span");
+    const label = button.dataset.cpCopyLabel ??= text?.textContent ?? "";
+    const done = () => { if (text) { text.textContent = "Đã sao chép"; setTimeout(() => { text.textContent = label; }, 2000); } };
     if (navigator.clipboard) { navigator.clipboard.writeText(value).then(done, () => {}); return; }
     const area = document.createElement("textarea");
     area.value = value; area.setAttribute("readonly", ""); area.style.position = "fixed"; area.style.opacity = "0";

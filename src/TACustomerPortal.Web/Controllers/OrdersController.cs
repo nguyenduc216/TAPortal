@@ -86,7 +86,7 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
     }
 
     [HttpPost]
-    public async Task<IActionResult> Edit(Guid id, OrderInput input, [FromServices] IPaymentCollectionStore collections)
+    public async Task<IActionResult> Edit(Guid id, OrderInput input, [FromServices] IPaymentCollectionStore collections, [FromServices] OrderInvoicer invoicer)
     {
         if (await Current() is not { } m) return SelectCustomer();
         if (!CanSell(m)) return Forbid();
@@ -108,7 +108,10 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
             return RedirectToAction(nameof(Details), new { id });
         }
         if (input.ContactId is Guid buyer && order.Remember.Count > 0) await products.SaveBuyerPricesAsync(m.CustomerId, buyer, order.Remember, Actor);
-        Flash($"Đã lưu thay đổi đơn {current.OrderNo}.");
+        // The buyer may already have the link of the preview draft: it follows the edited order.
+        var draft = PayInvoiceView.IsPreview(current) ? await invoicer.PreviewDraftAsync(m.CustomerId, id, HttpContext.RequestAborted) : null;
+        var stale = draft is not null && draft.Status != OrderInvoiceStatus.Draft;
+        Flash($"Đã lưu thay đổi đơn {current.OrderNo}." + (draft is null ? "" : stale ? " Hóa đơn nháp chưa cập nhật theo đơn mới, bấm Cập nhật hóa đơn nháp để thử lại. " + draft.Message : " Hóa đơn nháp đã cập nhật theo."), error: stale);
         return RedirectToAction(nameof(Details), new { id });
     }
 
@@ -373,6 +376,24 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         return RedirectToAction(nameof(Details), new { id });
     }
 
+    /// <summary>
+    /// "Xuất hóa đơn nháp" (operator 2026-12-29): an unsigned draft of an order not invoiced yet, to send its link to the buyer.
+    /// Nothing is signed or sent to the tax authority, and no message goes to the buyer.
+    /// </summary>
+    [HttpPost]
+    public async Task<IActionResult> PreviewInvoiceDraft(Guid id, [FromServices] OrderInvoicer invoicer)
+    {
+        if (await Current() is not { } m) return SelectCustomer();
+        if (!CanManage(m)) return Forbid();
+        if (await store.OrderAsync(m.CustomerId, id) is null) return NotFound();
+        var result = await invoicer.PreviewDraftAsync(m.CustomerId, id, HttpContext.RequestAborted);
+        var ok = result.Status == OrderInvoiceStatus.Draft;
+        await store.AddOrderEventAsync(new OrderEvent(m.CustomerId, id, ok ? OrderEventKinds.InvoiceDraft : OrderEventKinds.InvoiceRequested, Actor,
+            Content: ok ? "Hóa đơn nháp cho khách xem trước (chưa ký)" : "Bấm xuất hóa đơn nháp", Ok: ok, Error: ok ? null : result.Message));
+        Flash(result.Message, error: !ok);
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
     /// <summary>Deletes the order's invoice draft on SoftDreams EasyInvoice, after the user confirmed it (operator 2026-12-01).</summary>
     [HttpPost]
     public async Task<IActionResult> RemoveInvoiceDraft(Guid id, [FromServices] OrderInvoicer invoicer)
@@ -386,7 +407,7 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
             Flash("Đơn không có hóa đơn nháp để hủy.", error: true);
             return RedirectToAction(nameof(Details), new { id });
         }
-        var result = await invoicer.RemoveDraftAsync(m.CustomerId, id, order.OrderNo, code, HttpContext.RequestAborted);
+        var result = await invoicer.RemoveDraftAsync(m.CustomerId, id, order.OrderNo, code, HttpContext.RequestAborted, PayInvoiceView.IsPreview(order));
         Flash(result.Message, error: result.Status != OrderInvoiceStatus.None);
         return RedirectToAction(nameof(Details), new { id });
     }
@@ -461,7 +482,7 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
     }
 
     [HttpPost]
-    public async Task<IActionResult> Cancel(Guid id, string? reason)
+    public async Task<IActionResult> Cancel(Guid id, string? reason, [FromServices] OrderInvoicer invoicer)
     {
         if (await Current() is not { } m) return SelectCustomer();
         if (!CanManage(m)) return Forbid();
@@ -476,7 +497,11 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         }
         if (why.Length > 500) why = why[..500];
         var result = await payments.CancelAsync(m.CustomerId, await store.MerchantIdAsync(m.CustomerId), order, Actor, why);
-        Flash(result.Error ?? $"Đã hủy đơn {order.OrderNo}.", error: result.Error is not null);
+        // The preview draft goes with the order; left at the provider it could be signed by mistake.
+        var left = result.Error is null && PayInvoiceView.IsPreview(order) && order.InvoiceCode is string code
+            && await invoicer.RemoveDraftAsync(m.CustomerId, id, order.OrderNo, code, HttpContext.RequestAborted, preview: true) is { } removed && removed.Status != OrderInvoiceStatus.None
+            ? " Hóa đơn nháp của đơn chưa hủy được: " + removed.Message : "";
+        Flash((result.Error ?? $"Đã hủy đơn {order.OrderNo}.") + left, error: result.Error is not null || left.Length > 0);
         return RedirectToAction(nameof(Details), new { id });
     }
 

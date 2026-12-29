@@ -66,7 +66,9 @@ IF @@ROWCOUNT=0 INSERT dbo.CustomerInvoiceSettings(CustomerId,Provider,ProviderA
         await using var cmd = Command(cn, null, """
 SELECT TOP (@max) o.CustomerId,o.Id
 FROM dbo.CustomerOrders o JOIN dbo.CustomerInvoiceSettings s ON s.CustomerId=o.CustomerId
-WHERE o.Status='PAID' AND o.AutoIssueInvoice=1 AND o.InvoiceStatus IN ('NONE','PENDING')
+WHERE o.Status='PAID' AND o.AutoIssueInvoice=1
+  -- A preview draft made before the payment (operator 2026-12-29) does not stop the order's own invoice.
+  AND (o.InvoiceStatus IN ('NONE','PENDING') OR o.InvoiceStatus='DRAFT' AND o.InvoiceBuyerCheck='PREVIEW')
   AND (s.ProviderAccountId IS NOT NULL OR s.ProviderSecret IS NOT NULL) AND s.InvoicePattern IS NOT NULL AND s.InvoiceSeries IS NOT NULL
   -- An order that chose how (InvoiceIssueMode, migration 082) is issued that way even when automatic issuing is off.
   AND (o.InvoiceIssueMode IS NOT NULL OR s.AutoIssueEnabled=1 AND s.AutoIssueFrom IS NOT NULL AND o.PaidAt>=s.AutoIssueFrom)
@@ -85,11 +87,11 @@ ORDER BY o.PaidAt
         await using var tx = (SqlTransaction)await cn.BeginTransactionAsync(ct);
         string orderNo;
         string? code;
-        bool fromDraft;
+        bool fromDraft, fromPreview;
         await using (var pick = Command(cn, tx, """
-SELECT OrderNo,InvoiceCode,InvoiceStatus FROM dbo.CustomerOrders WITH (UPDLOCK,ROWLOCK)
+SELECT OrderNo,InvoiceCode,InvoiceStatus,InvoiceBuyerCheck FROM dbo.CustomerOrders WITH (UPDLOCK,ROWLOCK)
 WHERE Id=@id AND CustomerId=@c AND Status='PAID'
-  AND (InvoiceStatus IN ('NONE','PENDING') OR (@manual=1 AND InvoiceStatus IN ('FAILED','DRAFT')))
+  AND (InvoiceStatus IN ('NONE','PENDING') OR (@manual=1 AND InvoiceStatus IN ('FAILED','DRAFT')) OR (InvoiceStatus='DRAFT' AND InvoiceBuyerCheck='PREVIEW'))
   AND (InvoiceLockedUntil IS NULL OR InvoiceLockedUntil<@now)
 """, ("@id", orderId), ("@c", customerId), ("@manual", manual), ("@now", utcNow)))
         await using (var r = await pick.ExecuteReaderAsync(ct))
@@ -98,15 +100,64 @@ WHERE Id=@id AND CustomerId=@c AND Status='PAID'
             orderNo = r.GetString(0);
             code = S(r, 1);
             fromDraft = r.GetString(2) == OrderInvoiceStatus.Draft;
+            fromPreview = fromDraft && S(r, 3) == InvoiceBuyerChecks.Preview;
         }
         code ??= OrderInvoiceRules.InvoiceCode(orderNo, orderId);
         await using (var claim = Command(cn, tx, """
 UPDATE dbo.CustomerOrders SET InvoiceStatus='PENDING',InvoiceCode=@code,InvoiceLockedUntil=@lease,
- InvoiceAttempts=CASE WHEN @manual=1 THEN 1 ELSE InvoiceAttempts+1 END,UpdatedAt=SYSUTCDATETIME()
+ InvoiceAttempts=CASE WHEN @manual=1 THEN 1 ELSE InvoiceAttempts+1 END,
+ InvoiceBuyerCheck=NULLIF(InvoiceBuyerCheck,'PREVIEW'),UpdatedAt=SYSUTCDATETIME()
 WHERE Id=@id AND CustomerId=@c
 """, ("@id", orderId), ("@c", customerId), ("@code", code), ("@lease", leaseUntil), ("@manual", manual)))
             await claim.ExecuteNonQueryAsync(ct);
+        var job = await ReadJobAsync(cn, tx, customerId, orderId, ct);
+        await tx.CommitAsync(ct);
+        return job with { FromDraft = fromDraft, FromPreview = fromPreview };
+    }
 
+    public async Task<OrderInvoiceJob?> PreviewClaimAsync(Guid customerId, Guid orderId, DateTime utcNow, DateTime leaseUntil, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var tx = (SqlTransaction)await cn.BeginTransactionAsync(ct);
+        string orderNo;
+        string? code;
+        bool again;
+        // A paid order set to issue by itself belongs to the worker: a draft there would be signed at once.
+        await using (var pick = Command(cn, tx, """
+SELECT OrderNo,InvoiceCode,InvoiceStatus FROM dbo.CustomerOrders WITH (UPDLOCK,ROWLOCK)
+WHERE Id=@id AND CustomerId=@c
+  AND (Status IN ('DRAFT','AWAITING_PAYMENT','PARTIALLY_PAID','EXPIRED') OR Status='PAID' AND AutoIssueInvoice=0)
+  AND (InvoiceStatus IN ('NONE','FAILED') OR InvoiceStatus='DRAFT' AND InvoiceBuyerCheck='PREVIEW')
+  AND (InvoiceLockedUntil IS NULL OR InvoiceLockedUntil<@now)
+""", ("@id", orderId), ("@c", customerId), ("@now", utcNow)))
+        await using (var r = await pick.ExecuteReaderAsync(ct))
+        {
+            if (!await r.ReadAsync(ct)) return null;
+            orderNo = r.GetString(0);
+            code = S(r, 1);
+            again = r.GetString(2) == OrderInvoiceStatus.Draft;
+        }
+        await using (var claim = Command(cn, tx, "UPDATE dbo.CustomerOrders SET InvoiceCode=@code,InvoiceLockedUntil=@lease WHERE Id=@id AND CustomerId=@c",
+            ("@id", orderId), ("@c", customerId), ("@code", code ?? OrderInvoiceRules.InvoiceCode(orderNo, orderId)), ("@lease", leaseUntil)))
+            await claim.ExecuteNonQueryAsync(ct);
+        var job = await ReadJobAsync(cn, tx, customerId, orderId, ct);
+        await tx.CommitAsync(ct);
+        return job with { FromDraft = again, FromPreview = again };
+    }
+
+    public Task PreviewSavedAsync(Guid customerId, Guid orderId, string invoiceCode, CancellationToken ct = default) => Execute(ct, """
+-- PENDING: the money arrived while the draft was being made; the worker still issues the order from the preview state.
+UPDATE dbo.CustomerOrders SET InvoiceStatus='DRAFT',InvoiceBuyerCheck='PREVIEW',InvoiceBuyerCheckAt=SYSUTCDATETIME(),InvoiceBuyerNote=NULL,
+ InvoiceError=NULL,InvoiceNextAttemptAt=NULL,InvoiceLockedUntil=NULL,UpdatedAt=SYSUTCDATETIME()
+WHERE Id=@id AND CustomerId=@c AND InvoiceCode=@code AND (InvoiceStatus IN ('NONE','FAILED','PENDING') OR InvoiceStatus='DRAFT' AND InvoiceBuyerCheck='PREVIEW')
+""", ("@id", orderId), ("@c", customerId), ("@code", invoiceCode));
+
+    public Task PreviewReleaseAsync(Guid customerId, Guid orderId, CancellationToken ct = default) =>
+        Execute(ct, "UPDATE dbo.CustomerOrders SET InvoiceLockedUntil=NULL WHERE Id=@id AND CustomerId=@c", ("@id", orderId), ("@c", customerId));
+
+    /// <summary>The claimed order's buyer and lines, inside the claim's transaction.</summary>
+    private static async Task<OrderInvoiceJob> ReadJobAsync(SqlConnection cn, SqlTransaction tx, Guid customerId, Guid orderId, CancellationToken ct)
+    {
         // The tax code and invoice name the payer corrected on the order's payment page (migration 024) replace the buyer
         // profile; a tax code given for a retail or unknown buyer makes the invoice a company invoice.
         OrderInvoiceJob job;
@@ -130,8 +181,7 @@ WHERE o.Id=@id AND o.CustomerId=@c
         await using (var r = await linesCmd.ExecuteReaderAsync(ct))
             while (await r.ReadAsync(ct)) lines.Add(new(r.GetInt32(0), r.GetString(1), S(r, 2), r.GetDecimal(3), r.GetDecimal(4), r.GetString(5),
                 r.IsDBNull(6) ? null : r.GetDecimal(6), r.IsDBNull(7) ? null : r.GetDecimal(7)));
-        await tx.CommitAsync(ct);
-        return job with { Lines = lines, FromDraft = fromDraft };
+        return job with { Lines = lines };
     }
 
     public async Task CompleteAsync(Guid customerId, Guid orderId, OrderInvoiceIssued issued, string? note, CancellationToken ct = default)
@@ -160,7 +210,9 @@ WHERE Id=@id AND CustomerId=@c AND InvoiceStatus='PENDING'
     {
         await using var cn = await Open(ct);
         await using var cmd = Command(cn, null, """
-UPDATE dbo.CustomerOrders SET InvoiceStatus='NONE',InvoiceCode=@code,AutoIssueInvoice=0,InvoiceIssueMode=NULL,InvoiceError=NULL,
+UPDATE dbo.CustomerOrders SET InvoiceStatus='NONE',InvoiceCode=@code,InvoiceError=NULL,
+  -- Removing a preview draft (operator 2026-12-29) keeps how the order is invoiced once paid.
+  AutoIssueInvoice=CASE WHEN InvoiceBuyerCheck='PREVIEW' THEN AutoIssueInvoice ELSE 0 END,InvoiceIssueMode=CASE WHEN InvoiceBuyerCheck='PREVIEW' THEN InvoiceIssueMode END,
   InvoiceNextAttemptAt=NULL,InvoiceLockedUntil=NULL,InvoiceBuyerCheck=NULL,InvoiceBuyerCheckAt=NULL,UpdatedAt=SYSUTCDATETIME()
 WHERE Id=@id AND CustomerId=@c AND InvoiceStatus='DRAFT'
 """, ("@id", orderId), ("@c", customerId), ("@code", newInvoiceCode));
