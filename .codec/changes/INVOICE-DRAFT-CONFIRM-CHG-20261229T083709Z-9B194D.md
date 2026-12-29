@@ -38,10 +38,11 @@ Operator 2026-12-29: trang chi tiết đơn thêm nút "Xuất hóa đơn nháp"
 - Trạng thái: DEPLOYED 2026-12-29 ~09:02Z, source 5d977a3f (operator đồng ý 2026-12-29)
 - Artifact SHA256: webhooks cd74baf475de8fe4c78773713e410a5166a814b2d126669c31fdbef042d58d41; invoice 1849181e2944a4a09192e63b0452b379849e361dd0fe4f00528c0223a83c8e73; portal 70bdaf1e3631bc5fd17fec007367399df7bdf6fda813090ef29442d3cbe16748
 - Smoke test: health HTTP 200 cả 3
+- Lần 3: invoice DEPLOYED 2026-12-29 09:24Z, source 37aaee46 (operator đồng ý), artifact f417c63cbf16ce79ea1c697048e1ab6d41238ffa6ab7ee2c7a81b7971055418d, backup invoice-20261229-162450, health HTTP 200
 
 ## Git
 - Branch: feature/draft-invoice-link
-- Commit SHA: bede5f6c, 5d977a3f
+- Commit SHA: bede5f6c, 5d977a3f, 37aaee46
 - PR:
 - Merge: MERGED vào main (fast-forward, operator đồng ý 2026-12-29)
 - Merge SHA:
