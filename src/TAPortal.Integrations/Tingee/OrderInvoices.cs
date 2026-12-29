@@ -573,7 +573,7 @@ public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi in
         }
         await store.PreviewSavedAsync(customerId, orderId, job.InvoiceCode, ct);
         logger.LogInformation("ORDER_INVOICE_PREVIEW order={OrderNo} code={Code}", job.OrderNo, job.InvoiceCode);
-        return new(OrderInvoiceStatus.Draft, $"Đã {(job.FromPreview ? "cập nhật" : "tạo")} hóa đơn nháp trên {p.Name} (chưa ký, chưa gửi cơ quan thuế). Sao chép link để gửi khách xem.");
+        return new(OrderInvoiceStatus.Draft, $"Đã {(job.FromPreview ? "cập nhật" : "tạo")} hóa đơn nháp trên {p.Name} (chưa ký, chưa gửi cơ quan thuế).");
 
         async Task<OrderInvoiceOutcome> NotMade(string reason)
         {

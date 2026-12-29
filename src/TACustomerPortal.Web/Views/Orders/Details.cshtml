@@ -16,11 +16,10 @@
     var draft = o.InvoiceStatus == OrderInvoiceStatus.Draft;
     var canInvoice = Model.CanManage && Model.InvoiceReady && o.Status == OrderStatus.Paid && !issued;
     // Operator 2026-12-01: the draft is looked at here and signed with one click (SoftDreams signs it on its server).
-    // Operator 2026-12-29: "Xuất hóa đơn nháp" before the invoice is issued, and the link the buyer opens to see the draft (no login).
+    // Operator 2026-12-29: one button "Xuất hóa đơn nháp": makes (or updates) the draft and opens its page, the link the buyer opens too.
     var preview = PayInvoiceView.IsPreview(o);
     var canPreview = Model.CanManage && PayInvoiceView.CanPreview(o);
     var previewBlocked = !Model.InvoiceReady ? "Kết nối phần mềm hóa đơn và chọn mẫu hóa đơn trước." : !Model.InvoiceSignsDrafts ? $"Chưa hỗ trợ xuất hóa đơn nháp trước cho {Model.InvoiceProvider}." : null;
-    var draftLink = PayInvoiceView.ShowsDraft(o) && Model.PayUrl is string payBase ? payBase.Split('?')[0] + "/invoice" : null;
     var signDraft = canInvoice && draft && Model.InvoiceSignsDrafts;
     // Operator 2026-11-30: the first QR is created after a confirmation (the order can no longer be edited, only cancelled);
     // the payment link is shown only once a QR exists.
@@ -149,9 +148,8 @@
                 @* SERVICE-PACKAGES phase 7: the payment request to print or save as PDF (every member). *@
                 <a class="cp-btn cp-btn--ghost" asp-controller="PaymentRequests" asp-action="Order" asp-route-id="@o.Id" target="_blank" rel="noopener" data-ta-hard data-prq-order>@UiIcon.Render("file-text")<span>Phiếu đề nghị thanh toán</span></a>
                 @if (issued) {<a class="cp-btn cp-btn--ghost" asp-action="InvoicePdf" asp-route-id="@o.Id" target="_blank" rel="noopener">@UiIcon.Render("file-text")<span>Xem hóa đơn PDF</span></a>}
-                @if (draft) {<button type="button" class="cp-btn cp-btn--ghost" data-cp-show-dialog="draftDialog">@UiIcon.Render("file-text")<span>Xem bản nháp PDF</span></button>}
-                @if (canPreview) {<form method="post" asp-action="PreviewInvoiceDraft" asp-route-id="@o.Id" data-cp-preview-draft-form><button class="cp-btn cp-btn--ghost" type="submit" disabled="@(previewBlocked is not null)" title="@(previewBlocked ?? "Tạo bản nháp chưa ký để khách xem, không gửi cơ quan thuế")" data-cp-preview-draft>@UiIcon.Render(preview ? "refresh" : "receipt-tax")<span>@(preview ? "Cập nhật hóa đơn nháp" : "Xuất hóa đơn nháp")</span></button></form>}
-                @if (draftLink is not null) {<button type="button" class="cp-btn cp-btn--ghost" data-cp-copy-value="@draftLink" title="Khách mở link là xem được, không cần đăng nhập" data-cp-draft-link>@UiIcon.Render("link")<span>Sao chép link hóa đơn nháp</span></button>}
+                @if (draft && !canPreview) {<button type="button" class="cp-btn cp-btn--ghost" data-cp-show-dialog="draftDialog">@UiIcon.Render("file-text")<span>Xem bản nháp PDF</span></button>}
+                @if (canPreview) {<form method="post" target="_blank" asp-action="PreviewInvoiceDraft" asp-route-id="@o.Id" data-cp-preview-draft-form><button class="cp-btn cp-btn--ghost" type="submit" disabled="@(previewBlocked is not null)" title="@(previewBlocked ?? "Mở bản nháp chưa ký để xem, tải PDF hoặc gửi link cho khách")" data-cp-preview-draft>@UiIcon.Render("receipt-tax")<span>Xuất hóa đơn nháp</span></button></form>}
                 @if (signDraft) {<button type="button" class="cp-btn cp-btn--primary" data-cp-show-dialog="draftDialog" data-cp-sign-draft-open>@UiIcon.Render("send")<span>Phát hành hóa đơn</span></button>}
                 else if (canInvoice) {<form method="post" asp-action="IssueInvoice" asp-route-id="@o.Id" onsubmit="return confirm('Xuất hóa đơn điện tử cho đơn @o.OrderNo? Hóa đơn được ký và gửi cơ quan thuế.')"><button class="cp-btn cp-btn--primary" type="submit">@UiIcon.Render("send")<span>@(o.InvoiceStatus is OrderInvoiceStatus.Failed or OrderInvoiceStatus.Draft ? "Xuất lại hóa đơn" : "Xuất hóa đơn")</span></button></form>}
                 @if (canComplete) {<button class="cp-btn cp-btn--primary" type="button" data-cp-show-dialog="completeDialog" data-cp-complete-open>@UiIcon.Render("circle-check")<span>Hoàn thành đơn</span></button>}
@@ -417,7 +415,6 @@
         <div class="cp-dialog__foot">
             <a class="cp-btn cp-btn--ghost" asp-action="InvoicePdf" asp-route-id="@o.Id" target="_blank" rel="noopener">@UiIcon.Render("external-link")<span>Mở tab mới</span></a>
             <button type="button" class="cp-btn cp-btn--ghost" data-cp-dialog-close>Đóng</button>
-            @if (draftLink is not null) {<button type="button" class="cp-btn cp-btn--ghost" data-cp-copy-value="@draftLink">@UiIcon.Render("link")<span>Sao chép link cho khách</span></button>}
             @if (preview && Model.CanManage)
             {
                 <form method="post" asp-action="RemoveInvoiceDraft" asp-route-id="@o.Id" style="margin-right:auto" data-cp-remove-draft-form onsubmit="return confirm('Hủy hóa đơn nháp của đơn @o.OrderNo trên @draftProvider? Khách mở link sẽ không còn thấy bản nháp.')">

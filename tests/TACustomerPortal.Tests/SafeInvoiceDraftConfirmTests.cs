@@ -277,7 +277,7 @@ public sealed class SafeInvoiceDraftConfirmTests
         var url = $"/orders/details/{order.Id}";
         var before = WebUtility.HtmlDecode(await c.GetStringAsync(url));
         Assert.Contains("<span>Xuất hóa đơn nháp</span>", before);
-        Assert.DoesNotContain("data-cp-draft-link", before);
+        Assert.Contains("target=\"_blank\"", before);
 
         var r = await Post(c, $"/orders/previewinvoicedraft/{order.Id}", await Token(c, url), new());
         Assert.Equal(HttpStatusCode.Redirect, r.StatusCode);
@@ -285,9 +285,10 @@ public sealed class SafeInvoiceDraftConfirmTests
         Assert.Empty(easy.Issued);
         var after = WebUtility.HtmlDecode(await c.GetStringAsync(url));
         var token = await f.Services.GetRequiredService<MemoryOrderPageStore>().TokenAsync(A, order.Id);
-        Assert.Contains($"/pay/{token}/invoice\"", after);
-        Assert.Contains("Sao chép link hóa đơn nháp", after);
-        Assert.Contains("Cập nhật hóa đơn nháp", after);
+        Assert.EndsWith($"/pay/{token}#invoice", r.Headers.Location!.ToString());   // straight to the draft's page
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(after, "data-cp-preview-draft>"));
+        Assert.DoesNotContain("<span>Xem bản nháp PDF</span>", after);      // one button only
+        Assert.DoesNotContain("data-cp-draft-link", after);
         Assert.DoesNotContain("Ký số và phát hành", after);                 // not paid: nothing to sign here
 
         using var anonymous = f.CreateClient(new() { AllowAutoRedirect = false });
@@ -298,6 +299,8 @@ public sealed class SafeInvoiceDraftConfirmTests
         Assert.Contains("để quý khách xem trước", page);
         Assert.DoesNotContain("Xác nhận hóa đơn chính xác", page);
         Assert.DoesNotContain("Tải hóa đơn PDF", page);
+        Assert.Contains("Tải hóa đơn nháp PDF", page);
+        Assert.Contains($"/pay/{token}/invoice\" data-cp-draft-link", page);
         Assert.Contains("data-cp-tax-input", page);                         // the buyer may still give the tax code
         Assert.Equal("application/pdf", (await anonymous.GetAsync($"/pay/{token}/invoice.pdf")).Content.Headers.ContentType!.MediaType);
     }

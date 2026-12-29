@@ -1,6 +1,7 @@
 @model PayPageVm
 @using TAPortal.Integrations.Tingee
 @inject IBankAppCatalog BankApps
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
     // Public page: its own minimal shell (no portal navigation), also when a signed-in staff member opens the link.
     Layout = null;
@@ -210,6 +211,12 @@
                                 });
                             })();
                         </script>
+                    }
+                    @if (PayInvoiceView.IsPreview(o))
+                    {
+                        @* Operator 2026-12-29: the draft is viewed and downloaded here like the issued invoice; the link is sent to the buyer. *@
+                        <a class="cp-btn cp-btn--primary cp-btn--block" href="@pay/invoice.pdf" download="Hoa-don-nhap-@(o.OrderNo).pdf" data-cp-inv-draft-download>@UiIcon.Render("download")<span>Tải hóa đơn nháp PDF</span></a>
+                        <button type="button" class="cp-btn cp-btn--ghost cp-btn--block" data-cp-copy-value="@TAPortal.Integrations.Notifications.PublicPayLinks.Url(Configuration, pay + "/invoice")" data-cp-draft-link>@UiIcon.Render("link")<span>Sao chép link hóa đơn nháp</span></button>
                     }
                     @if (!draft)
                     {

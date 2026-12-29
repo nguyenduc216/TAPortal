@@ -111,7 +111,7 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         // The buyer may already have the link of the preview draft: it follows the edited order.
         var draft = PayInvoiceView.IsPreview(current) ? await invoicer.PreviewDraftAsync(m.CustomerId, id, HttpContext.RequestAborted) : null;
         var stale = draft is not null && draft.Status != OrderInvoiceStatus.Draft;
-        Flash($"Đã lưu thay đổi đơn {current.OrderNo}." + (draft is null ? "" : stale ? " Hóa đơn nháp chưa cập nhật theo đơn mới, bấm Cập nhật hóa đơn nháp để thử lại. " + draft.Message : " Hóa đơn nháp đã cập nhật theo."), error: stale);
+        Flash($"Đã lưu thay đổi đơn {current.OrderNo}." + (draft is null ? "" : stale ? " Hóa đơn nháp chưa cập nhật theo đơn mới, bấm Xuất hóa đơn nháp để thử lại. " + draft.Message : " Hóa đơn nháp đã cập nhật theo."), error: stale);
         return RedirectToAction(nameof(Details), new { id });
     }
 
@@ -381,7 +381,7 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
     /// Nothing is signed or sent to the tax authority, and no message goes to the buyer.
     /// </summary>
     [HttpPost]
-    public async Task<IActionResult> PreviewInvoiceDraft(Guid id, [FromServices] OrderInvoicer invoicer)
+    public async Task<IActionResult> PreviewInvoiceDraft(Guid id, [FromServices] OrderInvoicer invoicer, [FromServices] IOrderPageStore pages)
     {
         if (await Current() is not { } m) return SelectCustomer();
         if (!CanManage(m)) return Forbid();
@@ -390,6 +390,9 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
         var ok = result.Status == OrderInvoiceStatus.Draft;
         await store.AddOrderEventAsync(new OrderEvent(m.CustomerId, id, ok ? OrderEventKinds.InvoiceDraft : OrderEventKinds.InvoiceRequested, Actor,
             Content: ok ? "Hóa đơn nháp cho khách xem trước (chưa ký)" : "Bấm xuất hóa đơn nháp", Ok: ok, Error: ok ? null : result.Message));
+        // The button opens a new tab: the draft on its own page, or the order with the reason.
+        if (ok && await pages.TokenAsync(m.CustomerId, id) is string token)
+            return Redirect(Url.Action("Index", "Pay", new { token }) + "#invoice");
         Flash(result.Message, error: !ok);
         return RedirectToAction(nameof(Details), new { id });
     }
