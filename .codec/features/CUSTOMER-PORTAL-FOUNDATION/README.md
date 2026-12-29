@@ -127,3 +127,4 @@ CHECKPOINT_4A: PASS (existing artifact integrity, isolated localhost startup and
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261203T173023Z-AF7E26` | 2026-12-03 | Tra cứu hóa đơn /pay: thêm Xem hóa đơn online bên cạnh Tải, cùng captcha | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261203T184644Z-9042F4` | 2026-12-03 | Trang bán hàng: dấu tích Xuất hóa đơn điện tử (tích = xuất, không tích = nháp + ghi chú, lịch sử) | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
 | `CUSTOMER-PORTAL-FOUNDATION-CHG-20261214T170220Z-AAD97C` | 2026-12-14 | Thu gon the Hieu qua kinh doanh tren Tong quan | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |
+| `CUSTOMER-PORTAL-FOUNDATION-CHG-20261229T093439Z-068262` | 2026-12-29 | Noi dung don hang tren anh QR thanh toan | — | NOT_EXECUTED | NOT_PUBLISHED | PENDING_APPROVAL |

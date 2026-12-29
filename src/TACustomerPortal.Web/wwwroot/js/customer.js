@@ -912,14 +912,15 @@ window.cpQrCanvas = async (info, source) => {
     await qr.decode();
     const W = 720, P = 48, font = (w, s) => `${w} ${s}px -apple-system, "Segoe UI", Roboto, Arial, sans-serif`;
     const c = document.createElement("canvas"), g = c.getContext("2d");
-    const wrap = (text, width) => {
+    // A line break in the text always starts a new line (the order's items, operator 2026-12-29).
+    const wrap = (text, width) => String(text).split("\n").flatMap(part => {
         const lines = []; let line = "";
-        for (const word of String(text).split(/\s+/)) {
+        for (const word of part.split(/\s+/)) {
             const next = line ? line + " " + word : word;
             if (line && g.measureText(next).width > width) { lines.push(line); line = word; } else line = next;
         }
         return line ? [...lines, line] : lines;
-    };
+    });
     // Lay out once to measure the height, then draw.
     const draw = paint => {
         let y = P;

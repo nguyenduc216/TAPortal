@@ -203,6 +203,7 @@
                             new[] { "Số tài khoản VA", qrOnly ? qrTransfer?.Account ?? "" : "" },
                             new[] { "Nội dung chuyển khoản", qrTransfer?.Content ?? OrderMath.TransferContent(o.OrderNo) },
                             new[] { "Mã đơn hàng", o.OrderNo },
+                            QrPictureInfo.ItemsRow(o),
                             new[] { "Hết hạn lúc", o.ExpiresAt is null ? "" : PaymentText.VietnamTime(o.ExpiresAt) },
                         }.Where(r => r[1].Length > 0)
                     }))</script>

@@ -180,6 +180,40 @@ public sealed class SafeCustomerPayPageTests
         Assert.True(rows.IndexOf("\"Số tài khoản VA\"", StringComparison.Ordinal) > rows.IndexOf("\"000111222888\"", StringComparison.Ordinal));
     }
 
+    // Operator 2026-12-29: the picture lists what the order is for right under "Mã đơn hàng" (payment page and order page).
+    [Fact]
+    public async Task TheQrPictureListsTheOrderLinesUnderTheOrderNumber()
+    {
+        using var f = Factory("MEMBER", out var store, out _);
+        var pages = f.Services.GetRequiredService<MemoryOrderPageStore>();
+        var order = OpenOrder(null) with
+        {
+            Lines =
+            [
+                TACustomerPortal.Web.Services.OrderMath.Line(1, "Phí dịch vụ tư vấn kế toán", "Gói", 1, 100_000, "0"),
+                TACustomerPortal.Web.Services.OrderMath.Line(2, "Chữ ký số", "tháng", 2.5m, 20_000, "0")
+            ]
+        };
+        store.Orders.Add((A, order));
+        var c = Client(f);
+        var link = "/pay/" + await pages.TokenAsync(A, order.Id);
+        foreach (var path in new[] { link, "/Orders/Details/" + order.Id })
+        {
+            var json = Regex.Match(await c.GetStringAsync(path), "data-cp-qr-info>(.*?)</script>", RegexOptions.Singleline).Groups[1].Value;
+            var rows = System.Text.Json.JsonDocument.Parse(json).RootElement.GetProperty("rows").EnumerateArray().Select(r => (r[0].GetString(), r[1].GetString())).ToList();
+            var at = rows.IndexOf(("Mã đơn hàng", order.OrderNo));
+            Assert.True(at >= 0, path);
+            Assert.Equal(("Nội dung đơn hàng", "Phí dịch vụ tư vấn kế toán\nChữ ký số × 2,5 tháng"), rows[at + 1]);
+        }
+        Assert.Equal(HttpStatusCode.OK, (await c.GetAsync(link + "/qr.png")).StatusCode);
+
+        var many = order with { Lines = Enumerable.Range(1, 25).Select(i => TACustomerPortal.Web.Services.OrderMath.Line(i, "Món " + i, null, 1, 1000, "0")).ToList() };
+        var items = QrPictureInfo.ItemsRow(many)[1].Split('\n');
+        Assert.Equal(QrPictureInfo.MaxItems, items.Length);
+        Assert.Equal("… và 6 dòng khác", items[^1]);
+        Assert.Equal("", QrPictureInfo.ItemsRow(order with { Lines = [] })[1]);   // no lines: the row is left out
+    }
+
     [Fact]
     public async Task ThePayerCorrectsInvoiceDetailsUntilTheInvoiceIsIssued()
     {

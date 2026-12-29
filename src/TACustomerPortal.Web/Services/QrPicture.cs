@@ -17,6 +17,22 @@ public sealed record QrPictureInfo(string File, string Seller, string? Buyer, st
 
     public string Json() => JsonSerializer.Serialize(this, Camel);
 
+    /// <summary>At most this many order lines on the picture; the rest is counted ("… và 3 dòng khác") so it stays readable.</summary>
+    public const int MaxItems = 20;
+
+    /// <summary>
+    /// Operator 2026-12-29: what the order is for, under "Mã đơn hàng": each line's item name on its own line, with the
+    /// quantity when it is not 1 ("Cà phê × 2 ly"). Used by the payment page, /pay/{token}/qr.png and the order page.
+    /// </summary>
+    public static string[] ItemsRow(Order o)
+    {
+        var vi = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+        var lines = o.Lines.Where(l => !string.IsNullOrWhiteSpace(l.ItemName)).OrderBy(l => l.LineNumber)
+            .Select(l => l.ItemName.Trim() + (l.Quantity == 1 ? "" : $" × {l.Quantity.ToString("#,##0.##", vi)} {l.UnitName}".TrimEnd())).ToList();
+        if (lines.Count > MaxItems) lines = [.. lines.Take(MaxItems - 1), $"… và {lines.Count - MaxItems + 1} dòng khác"];
+        return ["Nội dung đơn hàng", string.Join('\n', lines)];
+    }
+
     public static QrPictureInfo From(PayPageVm m)
     {
         var o = m.Order;
@@ -30,6 +46,7 @@ public sealed record QrPictureInfo(string File, string Seller, string? Buyer, st
                 new[] { "Số tài khoản VA", m.QrOnly ? m.Transfer?.Account ?? "" : "" },
                 new[] { "Nội dung chuyển khoản", m.Transfer?.Content ?? OrderMath.TransferContent(o.OrderNo) },
                 new[] { "Mã đơn hàng", o.OrderNo },
+                ItemsRow(o),
                 new[] { "Hết hạn lúc", o.ExpiresAt is null ? "" : PaymentText.VietnamTime(o.ExpiresAt) },
             }.Where(r => r[1].Length > 0)
         ]);
@@ -199,7 +216,11 @@ public static class QrPicture
         _ => "CHƯA CÓ MÃ QR",
     };
 
-    private static List<string> Wrap(string text, SKFont font, float width)
+    /// <summary>Breaks at spaces to fit the width; a line break in the text always starts a new line.</summary>
+    private static List<string> Wrap(string text, SKFont font, float width) =>
+        text.Split('\n').SelectMany(part => WrapLine(part, font, width)).ToList();
+
+    private static List<string> WrapLine(string text, SKFont font, float width)
     {
         var lines = new List<string>();
         var line = "";
