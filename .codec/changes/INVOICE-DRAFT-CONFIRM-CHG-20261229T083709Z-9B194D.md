@@ -4,7 +4,7 @@
 - Change ID: `INVOICE-DRAFT-CONFIRM-CHG-20261229T083709Z-9B194D`
 - Created UTC: 2026-12-29T08:37:09.022643+00:00
 - Tiêu đề: Xuat hoa don nhap truoc khi thanh toan va sao chep link gui khach
-- Trạng thái: TESTED
+- Trạng thái: DEPLOYED
 
 ## Yêu cầu và phạm vi
 Operator 2026-12-29: trang chi tiết đơn thêm nút "Xuất hóa đơn nháp" và nút sao chép link hóa đơn nháp gửi khách xem.
@@ -31,17 +31,16 @@ Operator 2026-12-29: trang chi tiết đơn thêm nút "Xuất hóa đơn nháp"
 - Chưa tạo bản nháp thật trên EasyInvoice (NOT_VERIFIED).
 
 ## Publish
-- Project:
-- Destination (chỉ từ config):
-- Trạng thái: NOT_PUBLISHED
-- Artifact SHA256:
-- Smoke test:
+- Project: TAPortal.Webhooks, TACustomerPortal.Web, TAPortal.Web
+- Trạng thái: DEPLOYED 2026-12-29 ~09:02Z, source 5d977a3f (operator đồng ý 2026-12-29)
+- Artifact SHA256: webhooks cd74baf475de8fe4c78773713e410a5166a814b2d126669c31fdbef042d58d41; invoice 1849181e2944a4a09192e63b0452b379849e361dd0fe4f00528c0223a83c8e73; portal 70bdaf1e3631bc5fd17fec007367399df7bdf6fda813090ef29442d3cbe16748
+- Smoke test: health HTTP 200 cả 3
 
 ## Git
 - Branch: feature/draft-invoice-link
-- Commit SHA:
+- Commit SHA: bede5f6c, 5d977a3f
 - PR:
-- Merge: PENDING_APPROVAL
+- Merge: MERGED vào main (fast-forward, operator đồng ý 2026-12-29)
 - Merge SHA:
 
 ## Rủi ro, quyết định và việc còn lại
