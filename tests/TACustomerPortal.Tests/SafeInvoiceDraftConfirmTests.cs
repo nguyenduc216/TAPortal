@@ -285,23 +285,27 @@ public sealed class SafeInvoiceDraftConfirmTests
         Assert.Empty(easy.Issued);
         var after = WebUtility.HtmlDecode(await c.GetStringAsync(url));
         var token = await f.Services.GetRequiredService<MemoryOrderPageStore>().TokenAsync(A, order.Id);
-        Assert.EndsWith($"/pay/{token}#invoice", r.Headers.Location!.ToString());   // straight to the draft's page
+        Assert.EndsWith($"/pay/{token}/invoice", r.Headers.Location!.ToString());   // straight to the draft's page
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(after, "data-cp-preview-draft>"));
         Assert.DoesNotContain("<span>Xem bản nháp PDF</span>", after);      // one button only
         Assert.DoesNotContain("data-cp-draft-link", after);
         Assert.DoesNotContain("Ký số và phát hành", after);                 // not paid: nothing to sign here
 
         using var anonymous = f.CreateClient(new() { AllowAutoRedirect = false });
-        var link = await anonymous.GetAsync($"/pay/{token}/invoice");
-        Assert.EndsWith($"/pay/{token}#invoice", link.Headers.Location!.ToString());
-        var page = WebUtility.HtmlDecode(await anonymous.GetStringAsync($"/pay/{token}"));
+        var page = WebUtility.HtmlDecode(await anonymous.GetStringAsync($"/pay/{token}/invoice"));
         Assert.Contains("HÓA ĐƠN NHÁP", page);
-        Assert.Contains("để quý khách xem trước", page);
-        Assert.DoesNotContain("Xác nhận hóa đơn chính xác", page);
-        Assert.DoesNotContain("Tải hóa đơn PDF", page);
+        Assert.Contains($"data-src=\"/pay/{token}/invoice.pdf\"", page);
         Assert.Contains("Tải hóa đơn nháp PDF", page);
         Assert.Contains($"/pay/{token}/invoice\" data-cp-draft-link", page);
-        Assert.Contains("data-cp-tax-input", page);                         // the buyer may still give the tax code
+        // Operator 2026-12-29: only the invoice; the transfer is asked for by the QR on Zalo.
+        foreach (var payment in new[] { "huyển khoản", "QR", "card.png", "data-cp-poll", "bankApps", "Số tài khoản", "Xác nhận hóa đơn chính xác", "data-cp-tax-input" })
+            Assert.DoesNotContain(payment, page);
+
+        var payPage = WebUtility.HtmlDecode(await anonymous.GetStringAsync($"/pay/{token}"));   // the payment page keeps its own things
+        Assert.Contains("aria-label=\"Mã QR thanh toán\"", payPage);
+        Assert.Contains("data-cp-tax-input", payPage);
+        Assert.Contains("để quý khách xem trước", payPage);
+        Assert.DoesNotContain("data-cp-draft-link", payPage);
         Assert.Equal("application/pdf", (await anonymous.GetAsync($"/pay/{token}/invoice.pdf")).Content.Headers.ContentType!.MediaType);
     }
 

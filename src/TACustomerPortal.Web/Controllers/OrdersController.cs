@@ -392,7 +392,7 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
             Content: ok ? "Hóa đơn nháp cho khách xem trước (chưa ký)" : "Bấm xuất hóa đơn nháp", Ok: ok, Error: ok ? null : result.Message));
         // The button opens a new tab: the draft on its own page, or the order with the reason.
         if (ok && await pages.TokenAsync(m.CustomerId, id) is string token)
-            return Redirect(Url.Action("Index", "Pay", new { token }) + "#invoice");
+            return RedirectToAction("InvoiceView", "Pay", new { token });
         Flash(result.Message, error: !ok);
         return RedirectToAction(nameof(Details), new { id });
     }

@@ -1,0 +1,57 @@
+@model PayPageVm
+@using TAPortal.Integrations.Tingee
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+@{
+    // Operator 2026-12-29: the draft invoice alone, to look at. No QR, bank account or transfer here (and none in the link
+    // preview): the payment is asked for by the QR message on Zalo.
+    Layout = null;
+    var o = Model.Order;
+    var link = "/pay/" + Model.Token + "/invoice";
+    var origin = $"{Context.Request.Scheme}://{Context.Request.Host}";
+    var shareTitle = "Hóa đơn nháp · " + Model.SellerName;
+    var shareText = Model.Title + (Model.BuyerName is string buyer ? " · Khách hàng: " + buyer : "");
+}
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" type="image/png" href="~/images/favicon-32x32.png" />
+    <link rel="apple-touch-icon" href="~/images/apple-touch-icon.png" />
+    <meta name="theme-color" content="#A16207" />
+    <title>@shareTitle</title>
+    <meta name="description" content="@shareText" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Hóa đơn tự động" />
+    <meta property="og:title" content="@shareTitle" />
+    <meta property="og:description" content="@shareText" />
+    <meta property="og:url" content="@(origin + link)" />
+    <meta property="og:image" content="@(origin + "/images/og-share.png")" />
+    <link rel="stylesheet" href="~/css/customer.css" asp-append-version="true" />
+</head>
+<body class="cp cp-pay-body">
+<main class="cp-pay">
+    <article class="cp-pay__card cp-pay__card--invoice" aria-labelledby="draftTitle">
+        <section class="cp-pay__head">
+            <div class="cp-eyebrow">@Model.SellerName</div>
+            <h1 id="draftTitle">Hóa đơn nháp</h1>
+            <span class="cp-muted">Đơn hàng <span class="cp-code">@o.OrderNo</span></span>
+        </section>
+        @if (TempData["Error"] is string err) {<div class="cp-flash cp-flash--error" role="alert">@UiIcon.Render("alert-circle")<div>@err</div></div>}
+        <section class="cp-pay__invoice" aria-label="Hóa đơn nháp">
+            <div class="cp-pay__draft-banner" role="note" data-cp-inv-draft>@UiIcon.Render("alert-triangle")<div><strong>HÓA ĐƠN NHÁP</strong> – chưa ký, chưa có giá trị pháp lý. Nếu thông tin chưa đúng, vui lòng báo người bán.</div></div>
+            <partial name="_InvoiceViewer" model="Model" />
+            <a class="cp-btn cp-btn--primary cp-btn--block" href="/pay/@Model.Token/invoice.pdf" download="Hoa-don-nhap-@(o.OrderNo).pdf" data-cp-inv-draft-download>@UiIcon.Render("download")<span>Tải hóa đơn nháp PDF</span></a>
+            <button type="button" class="cp-btn cp-btn--ghost cp-btn--block" data-cp-copy-value="@TAPortal.Integrations.Notifications.PublicPayLinks.Url(Configuration, link)" data-cp-draft-link>@UiIcon.Render("link")<span>Sao chép link hóa đơn nháp</span></button>
+        </section>
+        <p class="cp-pay__legal" data-cp-pay-legal>Nền tảng Hóa đơn tự động · MST 4202032682 ·
+            <a href="https://hoadontudong.vn/dieu-khoan-su-dung/" target="_blank" rel="noopener">Điều khoản sử dụng</a> ·
+            <a href="https://hoadontudong.vn/chinh-sach-bao-mat/" target="_blank" rel="noopener">Chính sách bảo mật</a></p>
+    </article>
+    <p class="cp-pay__maker"><a class="cp-maker" href="https://tuvangiaiphapta.vn" target="_blank" rel="noopener" data-ta-hard>Sản phẩm của Tư vấn giải pháp T.A</a></p>
+</main>
+<script src="~/js/customer.js" asp-append-version="true"></script>
+</body>
+</html>

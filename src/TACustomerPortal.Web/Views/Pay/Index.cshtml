@@ -1,7 +1,6 @@
 @model PayPageVm
 @using TAPortal.Integrations.Tingee
 @inject IBankAppCatalog BankApps
-@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
     // Public page: its own minimal shell (no portal navigation), also when a signed-in staff member opens the link.
     Layout = null;
@@ -163,19 +162,7 @@
                     }
                     @* Operator 2026-12-03: the invoice shown right here, drawn page by page (pdf.js from this site; Zalo's in-app
                        browser cannot open a PDF). Downloading the PDF asks for the picture captcha, like the lookup at /pay. *@
-                    <div class="cp-hint" aria-live="polite" data-cp-inv-status>Đang tải hóa đơn…</div>
-                    <div class="cp-pay__inv-pages@(draft ? " cp-pay__inv-pages--draft" : "")" data-cp-inv-pages data-src="@pay/invoice.pdf" title="Bấm để xem toàn màn hình"></div>
-                    <button type="button" class="cp-btn cp-btn--ghost cp-btn--block" data-cp-inv-full-open hidden>@UiIcon.Render("eye")<span>Xem toàn màn hình</span></button>
-                    @* Operator 2026-12-04: the invoice opens full screen (tap it), with zoom in / out, to read it on a phone. *@
-                    <div class="cp-pay__inv-full" role="dialog" aria-modal="true" aria-label="Xem hóa đơn toàn màn hình" hidden data-cp-inv-full>
-                        <div class="cp-pay__inv-full-bar">
-                            <button type="button" class="cp-btn cp-btn--ghost cp-btn--sm" data-cp-inv-zoom="-1" aria-label="Thu nhỏ">−</button>
-                            <span data-cp-inv-zoom-value>100%</span>
-                            <button type="button" class="cp-btn cp-btn--ghost cp-btn--sm" data-cp-inv-zoom="1" aria-label="Phóng to">+</button>
-                            <button type="button" class="cp-btn cp-btn--primary cp-btn--sm" data-cp-inv-full-close>@UiIcon.Render("x")<span>Đóng</span></button>
-                        </div>
-                        <div class="cp-pay__inv-full-body" data-cp-inv-full-body></div>
-                    </div>
+                    <partial name="_InvoiceViewer" model="Model" />
                     @if (draft && PayInvoiceView.AwaitsBuyer(o))
                     {
                         <button type="button" class="cp-btn cp-btn--primary cp-btn--block" data-cp-inv-confirm-open>@UiIcon.Render("circle-check")<span>Xác nhận hóa đơn chính xác</span></button>
@@ -214,9 +201,8 @@
                     }
                     @if (PayInvoiceView.IsPreview(o))
                     {
-                        @* Operator 2026-12-29: the draft is viewed and downloaded here like the issued invoice; the link is sent to the buyer. *@
+                        @* Operator 2026-12-29: the draft can be downloaded here too; the link sent to the buyer opens the draft alone (Draft.cshtml). *@
                         <a class="cp-btn cp-btn--primary cp-btn--block" href="@pay/invoice.pdf" download="Hoa-don-nhap-@(o.OrderNo).pdf" data-cp-inv-draft-download>@UiIcon.Render("download")<span>Tải hóa đơn nháp PDF</span></a>
-                        <button type="button" class="cp-btn cp-btn--ghost cp-btn--block" data-cp-copy-value="@TAPortal.Integrations.Notifications.PublicPayLinks.Url(Configuration, pay + "/invoice")" data-cp-draft-link>@UiIcon.Render("link")<span>Sao chép link hóa đơn nháp</span></button>
                     }
                     @if (!draft)
                     {
@@ -234,46 +220,7 @@
                         </div>
                         <button class="cp-btn cp-btn--primary cp-btn--block" type="submit">@UiIcon.Render("download")<span>Tải hóa đơn</span></button>
                     </form>
-                    <script src="~/lib/pdfjs/pdf.min.js"></script>
                     <script>
-                        (async () => {
-                            const status = document.querySelector("[data-cp-inv-status]"), pages = document.querySelector("[data-cp-inv-pages]");
-                            try {
-                                pdfjsLib.GlobalWorkerOptions.workerSrc = "/lib/pdfjs/pdf.worker.min.js";
-                                const pdf = await pdfjsLib.getDocument(pages.dataset.src).promise;
-                                // Drawn sharp enough to stay readable when zoomed in full screen.
-                                const width = Math.max(Math.min(pages.clientWidth || 340, 900) * Math.min(window.devicePixelRatio || 1, 2.5), 1800);
-                                for (let n = 1; n <= pdf.numPages; n++) {
-                                    const page = await pdf.getPage(n);
-                                    const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width });
-                                    const canvas = document.createElement("canvas");
-                                    canvas.width = Math.floor(viewport.width); canvas.height = Math.floor(viewport.height);
-                                    pages.appendChild(canvas);
-                                    await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
-                                    // INVOICE-DRAFT-CONFIRM: a draft carries "BẢN NHÁP" across each page, kept in the full-screen view too.
-                                    if (pages.classList.contains("cp-pay__inv-pages--draft")) {
-                                        const ctx = canvas.getContext("2d"), size = Math.round(canvas.width / 9);
-                                        ctx.save(); ctx.translate(canvas.width / 2, canvas.height / 2); ctx.rotate(-Math.PI / 6);
-                                        ctx.font = "800 " + size + "px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-                                        ctx.fillStyle = "rgba(220, 38, 38, .18)"; ctx.fillText("BẢN NHÁP", 0, 0); ctx.restore();
-                                    }
-                                }
-                                status.remove();
-                                const full = document.querySelector("[data-cp-inv-full]"), body = full.querySelector("[data-cp-inv-full-body]");
-                                const openBtn = document.querySelector("[data-cp-inv-full-open]"), zoomText = full.querySelector("[data-cp-inv-zoom-value]");
-                                const levels = [100, 150, 200, 300]; let level = 0;
-                                const applyZoom = () => { body.style.setProperty("--cp-inv-zoom", levels[level] + "%"); zoomText.textContent = levels[level] + "%"; };
-                                const open = () => {
-                                    body.replaceChildren(...[...pages.querySelectorAll("canvas")].map(c => { const img = new Image(); img.src = c.toDataURL("image/png"); img.alt = "Hóa đơn"; return img; }));
-                                    level = 0; applyZoom(); full.hidden = false; document.body.style.overflow = "hidden";
-                                };
-                                const close = () => { full.hidden = true; document.body.style.overflow = ""; };
-                                pages.addEventListener("click", open); openBtn.hidden = false; openBtn.addEventListener("click", open);
-                                full.querySelector("[data-cp-inv-full-close]").addEventListener("click", close);
-                                full.querySelectorAll("[data-cp-inv-zoom]").forEach(b => b.addEventListener("click", () => { level = Math.max(0, Math.min(levels.length - 1, level + Number(b.dataset.cpInvZoom))); applyZoom(); }));
-                                document.addEventListener("keydown", e => { if (e.key === "Escape" && !full.hidden) close(); });
-                            } catch (e) { status.textContent = "Chưa hiển thị được hóa đơn lúc này. Vui lòng tải lại trang sau ít phút."; }
-                        })();
                         document.querySelector("[data-cp-inv-download-open]")?.addEventListener("click", e => {
                             const form = document.querySelector("[data-cp-inv-download]");
                             form.hidden = false; e.currentTarget.hidden = true;

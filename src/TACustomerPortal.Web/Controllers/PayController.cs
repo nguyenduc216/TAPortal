@@ -65,9 +65,16 @@ public sealed class PayController(IOrderPageStore pages, ILogoStore logos, IPaym
 
     /// <summary>
     /// Operator 2026-12-03: the invoice is shown in the payment page itself (#invoice); links already sent to /invoice land there.
+    /// Operator 2026-12-29: a preview draft has its own page here, with the invoice only (no QR, no transfer).
     /// </summary>
     [HttpGet("invoice")]
-    public IActionResult InvoiceView(string token) => Redirect(Url.Action(nameof(Index), new { token }) + "#invoice");
+    public async Task<IActionResult> InvoiceView(string token)
+    {
+        if (await Find(token) is { } page && await store.OrderAsync(page.CustomerId, page.OrderId) is { } order
+            && PayInvoiceView.IsPreview(order) && PayInvoiceView.ShowsDraft(order) && order.InvoiceCode is not null)
+            return View("Draft", await Vm(token, page, order, null));
+        return Redirect(Url.Action(nameof(Index), new { token }) + "#invoice");
+    }
 
     /// <summary>
     /// The issued e-invoice as a PDF, read inline by the payment page to draw it (operator 2026-12-02/03; Zalo's in-app browser
@@ -83,7 +90,7 @@ public sealed class PayController(IOrderPageStore pages, ILogoStore logos, IPaym
         if (result.Pdf is { } pdf) return File(pdf, "application/pdf");
         // The seller's reason may name their invoice software or setup: the buyer gets a plain message.
         TempData["Error"] = "Chưa mở được hóa đơn lúc này. Vui lòng thử lại sau ít phút, hoặc liên hệ người bán.";
-        return Redirect(Url.Action(nameof(Index), new { token }) + "#invoice");
+        return PayInvoiceView.IsPreview(order) ? RedirectToAction(nameof(InvoiceView), new { token }) : Redirect(Url.Action(nameof(Index), new { token }) + "#invoice");
     }
 
     /// <summary>Operator 2026-12-03: "Tải hóa đơn PDF" on the payment page asks for the picture captcha (as the lookup at /pay).</summary>
