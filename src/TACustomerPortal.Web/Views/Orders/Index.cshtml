@@ -5,12 +5,14 @@
     ViewData["Eyebrow"] = "Thanh toán";
     ViewData["Subtitle"] = "Mỗi đơn có mã QR thanh toán; khách có thể trả nhiều lần đến khi đủ số tiền.";
     ViewData["Tour"] = "orders";
+    var search = Model.Search;
+    var conditions = search.Card == "" ? search.Describe(Model.Customers) : [];
 }
 @if (!Model.Linked) { <partial name="_PaymentsNotLinked" /> }
 <nav class="cp-stats" aria-label="Tổng hợp theo trạng thái đơn hàng" data-cp-order-cards>
     @foreach (var card in Model.Cards)
     {
-        <a class="cp-card cp-stat" asp-action="Index" asp-route-status="@card.Code" aria-current="@(card.Code == Model.Filter ? "page" : null)" data-cp-card="@(card.Code ?? "ALL")">
+        <a class="cp-card cp-stat" asp-action="Index" asp-route-status="@card.Code" aria-current="@(card.Code == search.Card ? "page" : null)" data-cp-card="@(card.Code ?? "ALL")">
             <div class="cp-stat__top"><span class="cp-stat__label">@card.Label</span><span class="cp-blob @card.Tone">@UiIcon.Render(card.Icon)</span></div>
             <div class="cp-stat__value">@card.Count đơn</div>
             <div class="cp-stat__hint">@PaymentText.Money(card.Amount) · đã thu @PaymentText.Money(card.Paid)</div>
@@ -20,9 +22,18 @@
 <section class="cp-card">
     <div class="cp-toolbar">
         <div class="cp-search">@UiIcon.Render("search")<input class="cp-input" type="search" aria-label="Tìm đơn hàng" placeholder="Tìm theo mã đơn, khách hàng..." oninput="taFilterRows(this.value,'ordersTable')" /></div>
+        <button class="cp-btn cp-btn--ghost" type="button" data-cp-show-dialog="orderSearchDialog">@UiIcon.Render("filter")<span>Tìm kiếm nâng cao</span></button>
         @if (TACustomerPortal.Web.Controllers.CustomerAreaController.CanSell(Model.Customer)) {<div class="cp-toolbar__end"><a class="cp-btn cp-btn--primary" asp-action="Create">@UiIcon.Render("plus")<span>Tạo đơn hàng</span></a></div>}
     </div>
-    @if (Model.Orders.Count == 0)
+    @if (conditions.Count > 0)
+    {
+        <div class="cp-toolbar cp-search-summary" data-cp-search-summary><span>Tìm thấy <strong>@Model.Orders.Count đơn</strong> · @string.Join(" · ", conditions)</span><a class="cp-link" asp-action="Index">Bỏ lọc</a></div>
+    }
+    @if (Model.Orders.Count == 0 && conditions.Count > 0)
+    {
+        <div class="cp-empty" data-cp-empty>@UiIcon.Render("search-off")<p>Không có đơn hàng nào khớp điều kiện tìm.</p></div>
+    }
+    else if (Model.Orders.Count == 0)
     {
         <div class="cp-empty" data-cp-empty>@UiIcon.Render("file-invoice")<p>Chưa có đơn hàng nào.</p></div>
     }
@@ -53,3 +64,50 @@
         </div>
     }
 </section>
+@* Operator 2026-12-31: advanced search, one box per column; customers, statuses and invoice states take several values. *@
+<dialog class="cp-dialog cp-dialog--wide" id="orderSearchDialog" aria-labelledby="orderSearchTitle" data-cp-order-search>
+    <div class="cp-dialog__head"><strong id="orderSearchTitle">Tìm kiếm nâng cao</strong><button type="button" class="cp-dialog__close" data-cp-dialog-close aria-label="Đóng">×</button></div>
+    <form method="get" action="@Url.Action("Index")" data-cp-skip-empty>
+        <div class="cp-form-grid">
+            <div class="cp-field"><label class="cp-label" for="searchQ">Mã đơn, nội dung</label><div class="cp-input-wrap">@UiIcon.Render("search")<input class="cp-input" id="searchQ" name="q" value="@search.Q" maxlength="200" autocomplete="off" /></div></div>
+            <div class="cp-field"><label class="cp-label" for="searchInvoiceNo">Số hóa đơn</label><div class="cp-input-wrap">@UiIcon.Render("receipt-tax")<input class="cp-input" id="searchInvoiceNo" name="invoiceNo" value="@search.InvoiceNo" maxlength="50" autocomplete="off" /></div></div>
+            <fieldset class="cp-field cp-span">
+                <legend class="cp-label">Khách hàng (chọn được nhiều)</legend>
+                <div class="cp-input-wrap">@UiIcon.Render("search")<input class="cp-input" type="search" aria-label="Lọc danh sách khách hàng" placeholder="Gõ tên để lọc danh sách..." autocomplete="off" oninput="taFilterRows(this.value,'searchCustomers')" onkeydown="if(event.key==='Enter')event.preventDefault()" /></div>
+                <div class="cp-pick-list" id="searchCustomers">
+                    @foreach (var c in Model.Customers.OrderByDescending(c => search.Customer!.Contains(c.Key, StringComparer.OrdinalIgnoreCase)))
+                    {
+                        <label class="cp-check" data-ta-row><input type="checkbox" name="customer" value="@c.Key" checked="@search.Customer!.Contains(c.Key, StringComparer.OrdinalIgnoreCase)" /><span>@c.Name <span class="cp-muted">(@c.Orders đơn)</span></span></label>
+                    }
+                </div>
+            </fieldset>
+            <fieldset class="cp-field cp-span">
+                <legend class="cp-label">Trạng thái (chọn được nhiều)</legend>
+                <div class="cp-pick-grid">
+                    @foreach (var card in Model.Cards.Where(c => c.Code is not null))
+                    {
+                        <label class="cp-check"><input type="checkbox" name="status" value="@card.Code" checked="@search.Status!.Contains(card.Code)" /><span>@card.Label</span></label>
+                    }
+                </div>
+            </fieldset>
+            <fieldset class="cp-field cp-span">
+                <legend class="cp-label">Hóa đơn (chọn được nhiều)</legend>
+                <div class="cp-pick-grid">
+                    @foreach (var state in OrderSearch.InvoiceStates)
+                    {
+                        <label class="cp-check"><input type="checkbox" name="invoice" value="@state" checked="@search.Invoice!.Contains(state)" /><span>@InvoiceText.Status(state).Label</span></label>
+                    }
+                </div>
+            </fieldset>
+            @foreach (var (label, name, from, to) in new[] { ("Số tiền (₫)", "amount", search.AmountFrom, search.AmountTo), ("Đã thu (₫)", "paid", search.PaidFrom, search.PaidTo) })
+            {
+                <fieldset class="cp-field"><legend class="cp-label">@label</legend><div class="cp-range"><div class="cp-input-wrap">@UiIcon.Render("cash")<input class="cp-input" name="@(name)From" value="@from" inputmode="numeric" autocomplete="off" placeholder="Từ" aria-label="@label từ" data-cp-digits /></div><div class="cp-input-wrap">@UiIcon.Render("cash")<input class="cp-input" name="@(name)To" value="@to" inputmode="numeric" autocomplete="off" placeholder="Đến" aria-label="@label đến" data-cp-digits /></div></div></fieldset>
+            }
+            @foreach (var (label, name, from, to) in new[] { ("Tạo lúc", "created", search.CreatedFrom, search.CreatedTo), ("Hết hạn QR", "expires", search.ExpiresFrom, search.ExpiresTo) })
+            {
+                <fieldset class="cp-field"><legend class="cp-label">@label (từ ngày – đến ngày)</legend><div class="cp-range"><div class="cp-input-wrap">@UiIcon.Render("calendar")<input class="cp-input" type="date" name="@(name)From" value="@from?.ToString("yyyy-MM-dd")" aria-label="@label từ ngày" /></div><div class="cp-input-wrap">@UiIcon.Render("calendar")<input class="cp-input" type="date" name="@(name)To" value="@to?.ToString("yyyy-MM-dd")" aria-label="@label đến ngày" /></div></div></fieldset>
+            }
+        </div>
+        <div class="cp-dialog__foot"><button type="submit" class="cp-btn cp-btn--primary">@UiIcon.Render("search")<span>Tìm kiếm</span></button></div>
+    </form>
+</dialog>

@@ -16,14 +16,14 @@ public sealed class OrdersController(ICurrentCustomerContext customer, IPaymentS
 {
     public const int MaxLines = 50;
 
-    public async Task<IActionResult> Index(string? status)
+    public async Task<IActionResult> Index([FromQuery] OrderSearch search)
     {
         if (await Current() is not { } m) return SelectCustomer();
         var now = clock.GetUtcNow().UtcDateTime;
         var all = (await store.OrdersAsync(m.CustomerId)).Select(o => o with { Status = OrderMath.EffectiveStatus(o, now) }).ToList();
         var cards = OrderSummary.Cards(all);
-        var orders = string.IsNullOrEmpty(status) ? all : all.Where(o => OrderSummary.Matches(o, status)).ToList();
-        return View(new OrdersVm(m, CanManage(m), await store.MerchantIdAsync(m.CustomerId) is not null, status, orders, now, cards));
+        var filter = search.Clean();
+        return View(new OrdersVm(m, CanManage(m), await store.MerchantIdAsync(m.CustomerId) is not null, filter, filter.Apply(all), now, cards, OrderCustomerOption.From(all)));
     }
 
     [HttpGet]

@@ -729,6 +729,15 @@ const issueQrSummary = dialog => {
     if (bank && bankText) bankText.textContent = bank;
 };
 
+// Advanced order search (operator 2026-12-31): money boxes show thousands dots while typing, and boxes left empty stay out of the address.
+document.addEventListener("input", event => {
+    if (event.target.matches?.("[data-cp-digits]")) event.target.value = groupDigits(event.target.value.replace(/\D/g, "").slice(0, 15));
+});
+document.addEventListener("formdata", event => {
+    if (!event.target.matches?.("[data-cp-skip-empty]")) return;
+    for (const [name, value] of [...event.formData.entries()]) if (value === "") event.formData.delete(name);
+});
+
 // Read-only dialogs opened by a button (order details: customer info, invoice email). Order-form dialogs have their own handler.
 document.addEventListener("click", event => {
     const opener = event.target.closest?.("[data-cp-show-dialog]");
@@ -743,7 +752,7 @@ document.addEventListener("click", event => {
     }
     if (event.target.closest?.("form[data-cp-order-form]")) return;
     if (event.target.closest?.("[data-cp-dialog-close]")) { event.target.closest("dialog")?.close(); return; }
-    if (event.target instanceof HTMLDialogElement && event.target.matches("[data-cp-contact-dialog],[data-cp-invoice-email-dialog],[data-cp-draft-dialog],[data-cp-notice-dialog],[data-cp-add-template-dialog]")) event.target.close();
+    if (event.target instanceof HTMLDialogElement && event.target.matches("[data-cp-contact-dialog],[data-cp-invoice-email-dialog],[data-cp-draft-dialog],[data-cp-notice-dialog],[data-cp-add-template-dialog],[data-cp-order-search]")) event.target.close();
 });
 
 // Searchable dropdowns (operator 2026-11-30): every single-choice <select> opens a list with a search box that filters

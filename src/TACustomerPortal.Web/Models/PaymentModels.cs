@@ -89,8 +89,8 @@ public sealed class ContactInput
     public string? BankAccountName { get; set; }
 }
 
-public sealed record OrdersVm(CustomerMembership Customer, bool CanManage, bool Linked, string? Filter, IReadOnlyList<Order> Orders, DateTime UtcNow,
-    IReadOnlyList<OrderSummaryCard> Cards);
+public sealed record OrdersVm(CustomerMembership Customer, bool CanManage, bool Linked, OrderSearch Search, IReadOnlyList<Order> Orders, DateTime UtcNow,
+    IReadOnlyList<OrderSummaryCard> Cards, IReadOnlyList<OrderCustomerOption> Customers);
 
 /// <summary>A summary card on the order list: orders in one state (or with one problem), their total and amount collected.</summary>
 public sealed record OrderSummaryCard(string? Code, string Label, string Icon, string Tone, int Count, decimal Amount, decimal Paid);
@@ -114,6 +114,9 @@ public static class OrderSummary
         (Overpaid, "Trả dư", "alert-triangle", "cp-blob--gold"),
         (Mismatch, "Lệch đối soát", "refresh", "cp-blob--gold"),
     ];
+
+    /// <summary>The Vietnamese name of a card or status code; null when unknown.</summary>
+    public static string? Label(string code) => Definitions.FirstOrDefault(d => d.Code == code).Label;
 
     public static bool Matches(Order o, string code) => code switch
     {
