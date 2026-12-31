@@ -4,7 +4,7 @@
 - Change ID: `CUSTOMER-PORTAL-FOUNDATION-CHG-20261231T132317Z-A1148A`
 - Created UTC: 2026-12-31T13:23:17.463520+00:00
 - Tiêu đề: Invoice retry on temporary refusals and Telegram alert
-- Trạng thái: PLANNED
+- Trạng thái: DEPLOYED
 
 ## Yêu cầu và phạm vi
 
@@ -33,8 +33,8 @@ Build Release 0 lỗi; 1210 test Safe đạt. Câu truy vấn đơn lỗi đã c
 ## Publish
 - Project:
 - Destination (chỉ từ config):
-- Trạng thái: NOT_PUBLISHED
-- Artifact SHA256:
+- Trạng thái: DEPLOYED webhooks, invoice, portal; commit 3c36c132; 2026-12-31 13:29 UTC; health 200 cả ba
+- Artifact SHA256: xem .codec/reports/*A1148A-*.sha256
 - Smoke test:
 
 ## Git
