@@ -27,6 +27,10 @@ public interface INotificationStore
     Task<IReadOnlyList<NotifiableTransaction>> UnnotifiedAsync(DateTime sinceUtc, int max, CancellationToken ct = default);
     /// <summary>Queues the messages (skipping EventKeys already queued) and marks the transaction notified, in one transaction.</summary>
     Task EnqueueAsync(long transactionId, IReadOnlyList<OutboxMessage> messages, CancellationToken ct = default);
+    /// <summary>Orders whose invoice ended in an error since <paramref name="sinceUtc"/> (operator 2026-12-31).</summary>
+    Task<IReadOnlyList<FailedInvoice>> FailedInvoicesAsync(DateTime sinceUtc, int max, CancellationToken ct = default);
+    /// <summary>Queues a message that is not about a transaction; false when its EventKey was queued before.</summary>
+    Task<bool> QueueAsync(OutboxMessage message, CancellationToken ct = default);
     Task<IReadOnlyList<PendingMessage>> DueAsync(int max, CancellationToken ct = default);
     Task MarkSentAsync(long id, CancellationToken ct = default);
     Task MarkFailedAsync(long id, string error, DateTime? retryAtUtc, CancellationToken ct = default);
@@ -161,16 +165,43 @@ ORDER BY t.Id
         await using var tx = (SqlTransaction)await cn.BeginTransactionAsync(ct);
         foreach (var m in messages)
         {
-            await using var insert = Command(cn, tx, """
-IF NOT EXISTS (SELECT 1 FROM dbo.NotificationOutbox WHERE EventKey=@key)
- INSERT dbo.NotificationOutbox(EventKey,Scope,CustomerId,Channel,Recipient,Subject,Body,TemplateData,TransactionId) VALUES(@key,@scope,@c,@ch,@to,@subject,@body,@data,@tx);
-""", ("@key", m.EventKey), ("@scope", m.Scope), ("@c", m.CustomerId), ("@ch", m.Channel), ("@to", m.Recipient), ("@subject", Cut(m.Subject, 300)), ("@body", Cut(m.Body, 4000)),
-                ("@data", m.TemplateData is null ? null : JsonSerializer.Serialize(m.TemplateData)), ("@tx", m.TransactionId));
+            await using var insert = Insert(cn, tx, m);
             await insert.ExecuteNonQueryAsync(ct);
         }
         await using var mark = Command(cn, tx, "UPDATE dbo.PaymentTransactions SET NotifiedAt=SYSUTCDATETIME() WHERE Id=@id AND NotifiedAt IS NULL", ("@id", transactionId));
         await mark.ExecuteNonQueryAsync(ct);
         await tx.CommitAsync(ct);
+    }
+
+    private static SqlCommand Insert(SqlConnection cn, SqlTransaction? tx, OutboxMessage m) => Command(cn, tx, """
+IF NOT EXISTS (SELECT 1 FROM dbo.NotificationOutbox WHERE EventKey=@key)
+ INSERT dbo.NotificationOutbox(EventKey,Scope,CustomerId,Channel,Recipient,Subject,Body,TemplateData,TransactionId) VALUES(@key,@scope,@c,@ch,@to,@subject,@body,@data,@tx);
+""", ("@key", m.EventKey), ("@scope", m.Scope), ("@c", m.CustomerId), ("@ch", m.Channel), ("@to", m.Recipient), ("@subject", Cut(m.Subject, 300)), ("@body", Cut(m.Body, 4000)),
+        ("@data", m.TemplateData is null ? null : JsonSerializer.Serialize(m.TemplateData)), ("@tx", m.TransactionId));
+
+    public async Task<bool> QueueAsync(OutboxMessage message, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Insert(cn, null, message);
+        return await cmd.ExecuteNonQueryAsync(ct) == 1;   // -1 when nothing was inserted
+    }
+
+    public async Task<IReadOnlyList<FailedInvoice>> FailedInvoicesAsync(DateTime sinceUtc, int max, CancellationToken ct = default)
+    {
+        await using var cn = await Open(ct);
+        await using var cmd = Command(cn, null, """
+SELECT TOP (@max) o.Id,o.CustomerId,c.Name,o.OrderNo,o.Amount,o.InvoiceError,o.InvoiceStatus,o.UpdatedAt
+FROM dbo.CustomerOrders o LEFT JOIN dbo.Customers c ON c.Id=o.CustomerId
+WHERE o.InvoiceError IS NOT NULL AND o.UpdatedAt>=@since
+  AND (o.InvoiceStatus='FAILED' OR o.InvoiceStatus='DRAFT' AND o.InvoiceError LIKE @unsigned)
+ORDER BY o.UpdatedAt DESC
+""", ("@max", max), ("@since", sinceUtc), ("@unsigned", Tingee.OrderInvoiceRules.SigningFailedPrefix + "%"));
+        var list = new List<FailedInvoice>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct))
+            list.Add(new(r.GetGuid(0), r.GetGuid(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetString(3), r.GetDecimal(4), r.GetString(5), r.GetString(6) == "DRAFT",
+                DateTime.SpecifyKind(r.GetDateTime(7), DateTimeKind.Utc)));
+        return list;
     }
 
     private static string? Cut(string? s, int max) => s is null ? null : s.Length <= max ? s : s[..max];

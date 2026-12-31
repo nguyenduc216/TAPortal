@@ -34,7 +34,7 @@ public sealed class NotificationSettings(INotificationStore store, ISecretProtec
                 : protector.Unprotect((await store.SecretAsync(scope, customerId, channel, ct))?.Secret).Where(p => !string.IsNullOrEmpty(p.Value)).Select(p => p.Key).ToHashSet();
             var shared = sharedOa && channel == NotificationChannelKind.ZaloOa;
             views.Add(new(channel, NotificationCatalog.Label(channel), NotificationCatalog.Audience(scope, channel), NotificationCatalog.Fields(channel, scope, shared), c?.IsEnabled ?? false,
-                c?.Events ?? new HashSet<string>(NotificationEvent.All.Select(e => e.Code)), c?.Settings ?? new Dictionary<string, string>(), secretKeys, c?.LastTestAtUtc, c?.LastTestResult, shared));
+                c?.Events ?? new HashSet<string>(NotificationEvent.For(scope, channel).Select(e => e.Code)), c?.Settings ?? new Dictionary<string, string>(), secretKeys, c?.LastTestAtUtc, c?.LastTestResult, shared));
         }
         return views;
     }
@@ -67,7 +67,7 @@ public sealed class NotificationSettings(INotificationStore store, ISecretProtec
         if (errors.Count > 0) return errors;
         // Only known secret keys are kept.
         var kept = secrets.Where(p => fields.Any(f => f.Secret && f.Key == p.Key)).ToDictionary(p => p.Key, p => p.Value);
-        await store.SaveChannelAsync(scope, customerId, channel, enabled, NotificationEvent.Join(events), settings, kept.Count == 0 ? null : protector.Protect(kept), actor, ct);
+        await store.SaveChannelAsync(scope, customerId, channel, enabled, NotificationEvent.Join(events.Where(e => NotificationEvent.For(scope, channel).Any(a => a.Code == e))), settings, kept.Count == 0 ? null : protector.Protect(kept), actor, ct);
         return [];
     }
 
@@ -371,6 +371,20 @@ public sealed class NotificationDispatcher(INotificationStore store, ISecretProt
         return queued;
     }
 
+    /// <summary>Failed invoices older than this are not announced (no flood when the chat is switched on).</summary>
+    public static readonly TimeSpan InvoiceWindow = TimeSpan.FromDays(1);
+
+    /// <summary>Tells T.A's Telegram chat about invoices that could not be issued (operator 2026-12-31); once per order and reason.</summary>
+    public async Task<int> PlanFailedInvoicesAsync(int max = 100, CancellationToken ct = default)
+    {
+        var system = await store.ChannelsAsync(NotificationScope.System, null, ct);
+        if (!system.Any(c => c.Channel == NotificationChannelKind.TelegramGroup && c.IsEnabled && c.Events.Contains(NotificationEvent.InvoiceFailed))) return 0;
+        var queued = 0;
+        foreach (var f in await store.FailedInvoicesAsync(clock.GetUtcNow().UtcDateTime - InvoiceWindow, max, ct))
+            if (NotificationPlanner.Build(f, system) is { } message && await store.QueueAsync(message, ct)) queued++;
+        return queued;
+    }
+
     public async Task<int> SendDueAsync(int max = 20, CancellationToken ct = default)
     {
         var sent = 0;
@@ -407,6 +421,9 @@ public sealed class NotificationWorker(IServiceScopeFactory scopes, ILogger<Noti
                 await using var scope = scopes.CreateAsyncScope();
                 var dispatcher = scope.ServiceProvider.GetRequiredService<NotificationDispatcher>();
                 await dispatcher.PlanAsync(ct: stoppingToken);
+                // On its own: a problem here must not hold back the payment messages.
+                try { await dispatcher.PlanFailedInvoicesAsync(ct: stoppingToken); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "NOTIFICATION_FAILED_INVOICES_ERROR"); }
                 await dispatcher.SendDueAsync(ct: stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }

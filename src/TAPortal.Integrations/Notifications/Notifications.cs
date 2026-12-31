@@ -39,10 +39,22 @@ public static class NotificationEvent
 
     public static readonly IReadOnlyList<(string Code, string Label)> All = [(Payment, "Đơn hàng nhận tiền"), (Attention, "Giao dịch chưa xử lý / cần xem lại")];
 
-    public static IReadOnlySet<string> Parse(string? csv) =>
-        (csv ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(e => All.Any(a => a.Code == e)).ToHashSet();
+    /// <summary>
+    /// An order's invoice could not be issued, after the automatic retries (operator 2026-12-31). Only T.A's own Telegram chat
+    /// gets it: the text carries the provider's reason and covers every company.
+    /// </summary>
+    public const string InvoiceFailed = "INVOICE_FAILED";
 
-    public static string Join(IEnumerable<string> events) => string.Join(",", events.Where(e => All.Any(a => a.Code == e)).Distinct().Order());
+    /// <summary>The events one channel can be set to send.</summary>
+    public static IReadOnlyList<(string Code, string Label)> For(string scope, string channel) =>
+        scope == NotificationScope.System && channel == NotificationChannelKind.TelegramGroup ? [.. All, (InvoiceFailed, "Xuất hóa đơn điện tử bị lỗi")] : All;
+
+    private static bool Known(string code) => code == InvoiceFailed || All.Any(a => a.Code == code);
+
+    public static IReadOnlySet<string> Parse(string? csv) =>
+        (csv ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(Known).ToHashSet();
+
+    public static string Join(IEnumerable<string> events) => string.Join(",", events.Where(Known).Distinct().Order());
 }
 
 public sealed record ChannelField(string Key, string Label, bool Secret, bool Required, string? Placeholder = null, string Icon = "pencil", string? Help = null);
@@ -82,7 +94,7 @@ public static class NotificationCatalog
     /// <summary>Who receives a channel's messages, as shown next to it.</summary>
     public static string Audience(string scope, string channel) => (scope, channel) switch
     {
-        (NotificationScope.System, NotificationChannelKind.TelegramGroup) => "Nhóm nhân viên T.A: mọi giao dịch cần xử lý của mọi khách hàng.",
+        (NotificationScope.System, NotificationChannelKind.TelegramGroup) => "Nhóm nhân viên T.A (hoặc chat riêng của quản trị): giao dịch cần xử lý và hóa đơn xuất lỗi của mọi khách hàng.",
         (NotificationScope.Portal, _) => "Nhân viên T.A dùng Portal: email tài khoản (mật khẩu mới sau khi đổi), bản tin theo dõi văn bản pháp luật. Chưa bật thì dùng kênh Email của Hóa đơn tự động.",
         (NotificationScope.System, _) => "Doanh nghiệp dùng hóa đơn điện tử, tại địa chỉ doanh nghiệp khai báo ở mục \"Nhận thông báo từ T.A\".",
         (_, NotificationChannelKind.TelegramGroup) => "Nhóm nhân viên của doanh nghiệp: tiền vào đơn hàng và giao dịch cần xử lý.",
@@ -165,8 +177,8 @@ public static class NotificationCatalog
         ],
         NotificationChannelKind.TelegramGroup =>
         [
-            new("botToken", "Bot token", true, true, "123456:ABC...", "lock", "Bot phải được thêm vào nhóm."),
-            new("chatId", "Chat ID của nhóm", false, true, "-1001234567890", "hash"),
+            new("botToken", "Bot token", true, true, "123456:ABC...", "lock", "Lấy từ @BotFather. Bot phải được thêm vào nhóm; gửi vào chat riêng thì người nhận bấm Start với bot trước."),
+            new("chatId", "Chat ID của nhóm", false, true, "-1001234567890", "hash", "Nhóm: số âm, ví dụ -1001234567890. Chat riêng: số dương của người nhận."),
         ],
         NotificationChannelKind.ZaloOa =>
         [
@@ -288,6 +300,9 @@ public sealed record NotifiableTransaction(long Id, string Status, string? Flags
     DateTime AtUtc, Guid? CustomerId, string? CompanyName, Guid? OrderId, string? OrderNo, decimal? OrderAmount, decimal? PaidAfter, string? OrderStatus,
     string? BuyerName, string? BuyerEmail, string? BuyerPhone);
 
+/// <summary>An order whose invoice ended in an error: FAILED, or left as an unsigned draft because signing failed.</summary>
+public sealed record FailedInvoice(Guid OrderId, Guid CustomerId, string? CompanyName, string OrderNo, decimal Amount, string Error, bool Draft, DateTime AtUtc);
+
 /// <summary>Encrypts channel secrets for SQL. DPAPI LocalMachine: the three web apps on the T.A server share it.</summary>
 public interface ISecretProtector
 {
@@ -398,6 +413,18 @@ public static class NotificationPlanner
     /// <summary>Fills a ZNS parameter map: each "{name}" placeholder is replaced by its value (unknown ones are kept).</summary>
     public static Dictionary<string, string> Fill(IReadOnlyDictionary<string, string> template, IReadOnlyDictionary<string, string> values) =>
         template.ToDictionary(p => p.Key, p => Regex.Replace(p.Value, @"\{([a-z_]+)\}", m => values.TryGetValue(m.Groups[1].Value, out var v) ? v : m.Value));
+
+    /// <summary>The Telegram message to T.A about a failed invoice; null when T.A's chat is off or not set to send it.</summary>
+    public static OutboxMessage? Build(FailedInvoice f, IReadOnlyList<NotificationChannel> system)
+    {
+        var c = system.FirstOrDefault(c => c.Channel == NotificationChannelKind.TelegramGroup && c.IsEnabled && c.Events.Contains(NotificationEvent.InvoiceFailed));
+        if (c is null || !c.Settings.TryGetValue("chatId", out var chat)) return null;
+        // One message per order and reason: pressing "Xuất lại hóa đơn" with the same result again is not announced again.
+        var key = $"invoice:{f.OrderId:N}:{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(f.Error)))[..16]}";
+        var body = $"⚠️ {(f.Draft ? "Hóa đơn chưa ký được, đang là bản nháp" : "Xuất hóa đơn lỗi")}\n[{f.CompanyName}] Đơn {f.OrderNo}, {Money(f.Amount)}, lúc {Time(f.AtUtc)}\nLý do: {f.Error}\n"
+            + "Mở đơn trên Hóa đơn tự động để kiểm tra và xuất lại.";
+        return new(key, NotificationScope.System, f.CustomerId, c.Channel, chat, $"Xuất hóa đơn lỗi: {f.OrderNo}", body, null, null);
+    }
 
     public static List<OutboxMessage> Build(NotifiableTransaction t, IReadOnlyList<NotificationChannel> system, IReadOnlyList<NotificationChannel> company, NotificationRecipients recipients)
     {

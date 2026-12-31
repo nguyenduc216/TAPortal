@@ -351,7 +351,10 @@ public static class OrderInvoiceRules
 public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi invoices, TimeProvider clock, ILogger<OrderInvoicer> logger,
     IEasyInvoiceApi? easyInvoice = null, IInvoiceSecretProtector? secrets = null)
 {
+    /// <summary>Connection errors, server errors and "đang được xử lý" (193): the first attempt and 5 retries, about half an hour.</summary>
     public const int MaxAutoAttempts = 6;
+    /// <summary>A refusal that is not known to be permanent: the first attempt and 3 retries, then the company is told (operator 2026-12-31).</summary>
+    public const int MaxRefusedAttempts = 4;
     public static readonly TimeSpan Lease = TimeSpan.FromMinutes(3);
 
     /// <summary>Issues up to <paramref name="max"/> due automatic invoices; returns how many were issued.</summary>
@@ -412,7 +415,7 @@ public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi in
             catch (TingeeApiException draft) when (draft.Code == "2034") { }   // the draft exists already (an earlier attempt)
             catch (Exception ex) when (ex is TingeeApiException or HttpRequestException or TaskCanceledException or TingeeNotConfiguredException && !ct.IsCancellationRequested)
             {
-                return await NotIssued(customerId, orderId, job, manual, ex, now.UtcDateTime, ct, settings.Info);
+                return await NotIssued(customerId, orderId, job, manual, ex, ct, settings.Info);
             }
             return await ManualDraft(customerId, orderId, job, manual, ct, settings.Info);
         }
@@ -440,13 +443,13 @@ public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi in
             catch (TingeeApiException draft) when (draft.Code == "2034") { }   // the draft exists already (an earlier attempt)
             catch (Exception ex) when (ex is TingeeApiException or HttpRequestException or TaskCanceledException or TingeeNotConfiguredException && !ct.IsCancellationRequested)
             {
-                return await NotIssued(customerId, orderId, job, manual, ex, now.UtcDateTime, ct, settings.Info);
+                return await NotIssued(customerId, orderId, job, manual, ex, ct, settings.Info);
             }
             return await Draft(customerId, orderId, job, manual, ct, settings.Info);
         }
         catch (Exception ex) when (ex is TingeeApiException or HttpRequestException or TaskCanceledException or TingeeNotConfiguredException && !ct.IsCancellationRequested)
         {
-            return await NotIssued(customerId, orderId, job, manual, ex, now.UtcDateTime, ct, settings.Info);
+            return await NotIssued(customerId, orderId, job, manual, ex, ct, settings.Info);
         }
 
         string? note = result.AlreadyIssued ? "Hóa đơn đã được phát hành ở lần xuất trước." : null;
@@ -493,7 +496,7 @@ public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi in
             return new(OrderInvoiceStatus.Failed, empty);
         }
         if (easyInvoice is null || EasyInvoiceLogin(settings, secrets) is not { } login)
-            return await NotIssued(customerId, orderId, job, manual, new EasyInvoiceNotConnectedException(), now.UtcDateTime, ct, p);
+            return await NotIssued(customerId, orderId, job, manual, new EasyInvoiceNotConnectedException(), ct, p);
 
         var pattern = EasyInvoiceXml.Pattern(settings);
         var email = settings.SendEmail ? job.BuyerEmail : null;
@@ -531,7 +534,7 @@ public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi in
         }
         catch (Exception ex) when (ex is EasyInvoiceApiException or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
-            return await NotIssued(customerId, orderId, job, manual, ex, now.UtcDateTime, ct, p);
+            return await NotIssued(customerId, orderId, job, manual, ex, ct, p);
         }
 
         await store.CompleteAsync(customerId, orderId, result, result.AlreadyIssued ? "Hóa đơn đã được phát hành ở lần xuất trước." : null, ct);
@@ -655,16 +658,17 @@ public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi in
         return new(OrderInvoiceStatus.Draft, message);
     }
 
-    private async Task<OrderInvoiceOutcome> NotIssued(Guid customerId, Guid orderId, OrderInvoiceJob job, bool manual, Exception ex, DateTime utcNow, CancellationToken ct,
+    private async Task<OrderInvoiceOutcome> NotIssued(Guid customerId, Guid orderId, OrderInvoiceJob job, bool manual, Exception ex, CancellationToken ct,
         CustomerInvoiceProvider p)
     {
         var reason = Reason(ex, p);
         var permanent = ex is TingeeApiException a && OrderInvoiceRules.IsPermanent(a.Code) || ex is TingeeNotConfiguredException
             || ex is EasyInvoiceApiException { Permanent: true } || ex is EasyInvoiceNotConnectedException;
         logger.LogWarning(ex, "ORDER_INVOICE_NOT_ISSUED order={OrderNo} code={Code} attempt={Attempt} manual={Manual}", job.OrderNo, job.InvoiceCode, job.Attempts, manual);
-        if (!manual && !permanent && job.Attempts < MaxAutoAttempts)
+        var limit = ex is EasyInvoiceApiException { Refused: true } ? MaxRefusedAttempts : MaxAutoAttempts;
+        if (!manual && !permanent && job.Attempts < limit)
         {
-            await store.RetryLaterAsync(customerId, orderId, utcNow + OrderInvoiceRules.Backoff(job.Attempts), reason, ct);
+            await store.RetryLaterAsync(customerId, orderId, clock.GetUtcNow().UtcDateTime + OrderInvoiceRules.Backoff(job.Attempts), reason, ct);
             return new(OrderInvoiceStatus.Pending, reason);
         }
         await store.FailAsync(customerId, orderId, reason, ct);
@@ -678,6 +682,7 @@ public sealed class OrderInvoicer(IOrderInvoiceStore store, ITingeeInvoiceApi in
         {
             TingeeApiException api => $"Nhà cung cấp hóa đơn từ chối (mã {api.Code}): {api.TingeeMessage}{Hint(api.Code, (provider ?? CustomerInvoiceProviders.Misa).Short)}",
             TingeeNotConfiguredException => "Dịch vụ hóa đơn chưa sẵn sàng. Vui lòng liên hệ T.A.",
+            EasyInvoiceApiException { IsProcessing: true } e => $"Nhà cung cấp hóa đơn đang xử lý yêu cầu trước (mã {e.Code}), có thể hóa đơn đã được phát hành. Chờ vài phút rồi bấm Xuất lại hóa đơn: hệ thống tra hóa đơn cũ trước nên không tạo trùng.",
             EasyInvoiceApiException e => $"Nhà cung cấp hóa đơn từ chối (mã {e.Code}): {e.ProviderMessage}{(e.Detail is null ? "" : " — " + e.Detail)}",
             EasyInvoiceNotConnectedException => $"Chưa đọc được thông tin đăng nhập {(provider ?? CustomerInvoiceProviders.SoftDreams).Name}: kết nối lại tài khoản.",
             _ => "Không kết nối được dịch vụ hóa đơn, sẽ thử lại."

@@ -241,6 +241,41 @@ public sealed class SafeEasyInvoiceTests
     }
 
     [Fact]
+    public async Task AnInvoiceStillBeingProcessedIsWaitedForAndNotIssuedAgain()
+    {
+        // Operator 2026-12-31, order DH261231-0009: our request timed out, the retry was answered 193 with Status 4, and the
+        // invoice had in fact been issued.
+        var (store, api, invoicer, customer, order) = Setup();
+        api.IssueErrors.Enqueue(new TaskCanceledException("timeout"));
+        Assert.Equal(OrderInvoiceStatus.Pending, (await invoicer.IssueAsync(customer, order, manual: false)).Status);
+        api.IssueErrors.Enqueue(new EasyInvoiceApiException("4", "193", "Yêu cầu đang được xử lý, vui lòng chờ trong giây lát"));
+        store.NextAttempt.Clear();
+        Assert.Equal(OrderInvoiceStatus.Pending, (await invoicer.IssueAsync(customer, order, manual: false)).Status);
+        Assert.True(store.NextAttempt.ContainsKey(order));
+        var calls = api.Issued.Count;
+        api.Existing = ikey => new(ikey, 1, "16", "LK16", null, null, null, null);
+        store.NextAttempt.Clear();
+        Assert.True((await invoicer.IssueAsync(customer, order, manual: false)).Issued);
+        Assert.Equal("16", store.Order(order).InvoiceNumber);
+        Assert.Equal(calls, api.Issued.Count);
+    }
+
+    [Fact]
+    public async Task AnUnexplainedRefusalIsRetriedThreeTimesThenFails()
+    {
+        var (store, api, invoicer, customer, order) = Setup();
+        for (var attempt = 1; attempt <= OrderInvoicer.MaxRefusedAttempts; attempt++)
+        {
+            api.IssueErrors.Enqueue(new EasyInvoiceApiException("4", "199", "Hệ thống bận"));
+            store.NextAttempt.Clear();
+            var outcome = await invoicer.IssueAsync(customer, order, manual: false);
+            Assert.Equal(attempt < 4 ? OrderInvoiceStatus.Pending : OrderInvoiceStatus.Failed, outcome.Status);
+        }
+        Assert.Equal(4, api.Looked.Count);   // looked up before every attempt
+        Assert.True(new EasyInvoiceApiException("4", "111", "Mẫu không khả dụng").Permanent);
+    }
+
+    [Fact]
     public async Task DraftModeCreatesAnUnsignedInvoiceOnly()
     {
         var (store, api, invoicer, customer, order) = Setup();

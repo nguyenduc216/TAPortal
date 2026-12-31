@@ -118,6 +118,38 @@ public sealed class SafeNotificationTests
     }
 
     [Fact]
+    public async Task FailedInvoicesAreToldOnceToTasTelegramChatOnly()
+    {
+        var store = new MemoryNotificationStore();
+        var transport = new FakeTransport();
+        var protector = new PlainProtector();
+        var settings = new NotificationSettings(store, protector, transport, TimeProvider.System);
+        var dispatcher = new NotificationDispatcher(store, protector, transport, TimeProvider.System, NullLogger<NotificationDispatcher>.Instance);
+        var failed = new FailedInvoice(Guid.NewGuid(), A, "Công ty A", "DH261231-0009", 17_500_000, "Nhà cung cấp hóa đơn từ chối (mã E500): lỗi", false, DateTime.UtcNow);
+        store.FailedInvoices.Add(failed);
+        Assert.Equal(0, await dispatcher.PlanFailedInvoicesAsync());   // no Telegram chat yet
+
+        // Offered on T.A's Telegram chat (a private chat id works too), not on a company's channel.
+        Assert.Contains(NotificationEvent.InvoiceFailed, (await settings.ChannelsAsync(NotificationScope.System, null)).Single(c => c.Channel == NotificationChannelKind.TelegramGroup).Events);
+        Assert.DoesNotContain(NotificationEvent.For(NotificationScope.Customer, NotificationChannelKind.TelegramGroup), e => e.Code == NotificationEvent.InvoiceFailed);
+        var form = new Dictionary<string, string?> { ["botToken"] = "123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghi", ["chatId"] = "987654321" };
+        Assert.Empty(await settings.SaveAsync(NotificationScope.System, null, NotificationChannelKind.TelegramGroup, true, [NotificationEvent.InvoiceFailed], form, [], Actor));
+
+        Assert.Equal(1, await dispatcher.PlanFailedInvoicesAsync());
+        Assert.Equal(0, await dispatcher.PlanFailedInvoicesAsync());   // the same failure is not told again
+        Assert.Equal(1, await dispatcher.SendDueAsync());
+        var sent = Assert.Single(transport.Sent);
+        Assert.Equal("987654321", sent.Recipient);
+        Assert.Contains("DH261231-0009", sent.Body);
+        Assert.Contains("mã E500", sent.Body);
+
+        store.FailedInvoices[0] = failed with { Error = "Hết số hóa đơn" };   // another reason is told
+        Assert.Equal(1, await dispatcher.PlanFailedInvoicesAsync());
+        store.FailedInvoices[0] = failed with { OrderId = Guid.NewGuid(), AtUtc = DateTime.UtcNow.AddDays(-3) };
+        Assert.Equal(0, await dispatcher.PlanFailedInvoicesAsync());   // too old
+    }
+
+    [Fact]
     public async Task TheDispatcherSendsRetriesAndSavesRefreshedTokens()
     {
         var store = new MemoryNotificationStore();
@@ -225,6 +257,15 @@ public sealed class SafeNotificationTests
             foreach (var m in messages.Where(m => Outbox.All(o => o.Message.EventKey != m.EventKey))) Outbox.Add(new(Outbox.Count + 1, m, "PENDING", 0, DateTime.UtcNow.AddSeconds(-1)));
             Notified.Add(transactionId);
             return Task.CompletedTask;
+        }
+        public List<FailedInvoice> FailedInvoices { get; } = [];
+        public Task<IReadOnlyList<FailedInvoice>> FailedInvoicesAsync(DateTime sinceUtc, int max, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<FailedInvoice>>(FailedInvoices.Where(f => f.AtUtc >= sinceUtc).Take(max).ToList());
+        public Task<bool> QueueAsync(OutboxMessage message, CancellationToken ct = default)
+        {
+            if (Outbox.Any(o => o.Message.EventKey == message.EventKey)) return Task.FromResult(false);
+            Outbox.Add(new(Outbox.Count + 1, message, "PENDING", 0, DateTime.UtcNow.AddSeconds(-1)));
+            return Task.FromResult(true);
         }
         public Task<IReadOnlyList<PendingMessage>> DueAsync(int max, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<PendingMessage>>(Outbox.Where(o => o.Status == "PENDING" && o.Next <= DateTime.UtcNow).Take(max).Select(o => new PendingMessage(o.Id, o.Message, o.Attempts)).ToList());

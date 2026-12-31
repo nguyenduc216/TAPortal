@@ -89,7 +89,7 @@
                 }
                 @if (!staffEmail)
                 {
-                    foreach (var (code, label) in NotificationEvent.All)
+                    foreach (var (code, label) in NotificationEvent.For(sc.Scope, c.Channel))
                     {
                         <div class="form-check"><input class="form-check-input" type="checkbox" id="@(sc.Scope)_@(c.Channel)_@code" name="events" value="@code" checked="@c.Events.Contains(code)" /><label class="form-check-label" for="@(sc.Scope)_@(c.Channel)_@code">Gửi khi: @label</label></div>
                     }

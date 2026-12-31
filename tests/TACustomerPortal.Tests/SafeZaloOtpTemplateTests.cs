@@ -195,6 +195,8 @@ public sealed class SafeZaloOtpTemplateTests
         public Task SaveRecipientsAsync(Guid customerId, NotificationRecipients recipients, Guid actor, CancellationToken ct = default) => throw Down();
         public Task<IReadOnlyList<NotifiableTransaction>> UnnotifiedAsync(DateTime sinceUtc, int max, CancellationToken ct = default) => throw Down();
         public Task EnqueueAsync(long transactionId, IReadOnlyList<OutboxMessage> messages, CancellationToken ct = default) => throw Down();
+        public Task<IReadOnlyList<FailedInvoice>> FailedInvoicesAsync(DateTime sinceUtc, int max, CancellationToken ct = default) => throw Down();
+        public Task<bool> QueueAsync(OutboxMessage message, CancellationToken ct = default) => throw Down();
         public Task<IReadOnlyList<PendingMessage>> DueAsync(int max, CancellationToken ct = default) => throw Down();
         public Task MarkSentAsync(long id, CancellationToken ct = default) => throw Down();
         public Task MarkFailedAsync(long id, string error, DateTime? retryAtUtc, CancellationToken ct = default) => throw Down();

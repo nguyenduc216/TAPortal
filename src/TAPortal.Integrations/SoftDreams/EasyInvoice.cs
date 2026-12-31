@@ -50,7 +50,7 @@ public static class EasyInvoiceAuth
     public static string NewNonce() => Guid.NewGuid().ToString("N");
 }
 
-/// <summary>An EasyInvoice answer other than Status 2. Status 4 = the request was refused (data, login, state): retrying will not help.</summary>
+/// <summary>An EasyInvoice answer other than Status 2. Status 4 = the request was refused, but not always for good (see <see cref="IsProcessing"/>).</summary>
 public sealed class EasyInvoiceApiException(string status, string code, string providerMessage, string? detail = null)
     : Exception($"EasyInvoice status {status} code {code}: {providerMessage}{(detail is null ? "" : " — " + detail)}")
 {
@@ -59,7 +59,19 @@ public sealed class EasyInvoiceApiException(string status, string code, string p
     public string ProviderMessage { get; } = providerMessage;
     /// <summary>The per-invoice detail (Data.KeyInvoiceMsg[ikey]) when given.</summary>
     public string? Detail { get; } = detail;
-    public bool Permanent => Status == "4";
+    /// <summary>
+    /// ErrorCode 193 "Yêu cầu đang được xử lý": an earlier request for the same invoice is still running (seen 2026-12-31 after our
+    /// own timeout, with Status 4, while the invoice was being issued). Not a refusal: wait and look the invoice up again.
+    /// </summary>
+    public const string ProcessingCode = "193";
+    public bool IsProcessing => Code == ProcessingCode;
+    /// <summary>Refused by EasyInvoice (Status 4), for whatever reason.</summary>
+    public bool Refused => Status == "4" && !IsProcessing;
+    /// <summary>
+    /// Retrying cannot help: the invoice's own data was refused (a per-invoice detail), the login was refused (HTTP 4xx) or the
+    /// template is not usable. Any other refusal is retried a few times first (operator 2026-12-31).
+    /// </summary>
+    public bool Permanent => Refused && (Detail is not null || Code.StartsWith("HTTP4", StringComparison.Ordinal) || Code == EasyInvoiceResponse.PatternUnavailableCode);
 }
 
 /// <summary>The stored EasyInvoice login cannot be read (no secret, or encrypted on another server): the company must connect again.</summary>
